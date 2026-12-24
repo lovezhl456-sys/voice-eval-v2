@@ -126,10 +126,44 @@ async function verify(){
   await words.fill('80 100 在内\n410 700 越界')
   await btn('仅保留片段内的词时间').click()
   assert.equal(await words.inputValue(),'80 100 在内')
+  await page.selectOption('#segmentFilter','pending')
+  await q('#labelEmpty').waitFor()
+  assert.ok(await q('#labelEdit').isHidden())
+  await btn('清除筛选并返回当前片段').click()
+  assert.equal(await words.inputValue(),'80 100 在内')
+  // 仅扩展浏览器的读取夹具，检查真实长列表操作，不向数据库写入额外标注。
+  const original=await get('labels/'+train)
+  await page.route('**/api/labels/'+train+'?version=0',route=>route.fulfill({json:{
+   ...original,data:{...original.data,items:Array.from({length:184},(_,i)=>({
+    ...original.data.items[0],uid:'screen-'+i,text:'片段 '+(i+1),status:'pending',risks:i%2?['复核']:[]}))
+   }
+  }}))
+  await page.reload()
+  const last=q('#segments [data-act="segment:183"]')
+  await last.waitFor()
+  await last.click()
+  const visible=()=>last.evaluate(el=>{
+   const row=el.getBoundingClientRect(),box=el.parentElement.getBoundingClientRect()
+   return el.getAttribute('aria-pressed')==='true'&&row.top>=box.top-2&&row.bottom<=box.bottom+2
+  })
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await q('#labelEdit h2').filter({hasText:'片段 183'}).waitFor()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await q('#labelEdit h2').filter({hasText:'片段 184'}).waitFor()
+  assert.ok(await visible())
+  await page.selectOption('#segmentFilter','risk')
+  assert.ok(await visible())
+  await page.selectOption('#segmentFilter','done')
+  await q('#labelEmpty').waitFor()
+  await page.selectOption('#segmentFilter','all')
+  assert.ok(await visible())
+  await q('#labelEdit h2').filter({hasText:'片段 184'}).waitFor()
   await layout()
   assert.ok(confirmations.some(m=>m.startsWith('要从当前草稿移除 1 条')))
   assert.deepEqual(errors,[])
-  console.log('通过：新建双轨、试听、预标、采纳与放弃、等待点、草稿失效、转用例和新建评测、版本回查、筛选批量复跑及两种桌面主题。')
+  console.log('通过：新建双轨、试听、预标、采纳与放弃、等待点、草稿失效、转用例和新建评测、版本回查、筛选批量复跑、184 段定位与零结果草稿、两种桌面主题。')
  }catch(e){
   console.error('失败页面',page.url().split('#')[1]?.split('/')[0],errors,await q('#toast').textContent(),await q('#error').textContent({timeout:400}).catch(()=>''))
   throw e

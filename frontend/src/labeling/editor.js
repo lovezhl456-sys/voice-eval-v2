@@ -35,6 +35,10 @@ export async function editor(id,anchor,rev){
       <select id="segmentFilter" aria-label="筛选片段">${options({all:'全部片段',pending:'未处理',risk:'有疑点',pause:'含停顿',...(caseSource(d)?{ready:'可转用例'}:{}),done:'已处理'},filter)}</select></div>
      <div class="scrollRows" id="segments"></div>
     </section>
+    <section class="panel pad" id="labelEmpty" hidden>
+     <h2>当前筛选没有片段</h2><p id="retainedSegment" role="status"></p>
+     ${button('backToCurrent','清除筛选并返回当前片段','back')}
+    </section>
     <section class="panel pad" id="labelEdit"></section></div>`
  const listen=connect(d)
  let editing=null
@@ -60,6 +64,14 @@ export async function editor(id,anchor,rev){
    const yes=el.dataset.act==='segment:'+position
    el.classList.toggle('selected',yes);el.setAttribute('aria-pressed',String(yes))
    if(yes)target=el
+  }
+  // 暂时隐藏旧表单，清空筛选后保留选中位置和未保存的输入。
+  const outside=!!items[position]&&!target
+  $('#labelEdit').hidden=outside
+  $('#labelEmpty').hidden=!outside
+  if(outside){
+   listen.stop()
+   $('#retainedSegment').textContent='已保留片段 '+(position+1)+' 的位置和表单内容。'
   }
   if(target){
    const a=target.getBoundingClientRect(),b=box.getBoundingClientRect()
@@ -115,8 +127,9 @@ export async function editor(id,anchor,rev){
   filter=e.target.value;renderQueue()
   if(items[position]&&!matches(items[position])){
    const i=items.findIndex(matches)
-   if(i>=0)select(i)
+   if(i>=0){select(i);return}
   }
+  mark(false)
  }
  $('#revisionPick').onchange=e=>go(url+'/'+e.target.value)
  const on=(k,cb)=>{const b=main.querySelector('[data-act="'+k+'"]');if(b)b.onclick=()=>busy(b,cb)}
@@ -125,6 +138,9 @@ export async function editor(id,anchor,rev){
   if(assignee){await api(url,{version:d.version,assignee});if(active())reload()}
  })
  on('exportLabel',()=>apiFile(url+'/export?version='+d.version,'training-v'+d.version+'.zip'))
+ on('backToCurrent',()=>{
+  filter='all';$('#segmentFilter').value=filter;renderQueue();mark(true)
+ })
  on('newSegment',()=>add())
  on('stopLabelClip',()=>{listen.stop();listen.audio.pause()})
  on('priorCases',()=>showCases(d,cases))
