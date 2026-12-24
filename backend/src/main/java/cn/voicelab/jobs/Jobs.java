@@ -50,20 +50,29 @@ public class Jobs {
             return new Plan.Ticket(existing);
         }
         List<Object[]> rows=new ArrayList<>();
-        for(int round=1;round<=plan.repeats();round++){
-            for(int i=0;i<plan.samples().size();i++){
-                for(int j=0;j<plan.targets().size();j++){
-                    int index=(i+round-1+j)%plan.targets().size();
-                    String slot=plan.basis().isEmpty()?String.valueOf((char)(65+index)):"B";
-                    rows.add(new Object[]{UUID.randomUUID().toString(),job,rows.size()+1,plan.samples().get(i),
-                            slot,plan.targets().get(index),round});
-                }
-            }
+        List<Object[]> reused=new ArrayList<>();
+        int index=0;
+        for(var step:plan.steps()){
+            index++;
+            String run=UUID.randomUUID().toString();
+            if(step.reuse())reused.add(new Object[]{run,job,index,step.source()});
+            else rows.add(new Object[]{run,job,index,step.sample(),step.slot(),step.target(),step.round()});
         }
+        if(!reused.isEmpty())db.batchUpdate("""
+            INSERT INTO vl_run(id,job_id,ordinal_no,sample_id,slot,target_id,round_no,status,
+                               result,caller,assistant,mixed,reused_id)
+            SELECT ?,?,?,sample_id,slot,target_id,round_no,status,result,caller,assistant,mixed,COALESCE(reused_id,id)
+            FROM vl_run WHERE id=?
+            """,reused);
         db.batchUpdate("""
             INSERT INTO vl_run(id,job_id,ordinal_no,sample_id,slot,target_id,round_no,status)
             VALUES(?,?,?,?,?,?,?,'QUEUED')
             """,rows);
+        db.update("""
+            UPDATE vl_holdout h JOIN vl_family_member f ON f.family=h.family JOIN vl_run r ON r.sample_id=f.sample_id
+            SET h.used_job=COALESCE(h.used_job,?),h.updated=NOW(3)
+            WHERE r.job_id=? AND r.reused_id IS NULL AND h.split_name='HOLDOUT'
+            """,job,job);
         return new Plan.Ticket(job);
     }
 
@@ -78,16 +87,19 @@ public class Jobs {
         db.update("UPDATE vl_run SET status='CANCELLED' WHERE job_id=? AND status='QUEUED'",id);
     }
 
-    public List<Map<String,Object>> list() {
+    public List<Map<String,Object>> list() {return page("ALL",0,300);}
+
+    public List<Map<String,Object>> page(String scope,int offset,int limit){
+        require(offset>=0 && limit>0 && limit<=300,"页号或页容量不合法");
         return db.queryForList("""
             SELECT j.id,j.title,j.status,j.scope,j.mode,j.total,j.notice,
               DATE_FORMAT(j.created,'%Y-%m-%dT%H:%i:%sZ') created,
-              (SELECT count(*) FROM vl_run r WHERE r.job_id=j.id AND r.status IN ('DONE','FAILED')) done,
-              (SELECT count(*) FROM vl_run r WHERE r.job_id=j.id AND r.status='FAILED') failed,
-              (SELECT MAX(ordinal_no) FROM vl_run r WHERE r.job_id=j.id AND r.status='RUNNING') currentNo,
+              (SELECT count(*) FROM vl_run r WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status IN ('DONE','FAILED')) done,
+              (SELECT count(*) FROM vl_run r WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status='FAILED') failed,
+              (SELECT MAX(ordinal_no) FROM vl_run r WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status='RUNNING') currentNo,
               j.plan->>'$.basis' basis,JSON_LENGTH(j.plan->'$.targets') variants
-            FROM vl_job j ORDER BY (status IN ('RUNNING','STOPPING')) DESC,
-                (status='QUEUED') DESC,created DESC LIMIT 300
-            """);
+            FROM vl_job j WHERE (?='ALL' OR j.scope=?) ORDER BY (status IN ('RUNNING','STOPPING')) DESC,
+                (status='QUEUED') DESC,created DESC,id DESC LIMIT ? OFFSET ?
+            """,scope,scope,limit,offset);
     }
 }

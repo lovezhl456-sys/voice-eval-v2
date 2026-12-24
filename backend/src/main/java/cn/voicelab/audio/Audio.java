@@ -10,8 +10,11 @@ public final class Audio {
     public static final int RATE = 16000, SAMPLES = 320, FRAME_MS = 20, MAX_SEC = 120;
     private Audio() {}
 
-    public static short[] decode(byte[] file) {
-        require(file.length >= 44 && file.length <= 16 * 1024 * 1024, "WAV 录音为空、过短或超过 16 MB");
+    public static short[] decode(byte[] file) {return decode(file,MAX_SEC);}
+
+    public static short[] annotationTrack(byte[] file){return decode(file,1500);}
+    static short[] decode(byte[] file,int maxSeconds) {
+        require(file.length >= 44 && file.length <= (maxSeconds>480?48:16) * 1024 * 1024, "WAV 录音为空、过短或超过 16 MB");
         ByteBuffer b = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN);
         require(b.getInt() == 0x46464952 && b.getInt() == file.length - 8 && b.getInt() == 0x45564157,
                 "请选择完整的 RIFF WAV 录音");
@@ -30,7 +33,7 @@ public final class Audio {
             } else if (chunk == 0x61746164) {
                 require(channels != 0 && length % (channels * 2) == 0, "音频头或采样不完整");
                 int samples = length / (channels * 2);
-                require(samples >= rate / 50 && samples <= rate * MAX_SEC, "单段录音须为 20 毫秒至 120 秒");
+                require(samples >= rate / 50 && samples <= rate * maxSeconds, "单段录音须为 20 毫秒至 "+maxSeconds+" 秒");
                 short[] pcm = new short[samples];
                 for (int i = 0; i < samples; i++)
                     pcm[i] = channels == 1 ? b.getShort() : (short)((b.getShort() + b.getShort()) / 2);

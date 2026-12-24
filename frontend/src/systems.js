@@ -18,13 +18,13 @@ export function systems(){
 }
 export function phone(){
  const p=app.phone
- main.innerHTML=title('电话接入','按任务开启 SIP 监听。未提交接听任务时，工作台不会自动接听来电。')+
+ main.innerHTML=title('电话接入','按任务开启 SIP 监听。未提交接听任务时，工作台不会自动接听来电。',link('replay','离线弱网复演','wave'))+
  '<div class="grid"><section class="panel pad"><span class="emblem">'+icon('repeat',22)+'</span><h2>用固定录音拨测</h2><p>将录音作为来电方，通过真实的 SIP 信令和双向 RTP 检查接通、首声与停声。可选本机回环或已登记的测试分机。</p>'+button('phoneTest','选择录音拨测','arrow','primary')+'</section>'+
  '<section class="panel pad"><span class="emblem">'+icon('phone',22)+'</span><h2>接听一次电话</h2><p>选择要接听的语音系统。任务执行后 60 秒内拨入指定分机，最长通话 180 秒。自然来电单独归档。</p>'+button('incoming','新建接听任务','phone','primary')+'</section></div>'+
  '<section class="panel pad"><h2>监听设置</h2><div class="stats"><div>测试分机<strong>'+esc(p.extension)+'</strong></div><div>SIP / UDP<strong>'+p.port+'</strong></div><div>RTP 起始端口<strong>'+p.rtp+'</strong></div><div>采样率<strong>8 kHz</strong></div></div>'+
  '<p>接听地址 <code>sip:'+esc(p.extension)+'@'+esc(p.address)+':'+p.port+'</code> · G.711 PCMU / PCMA · 20 毫秒</p><p>只允许配置中指定的对端。'+(p.dial?'已指定可呼叫的测试分机。':'未配置外部分机，录音拨测默认在本机回环。')+'</p></section>'
 }
-actions.phoneTest=()=>{draft.mode='PHONE';draft.basis='';save();go('new')}
+actions.phoneTest=()=>{draft.mode='PHONE';draft.basis='';delete draft.selection;save();go('new')}
 actions.incoming=()=>{reset({mode:'INBOUND',title:'电话接听'});go('new')}
 actions.choose=id=>{draft.targets=[id];if(app.targets.find(t=>t.id===id).kind==='SIP')draft.mode='PHONE';save();go('new')}
 actions.toggle=async id=>{
@@ -63,7 +63,9 @@ actions.addTarget=key=>{
   const url=(n,l,h)=>input(l,n,cfg[n]||'','type="url" required placeholder="'+h+'"')
   $('#fields').innerHTML=(k==='CASCADE'?url('asr','识别地址 · WAV → JSON text','http://127.0.0.1:9010/asr')+url('answer','回答地址 · messages → text 或 choices','http://127.0.0.1:9011/v1/chat/completions')+
    url('tts','合成地址 · JSON text / voice → WAV','http://127.0.0.1:9012/tts')+
-   '<div class="grid">'+input('文字模型标识','model',cfg.model||'')+input('音色标识','voice',cfg.voice||'')+'</div>':
+   '<div class="grid">'+input('文字模型标识','model',cfg.model||'')+input('音色标识','voice',cfg.voice||'')+'</div>'+
+   '<label class="inline"><input type="checkbox" name="semantic" '+(cfg.semantic?'checked':'')+'>语义判停、短附和复核与弱音插话</label>'+
+   '<label class="inline"><input type="checkbox" name="prefetch" '+(cfg.prefetch?'checked':'')+'>提前请求并合成首句（需启用语义判停，可能增加上游用量）</label>':
    k==='STREAM'?input('本机流式地址','answer',cfg.answer||'tcp://127.0.0.1:9511','required type="url"')+
     '<label>协议角色<select name="model">'+options({native:'实时语音模型（native）',agent:'已有语音系统（agent）'},cfg.model)+'</select></label><p class="small">版本须与适配器回复的 version 一致。</p>':
    k==='WAV'?url('answer','接收音频的接口 · POST audio/wav → audio/wav','http://127.0.0.1:9010/reply'):
@@ -77,6 +79,8 @@ actions.addTarget=key=>{
  f.onsubmit=e=>{
   e.preventDefault()
   const {kind,name,revision,...config}=Object.fromEntries(new FormData(f))
+  config.semantic=!!config.semantic;config.prefetch=!!config.prefetch
+  if(config.prefetch&&!config.semantic){toast('提前合成需先启用语义判停');return}
   for(const n of ['silenceMs','interruptMs','threshold','latencyMs','reserve'])config[n]=Number(config[n]||0)
   busy(e.submitter,async()=>{
    const target=await api('targets',{name,revision,kind,config})

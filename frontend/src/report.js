@@ -14,8 +14,8 @@ const unique=list=>[...new Set(list.map(r=>r.sample))]
 const shortName=t=>esc(report.names[t?.target]||'')
 function metrics(name,m,job,slot){
  return '<article class="panel pad"><div class="spread"><h2>'+chip(slot,'green')+' '+esc(name)+'</h2><small>'+m.count+' 通有记录</small></div>'+
- '<div class="stats"><div>内容命中<strong>'+m.matched+' <small>/ '+m.count+'</small></strong></div><div>首声 P95<strong>'+millis(m.p95)+'</strong></div><div>抢答<strong>'+m.early+'</strong></div><div>执行失败<strong>'+m.failed+'</strong></div></div>'+
- '<p class="small">有文本结论 '+m.judged+' 通 · 其余保留未知。首声按'+(job.paired?'双方共同':'本版')+'有效的 '+job.timed+' 个话轮计算。</p></article>'
+ '<div class="stats"><div>文字命中<strong>'+m.matched+' <small>/ '+m.judged+'</small></strong></div><div>首声 P95<strong>'+millis(m.p95)+'</strong></div><div>抢答<strong>'+m.early+'</strong></div><div>执行失败<strong>'+m.failed+'</strong></div></div>'+
+ '<p class="small">有结果 '+m.count+' 通，其中 '+(m.count-m.judged)+' 通无文字结论。首声按'+(job.paired?'双方共同':'本版')+'有效的 '+job.timed+' 个话轮计算。</p></article>'
 }
 function showProgress(r){
  const demo=r.scope==='DEMO'
@@ -44,9 +44,9 @@ export async function loadReport(id,initial,rev,refresh=false){
  }).join('')+'</div>':''
  const stable=two&&canReuse?'<section class="panel resultBar"><div><b>'+r.rows.length+' 组同题</b><span class="redText">'+reg.length+' 项退步</span><span class="greenText">'+fixed.length+' 项修复</span></div><div class="buttons">'+
  (reg.length?button('regSet','将退步项存为回归集','sets')+(demo?button('demo:'+r.id,'验证修复','repeat','primary'):button('retryReg','只复测退步项','repeat','primary')):'')+'</div></section>':''
- main.innerHTML=title(r.title,routes[r.mode]+' · 计划 '+r.total+' 通 · '+(live?'自然来电单独归档':two?'按录音指纹、轮次配对':'基线已随任务保存'),running?link('jobs','全部任务','jobs'):actionsHtml)+tips+variants+
+ main.innerHTML=title(r.title,routes[r.mode]+' · 计划 '+r.total+' 通 · '+(live?'自然来电单独归档':two?'按录音指纹、轮次配对':'基线已随任务保存'),running?link('jobs','全部任务','jobs'):actionsHtml)+(!running&&!live?'<div class="buttons gap">'+link('compare/'+r.id,'多路同题与验收','jobs')+link('calls/batch/'+r.id,'查看本批通话','ear')+'</div>':'')+tips+variants+
  (running?showProgress(r):'<div class="buttons gap">'+(demo&&r.status==='PARTIAL'?chip('示例已完成','green'):state(r.status))+'<span class="small">'+esc(demo&&r.status==='PARTIAL'?'已保留模拟超时记录':r.notice)+'</span>'+(r.plan.basis?link('report/'+r.plan.basis,'查看原报告','back','text'):'')+
- (!demo&&!live&&!canReuse&&r.rows.some(x=>[x.a,x.b].some(t=>t?.status==='CANCELLED'))?button('retryMissing','复测未完成项','repeat'):'')+'</div>')+
+ (!demo&&!live&&r.missing?.length?button('retryMissing','复测未完成项','repeat'):'')+'</div>')+
  (!running&&!live&&first?'<div class="'+(two?'grid':'')+'">'+metrics(r.names[first.a?.target]||'基线',r.a,r,'A')+(two?metrics(r.names[first.b?.target]||'候选',r.b,r,r.candidate):'')+'</div>':'')+stable+
  '<section class="panel"><div class="panelHead"><h2>逐通复听</h2><div id="filters" class="tabs"></div></div><div id="details"></div></section>'+
  '<details class="panel pad"><summary>指标口径与评测设置</summary><p>首声为客户首轮最后一个有效帧结束至助手首个有效帧的时间，负值标为抢答，超过 3 秒标为过慢。插话停声按旧回答音轨计算，超过 800 ms 标记为慢。未形成重叠单独列出。</p><p>内容按末轮文字是否包含预期短语判定，不能代替对合成语音的复听。没有判分文本时仅显示时序。失败、未知和人工意见各自保留。P95 采用线性插值。'+(demo?'示例时间为合成值。':'')+'</p><p>本批最高预留 $'+r.plan.estimate+' · '+r.plan.repeats+' 遍</p></details>'
@@ -88,6 +88,7 @@ actions.listen=idx=>{
  const pos=visible.findIndex(r=>r.i===focus)
  dialog(x.title,'<div class="spread">'+(x.b?change(x.change):'<span>单通复听</span>')+'<small>第 '+(pos+1)+' / '+visible.length+' 组 · 第 '+x.round+' 遍</small></div>'+
  '<div class="'+(x.b?'grid':'solo')+'">'+column(x.a,'A')+column(x.b,report.candidate)+'</div>'+
+ '<div class="buttons">'+[x.a,x.b].filter(t=>t?.mixed).map(t=>link('calls/'+t.id,'逐轮听评 · '+shortName(t),'ear','text')).join('')+'</div>'+
  '<p class="small">输入指纹 '+esc(x.fingerprint.slice(0,16))+'…</p>'+
  (t?.result?'<form id="review"><h3>记录'+(x.b?'版本 '+report.candidate+' 的':'')+'复听意见</h3><div class="buttons"><select aria-label="复听意见" name="verdict">'+options(labels,t.review?.verdict||'UNSURE')+'</select><input class="grow" name="note" aria-label="听评备注" maxlength="600" placeholder="例如 客户改口后仍在播旧回复" value="'+esc(t.review?.note||'')+'"><button class="primary">保存意见</button></div></form>':'')+
  '<div class="buttons end">'+(pos>0?button('listen:'+visible[pos-1].i,'上一题','back'):'')+(pos+1<visible.length?button('listen:'+visible[pos+1].i,'下一题','arrow'):'')+'</div>','listen')
@@ -118,5 +119,23 @@ function rerun(items,basis,keep){
 }
 actions.repeat=()=>rerun(report.rows,false,true)
 actions.compare=()=>rerun(report.rows,true,false)
-actions.retryReg=()=>rerun(report.rows.filter(regression),true,false)
-actions.retryMissing=()=>rerun(report.rows.filter(x=>[x.a,x.b].some(t=>t?.status==='CANCELLED')),false,true)
+actions.retryReg=()=>{
+ const items=report.rows.filter(regression)
+ const p=report.plan
+ reset({title:p.title.slice(0,124)+' · 退步复测',samples:unique(items),mode:p.mode,repeats:p.repeats,
+   selection:{job:report.id,runs:items.map(x=>x.b.id)},basis:report.id,basisSlot:report.candidate})
+ go('new')
+}
+actions.retryMissing=()=>{
+ const {plan:p,missing}=report
+ dialog('选择需要补跑的通话','<form id="chooseRuns"><p>已完成的结果直接引用。未勾选的失败和取消项仍保留原状态。</p><div class="scrollRows">'+missing.map(t=>
+  '<label class="inline"><input type="checkbox" name="runs" checked value="'+esc(t.id)+'">'+esc(t.title)+' · '+esc(t.slot)+' · 第 '+t.roundNo+' 遍 · '+(t.status==='FAILED'?'失败':'取消')+'</label>').join('')+'</div><button class="primary">核对补跑计划</button></form>')
+ $('#chooseRuns').onsubmit=e=>{
+   e.preventDefault()
+   const runs=new FormData(e.currentTarget).getAll('runs')
+   if(!runs.length){toast('请至少选择一通');return}
+   reset({title:p.title.slice(0,124)+' · 补跑',samples:p.samples,targets:p.targets,repeats:p.repeats,mode:p.mode,
+    basis:p.basis,basisSlot:p.basisSlot,selection:{job:report.id,runs}})
+   modal.close();go('new')
+ }
+}

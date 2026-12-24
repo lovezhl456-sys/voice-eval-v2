@@ -54,12 +54,19 @@ public class Playback {
     private int drive(Session session,Sample sample,List<short[]> clips,Track in,Track out,
                       Measurements metric,Timeline log,BooleanSupplier stopped,boolean remote) {
         Clock clock=new Clock();
+        long peak=0;
         int index=0,offset=0,ended=-1,lastEnd=-1,clipStart=0;
         boolean hold=sample.mode().equals("HOLD");
         boolean interrupt=List.of("BARGE","BACKCHANNEL").contains(sample.mode());
-        for(int ms=0;ms<200000;ms+=FRAME_MS){
+        int limit=sample.source().equals("BENCH")?Math.min(1000000,Math.max(200000,sample.spec().durationMs()+180000)):200000;
+        for(int ms=0;ms<limit;ms+=FRAME_MS){
             clock.tick(ms);
             log.at(ms);
+            if(ms%500==0){
+                Runtime jvm=Runtime.getRuntime();
+                long heap=(jvm.totalMemory()-jvm.freeMemory())/1048576;
+                if(heap>peak){peak=heap;log.add("metric.heap",Long.toString(heap));}
+            }
             if(stopped.getAsBoolean())throw new CancellationException();
             if(ended>=0 && index+1<clips.size()){
                 // 只在本轮一直没有回应时应用等待上限。长回复播完后还需保留轮间间隔。

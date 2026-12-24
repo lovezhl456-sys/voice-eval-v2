@@ -31,7 +31,7 @@ public class Reports {
         db.query("""
             SELECT r.*,s.title,s.fingerprint,s.mode,s.original_no,v.verdict,v.note FROM vl_run r
             JOIN vl_sample s ON s.id=r.sample_id
-            LEFT JOIN vl_review v ON v.id=(SELECT MAX(id) FROM vl_review WHERE run_id=r.id)
+            LEFT JOIN vl_review v ON v.id=(SELECT MAX(id) FROM vl_review WHERE run_id=COALESCE(r.reused_id,r.id))
             WHERE r.job_id=? ORDER BY r.ordinal_no
             """,rs->{
                 String slot=rs.getString("slot");
@@ -43,7 +43,7 @@ public class Reports {
                 if(basis && old==null)return;
                 String result=rs.getString("result");
                 Review review=rs.getString("verdict")==null?null:new Review(rs.getString("verdict"),rs.getString("note"));
-                var take=new Take(rs.getString("id"),slot,rs.getString("target_id"),rs.getString("status"),
+                var take=new Take(rs.getString("reused_id")==null?rs.getString("id"):rs.getString("reused_id"),slot,rs.getString("target_id"),rs.getString("status"),
                         result==null?null:Json.read(result,Observation.class),rs.getString("caller"),
                         rs.getString("assistant"),rs.getString("mixed"),review);
                 Take a=old==null?null:old.a(), b=old==null?null:old.b();
@@ -125,8 +125,12 @@ public class Reports {
             var t=targets.get(k);return t.name()+" · "+t.revision();
         });
         report.put("names",names);
+        if(plan.scope().equals("FIXED")) report.put("missing",db.queryForList("""
+            SELECT r.id,r.slot,r.round_no roundNo,r.status,s.title FROM vl_run r JOIN vl_sample s ON s.id=r.sample_id
+            WHERE r.job_id=? AND r.status IN ('CANCELLED','FAILED') ORDER BY r.ordinal_no
+            """,id));
         report.put("candidate",candidate);
-        report.put("finished",db.queryForObject("SELECT COUNT(*) FROM vl_run WHERE job_id=? AND status IN ('DONE','FAILED')",Integer.class,id));
+        report.put("finished",db.queryForObject("SELECT COUNT(*) FROM vl_run WHERE job_id=? AND reused_id IS NULL AND status IN ('DONE','FAILED')",Integer.class,id));
         return report;
     }
 

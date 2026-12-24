@@ -1,12 +1,21 @@
 import {app,$,main,modal,actions,esc,icon,empty,button,link,api,go,busy,active,requestId,toast} from './ui.js'
+import {labels} from './catalog/labels.js'
+import {replay} from './analysis/replay.js'
+import {roles} from './lab/roles.js'
+import {study} from './lab/study.js'
+import {experiment} from './lab/experiment.js'
+import {detach,leaveMonitor} from './lab/monitor.js'
 import {home,jobs,jobsRefresh} from './home.js'
 import {library,sets,clearLibrary} from './library.js'
 import {systems,phone} from './systems.js'
 import {plan} from './plan.js'
 import {loadReport} from './report.js'
+import {calls,blind} from './analysis/hearing.js'
+import {compare} from './analysis/comparison.js'
+import {materials} from './catalog/materials.js'
 import {archive} from './archive.js'
 
-const routes={home:['总览','home'],new:['新建评测','add'],library:['用例库','library'],jobs:['评测任务','jobs'],sets:['回归集','sets'],targets:['语音系统','target'],phone:['电话接入','phone'],archive:['历史报告','archive']}
+const routes={home:['总览','home'],new:['新建评测','add'],library:['用例库','library'],jobs:['评测任务','jobs'],sets:['回归集','sets'],bench:['公开基准','library'],labels:['语料标注','sets'],compare:['对比与验收','jobs'],calls:['通话记录','ear'],blind:['盲评校准','ear'],duplex:['双 AI 对练','wave'],live:['实时对话','play'],hear:['录音裁判','ear'],study:['对练与裁判报告','jobs'],models:['模型中心','gear'],targets:['语音系统','target'],phone:['电话接入','phone'],replay:['弱网复演','wave'],archive:['历史报告','archive']}
 const theme=$('#theme')
 theme.value=localStorage.getItem('voice-appearance')||'system'
 const pref=matchMedia('(prefers-color-scheme: dark)')
@@ -20,8 +29,9 @@ function activity(){
 function navigation(current){
  const selected=current==='report'?'jobs':routes[current]?current:'archive'
  $('#nav').innerHTML=Object.entries(routes).filter(([k])=>k!=='archive'||app.archives).map(([id,[label,symbol]])=>
- (id==='targets'?'<div class="navGroup">接入与配置</div>':'')+
+ (id==='models'?'<div class="navGroup">接入与配置</div>':id==='duplex'?'<div class="navGroup">自然对话</div>':id==='bench'?'<div class="navGroup">语料与分析</div>':'')+
  '<a href="#'+id+'" '+(selected===id?'aria-current="page"':'')+'>'+icon(symbol,18)+label+(id==='library'&&app.samples.length?'<small>'+app.samples.length+'</small>':'')+'</a>').join('')
+ $('#nav a[aria-current]')?.scrollIntoView({block:'nearest'})
  $('#section').textContent=current==='report'?'评测报告':routes[selected][0]
  document.title=$('#section').textContent+' · 语音评测工作台'
  $('#access').textContent=app.admin?'管理权限已启用':'普通访问'
@@ -52,7 +62,11 @@ function schedule(current,id,rev){
 }
 async function route(){
  const rev=++app.revision
+ main.setAttribute('aria-busy','true')
+ main.inert=true
  clearTimeout(poll)
+ leaveMonitor(location.hash)
+ if(!location.hash.startsWith('#study/'))detach()
  if(modal.open)modal.close()
  const [key,id,section]=location.hash.slice(1).split('/')
  const path=key||'home'
@@ -63,20 +77,31 @@ async function route(){
   switch(path){
    case 'home':await home(rev);break
    case 'new':if(!app.samples.length)clearLibrary();plan();break
+   case 'models':await roles(rev);break
+   case 'duplex':await experiment('DUPLEX',id,rev);break
+   case 'live':await experiment('MIC',id,rev);break
+   case 'hear':await experiment('JUDGE',id,rev);break
+   case 'study':await study(id,rev);break
    case 'targets':systems();break
+   case 'calls':await calls(id,section,rev);break
+   case 'blind':await blind(id,section,rev);break
+   case 'compare':await compare(id?decodeURIComponent(id):id,rev);break
+   case 'labels':await labels(id,section,rev);break
+   case 'bench':await materials(rev);break
    case 'library':library(id);break
-   case 'jobs':jobs();break
+   case 'jobs':await jobs();break
    case 'sets':sets();break
+   case 'replay':await replay(id,rev);break
    case 'phone':phone();break
    case 'report':await loadReport(id,section,rev);break
    default:await archive(location.hash.slice(1),rev)
   }
   if(app.revision!==rev)return
-  main.focus({preventScroll:true});window.scrollTo(0,0)
+  main.dataset.route=path;main.inert=false;main.focus({preventScroll:true});window.scrollTo(0,0)
   schedule(path,id,rev)
  }catch(error){
   if(app.revision===rev)main.innerHTML=empty('暂时无法打开页面',error.message,button('retry','重试','repeat')+link('home','回到工作台'))
- }
+ }finally{if(rev===app.revision){main.inert=false;main.setAttribute('aria-busy','false')}}
 }
 actions.retry=route
 actions.close=()=>modal.close()

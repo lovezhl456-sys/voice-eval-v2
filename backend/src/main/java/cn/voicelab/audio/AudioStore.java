@@ -24,5 +24,5 @@ public class AudioStore {
         return files.get(0);
     }
 
-    public short[] clip(String id) { return Audio.decode(file(id)); }
+    public short[] clip(String id) { return Audio.decode(file(id),480); }
 }

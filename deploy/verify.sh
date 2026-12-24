@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 mvn -B -ntp -f backend/pom.xml clean verify
 node tests/layout.mjs
-for file in frontend/src/*.js tests/*.mjs tests/*.cjs tests/support/*.cjs; do
+for file in frontend/src/*.js frontend/src/*/*.js tests/*.mjs tests/*.cjs tests/support/*.cjs tests/support/*.mjs; do
   node --check "$file"
 done
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/index.html'
@@ -14,4 +14,10 @@ fi
 if [ -n "${TEST_URL:-}" ]; then
   node tests/contracts.mjs
   node tests/browser.cjs
+  node tests/retry.mjs
+  node tests/acceptance.mjs
+  node tests/experiments.mjs
+  node tests/materials.mjs
+  node tests/workspace.cjs
+  node tests/microphone.cjs
 fi

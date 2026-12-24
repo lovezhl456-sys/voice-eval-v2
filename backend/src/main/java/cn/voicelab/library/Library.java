@@ -15,10 +15,10 @@ public class Library {
     public Library(JdbcTemplate db, AudioStore audio) { this.db = db; this.audio = audio; }
 
     @Transactional
-    public Sample upload(String title, String mode, String expected, String instruction, int afterMs, List<byte[]> files) {
+    public Sample upload(String title, String mode, String expected, String instruction, int afterMs, List<byte[]> files,String expectations) {
         boolean single = mode.equals("SINGLE") || mode.equals("HOLD");
         require(single || Set.of("BARGE","MULTI","BACKCHANNEL").contains(mode),"未知录音方式");
-        require(files.size() == (single ? 1 : 2), single ? "请选择一段录音" : "请同时提供第一段和第二段录音");
+        require(mode.equals("MULTI") ? files.size()>=2 && files.size()<=16 : files.size() == (single ? 1 : 2), single ? "请选择一段录音" : "多轮需 2–16 段，插话或附和需 2 段");
         require(afterMs >= 0 && afterMs <= 15000, "间隔须在 0–15000 毫秒之间");
         require(expected.length() <= 400 && instruction.length() <= 1000, "预期答案或指令过长");
         List<String> clips = new ArrayList<>();
@@ -30,7 +30,15 @@ public class Library {
             duration += pcm.length/16;
         }
         require(duration <= 120000,"每题输入总时长最多 120 秒");
-        var spec = new Sample.Spec(clips,expected.strip(),instruction.strip(),single?0:afterMs,duration,"pcm","");
+        String rule="";
+        if(expectations!=null&&!expectations.isBlank()){
+            var values=expectations.lines().map(String::strip).toList();
+            require(mode.equals("MULTI") && values.size()==files.size()
+                    && values.stream().allMatch(s->s.length()<=400),"逐轮预期须与录音数量相同，每行最长 400 字");
+            require(expected.isBlank(),"请在逐轮预期中填写末轮条件，不要重复填写");
+            rule=Json.write(Map.of("expectations",values));
+        }
+        var spec = new Sample.Spec(clips,expected.strip(),instruction.strip(),single?0:afterMs,duration,"pcm",rule);
         return save("USER", Problem.label(title,160,"录音标题"),mode,spec,null,null);
     }
 

@@ -1,6 +1,7 @@
 package cn.voicelab.jobs;
 
 import cn.voicelab.audio.*;
+import cn.voicelab.lab.LabQueue;
 import cn.voicelab.common.*;
 import cn.voicelab.evaluation.*;
 import cn.voicelab.library.Library;
@@ -29,10 +30,12 @@ public class Dispatcher {
     private final AudioStore audio;
     private final Planner planner;
     private final Playback playback;
+    private final LabQueue lab;
     private volatile boolean closing;
 
     public Dispatcher(JdbcTemplate db,TransactionTemplate tx,Library library,Targets targets,AudioStore audio,
-                      Planner planner,Playback playback){
+                      Planner planner,Playback playback,LabQueue lab){
+        this.lab=lab;
         this.db=db;this.tx=tx;this.library=library;this.targets=targets;this.audio=audio;
         this.planner=planner;this.playback=playback;
     }
@@ -48,6 +51,15 @@ public class Dispatcher {
             if(!lock(c,"SELECT GET_LOCK(?,0)",name))return null;
             try {
                 recover();
+                if(lab.dispatch(new BooleanSupplier(){
+                    long check;
+                    public boolean getAsBoolean(){
+                        if(closing)return true;
+                        if(System.nanoTime()-check<200000000L)return false;
+                        check=System.nanoTime();
+                        try{return !c.isValid(1);}catch(SQLException ex){return true;}
+                    }
+                }))return null;
                 String id=tx.execute(s->{
                     var waiting=db.queryForList("""
                         SELECT id FROM vl_job WHERE status='QUEUED'
@@ -102,8 +114,7 @@ public class Dispatcher {
         var stop=stopSignal(id,lock);
         try {
             Plan plan=planner.get(id);
-            var checked=planner.preview(new Plan.Input(plan.title(),plan.mode(),plan.samples(),plan.targets(),
-                    plan.repeats(),plan.basis(),plan.basisSlot()),plan.scope().equals("DEMO"),false);
+            var checked=planner.preview(plan.input(),plan.scope().equals("DEMO"),false);
             Problem.require(checked.signature().equals(plan.signature()),"系统或线路配置发生变化，请重新预检");
             if(plan.external()) {
                 Integer confirmed=db.queryForObject("""
@@ -118,7 +129,7 @@ public class Dispatcher {
             int failures=0, consecutive=0;
             for(var row:rows) {
                 if(stopping(id) || stop.getAsBoolean())throw new CancellationException();
-                if(db.update("UPDATE vl_run SET status='RUNNING' WHERE id=? AND status='QUEUED'",row.id())!=1)
+                if(db.update("UPDATE vl_run SET started_at=NOW(3),status='RUNNING' WHERE id=? AND status='QUEUED'",row.id())!=1)
                     throw new CancellationException();
                 var target=targets.get(row.target());
                 targets.check(target);
@@ -133,8 +144,11 @@ public class Dispatcher {
                     }
                 }else consecutive=0;
             }
-            finish(id,failures==0?"COMPLETED":failures==rows.size()?"FAILED":"PARTIAL",
-                    failures==0?"":failures+" 通未完成，保留原始记录");
+            int other=db.queryForObject("SELECT COUNT(*) FROM vl_run WHERE job_id=? AND reused_id IS NOT NULL AND status<>'DONE'",
+                    Integer.class,id);
+            int missing=failures+other;
+            finish(id,missing==0?"COMPLETED":missing==plan.steps().size()?"FAILED":"PARTIAL",
+                    missing==0?"":missing+" 通未完成，包括未选择补跑的记录");
         }catch(CancellationException ex){
             finish(id,"INTERRUPTED","执行已中断，未自动重拨");
         }catch(Exception e){
@@ -149,7 +163,7 @@ public class Dispatcher {
             String mix=audio.save(Audio.mix(run.caller(),run.assistant()));
             String state=run.observation().verdict().equals("ERROR")?"FAILED":"DONE";
             db.update("""
-                UPDATE vl_run SET status=?,result=?,caller=?,assistant=?,mixed=?
+                UPDATE vl_run SET finished_at=NOW(3),status=?,result=?,caller=?,assistant=?,mixed=?
                 WHERE id=? AND status='RUNNING'
                 """,state,Json.write(run.observation()),caller,assistant,mix,id);
         });

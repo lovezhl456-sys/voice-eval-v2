@@ -53,3 +53,9 @@ jobs:
           curl --retry 15 --retry-connrefused --retry-delay 2 --fail --silent --show-error "${TEST_URL}api/health"
           node tests/browser.cjs
           node tests/contracts.mjs
+          node tests/retry.mjs
+          node tests/acceptance.mjs
+          node tests/experiments.mjs
+          node tests/materials.mjs
+          node tests/workspace.cjs
+          node tests/microphone.cjs

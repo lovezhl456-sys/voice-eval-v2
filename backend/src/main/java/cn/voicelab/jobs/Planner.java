@@ -21,9 +21,11 @@ public class Planner {
     private final Phones phones;
     private final Connections connections;
     private final boolean benchmarks;
+    private final Schedule schedule;
+    private static final String RULES="audio-9.1";
     public Planner(JdbcTemplate db,Targets targets,Library library,AudioStore audio,Phones phones,
-                   Connections connections,@Value("${voice.benchmarks}") boolean benchmarks){
-        this.db=db;this.targets=targets;this.library=library;this.audio=audio;this.phones=phones;
+                   Connections connections,Schedule schedule,@Value("${voice.benchmarks}") boolean benchmarks){
+        this.schedule=schedule;this.db=db;this.targets=targets;this.library=library;this.audio=audio;this.phones=phones;
         this.connections=connections;this.benchmarks=benchmarks;
     }
 
@@ -61,8 +63,14 @@ public class Planner {
                 WHERE r.job_id=? AND r.slot=? AND j.status IN ('COMPLETED','PARTIAL')
                 AND r.status IN ('DONE','FAILED')
                 """,Integer.class,basis,slot);
-            require(available!=null && available==base.samples().size()*repeats,"基线尚未完成或记录不完整");
+            require(available!=null && available>0 && available==(base.steps()==null?base.samples().size()*repeats:base.steps().stream().filter(step->step.slot().equals(input.basisSlot())).count()),"基线尚未完成或记录不完整");
         }else slot="";
+        String routeHash=Json.digest(new TreeMap<>(phones.route(mode)));
+        require(input.selection()==null || (scope.equals("FIXED") && input.selection().job()!=null),
+                "示例与自然来电不能按项补跑");
+        List<Plan.Step> steps=input.selection()==null ? Schedule.all(ids,systemIds,repeats,!basis.isBlank()) :
+                schedule.select(input,get(input.selection().job()),basis,slot,routeHash);
+        total=(int)steps.stream().filter(s->!s.reuse()).count();
         List<Sample> samples=ids.stream().map(library::get).toList();
         for(var s:samples) {
             require(s.source().equals("DEMO")==demo && s.source().equals("LIVE")==incoming,
@@ -76,6 +84,8 @@ public class Planner {
         for(var id:systemIds){
             Target t=targets.get(id);
             require(t.kind().equals("DEMO")==demo,"离线示例有独立入口");
+            long calls=steps.stream().filter(s->!s.reuse() && s.target().equals(id)).count();
+            if(calls==0){list.add(t);continue;}
             targets.check(t);
             require(!t.kind().equals("WAV") || mode.equals("DIRECT"),"整段 WAV 接口只支持直接回放，请改选其他系统进行电话评测");
             require(!t.kind().equals("SIP") || mode.equals("PHONE") || mode.equals("PCMA"),"SIP 测试分机需选择电话回放");
@@ -90,15 +100,16 @@ public class Planner {
                     case "SIP" -> "向管理员预设的测试分机呼叫并传输录音";
                     default -> "将连续录音和任务指令发送到本机语音网关";
                 };
+                if(t.config().prefetch())text+="，提前请求和首句预合成被撤销后仍可能计费";
                 disclosure.add(t.name()+" · "+t.revision()+" — "+text);
             }
-            fee=fee.add(t.config().reserve().multiply(BigDecimal.valueOf((long)ids.size()*repeats)));
+            fee=fee.add(t.config().reserve().multiply(BigDecimal.valueOf(calls)));
             list.add(t);
         }
         String title=Problem.label(input.title(),150,"任务名称");
         String signature=Json.digest(List.of(title,scope,mode,ids,samples.stream().map(Sample::fingerprint).toList(),
-                list,repeats,basis,slot,new TreeMap<>(phones.route(mode))));
-        return new Plan(title,mode,scope,ids,systemIds,repeats,basis,slot,signature,total,fee,external,disclosure);
+                list,repeats,basis,slot,routeHash,steps,RULES));
+        return new Plan(title,mode,scope,ids,systemIds,repeats,basis,slot,signature,total,fee,external,disclosure,input.selection(),steps,RULES,routeHash);
     }
 
     public Plan demo(String basis) {
@@ -123,6 +134,6 @@ public class Planner {
             }
         }
         return preview(new Plan.Input(repair?"离线示例 · 验证修复":"离线示例 · 同题对比","DEMO",samples,
-                repair?List.of("demo-repair"):List.of("demo-base","demo-change"),1,repair?basis:"",repair?"B":""),true,false);
+                repair?List.of("demo-repair"):List.of("demo-base","demo-change"),1,repair?basis:"",repair?"B":"",null),true,false);
     }
 }

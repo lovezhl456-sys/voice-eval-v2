@@ -3,22 +3,23 @@ import {selected} from './library.js'
 
 export function plan(){
  const inbound=draft.mode==='INBOUND'
- const locked=!!draft.basis
+ const retry=draft.selection && draft.selection.job!==draft.basis
+ const locked=!!draft.basis||!!retry
  const samples=selected()
  const sampleCount=inbound?1:samples.length
- const list=app.targets.filter(t=>t.enabled)
+ const list=app.targets.filter(t=>retry?draft.targets.includes(t.id):t.enabled)
  const enabled=list.map(t=>t.id)
  draft.targets=draft.targets.filter(id=>enabled.includes(id))
- if(inbound||locked)draft.targets=draft.targets.slice(0,1)
+ if(!retry&&(inbound||locked))draft.targets=draft.targets.slice(0,1)
  if(draft.basis && !samples.length)reset()
- const groups=app.sets.filter(g=>g.samples.every(id=>app.samples.some(s=>s.id===id)))
+ const groups=app.sets.filter(g=>!g.paused&&g.samples.every(id=>app.samples.some(s=>s.id===id)))
  const tags=samples.slice(0,4).map(s=>chip((s.originalNo?'#'+s.originalNo+' ':'')+s.title)).join('')
  const path=inbound?{INBOUND:'接听一次电话'}:{DIRECT:'直接回放',PHONE:'SIP / RTP · PCMU',PCMA:'SIP / RTP · PCMA'}
  const sampleHtml=inbound?'<p>接听分机 '+app.phone.extension+' 的下一通电话。任务开始后 60 秒内拨入，最长通话 180 秒。</p>':
    !samples.length?'<p>选择一段或多段录音，再勾选要测试的版本。</p><div class="buttons">'+link('library/import','导入录音','upload','primary')+link('library','从用例库选择','library')+'</div>':
    '<div class="tags">'+tags+(samples.length>4?chip('另 '+(samples.length-4)+' 题'):'')+'</div><p>已选 '+samples.length+' 题 · 原声共 '+(samples.reduce((a,s)=>a+s.spec.durationMs,0)/1000).toFixed(1)+' 秒</p>'
- main.innerHTML=title(inbound?'新建接听任务':locked?'用相同录音复测':'新建评测',
-   locked?'直接引用上一批的结果，只执行新版本。':'单个版本会保存为基线。最多选择 5 个版本，以首个为对照逐题比较。',
+ main.innerHTML=title(inbound?'新建接听任务':retry?'按原版本与轮次补跑':locked?'用相同录音复测':'新建评测',
+   retry?'仅执行已勾选项，其他通话沿用原结果。':locked?'直接引用上一批的结果，只执行新版本。':'单个版本会保存为基线。最多选择 5 个版本，以首个为对照逐题比较。',
    (locked||inbound)?button('clearDraft','另建评测','add'):link('phone','电话接入','phone'))+
  '<div class="plan"><div><section class="panel pad"><div class="spread"><h2>1　'+(inbound?'接听设置':'选择录音')+'</h2>'+
  (samples.length&&!locked&&!inbound?link('library','更换录音',null,'text'):'')+'</div>'+sampleHtml+
@@ -26,14 +27,14 @@ export function plan(){
  '<label>评测方式<select id="mode" '+(locked||inbound?'disabled':'')+'>'+options(path,draft.mode)+'</select></label>'+
  (['PHONE','PCMA'].includes(draft.mode)?'<p class="hint">内置系统经本机 SIP 和双向 RTP 回环。选择 SIP 测试分机才会呼叫已登记的对端。</p>':'')+
  '</section><section class="panel pad"><div class="spread"><h2>2　选择被测系统</h2>'+button('addTarget','接入系统','add','text')+'</div>'+
- (locked?'<p class="hint">对照结果来自已完成任务。'+link('report/'+draft.basis,'查看基线','arrow','text')+'</p>':'')+
+ (locked?'<p class="hint">对照结果来自已完成任务。'+link('report/'+(retry?draft.selection.job:draft.basis),'查看基线','arrow','text')+'</p>':'')+
  (list.length?'<div class="stack" id="systemChoice">'+list.map(t=>{
    let reason=inbound&&!t.modes.includes('LIVE')?'不支持实时接听，请选择交互型系统':
     !inbound&&t.kind==='WAV'&&draft.mode!=='DIRECT'?'整段接口需切换到直接回放':
     !inbound&&t.kind==='SIP'&&draft.mode==='DIRECT'?'请切换到 SIP / RTP 回放':
     !inbound&&samples.some(s=>!t.modes.includes(s.mode))?'不支持当前录音方式，请更换为单轮录音或选择交互型系统':''
-   if(reason)draft.targets=draft.targets.filter(id=>id!==t.id)
-   return '<label class="pick '+(reason?'disabled':'')+'"><input type="checkbox" value="'+t.id+'" '+(reason?'disabled':draft.targets.includes(t.id)?'checked':'')+'><span><b>'+esc(t.name)+' · '+esc(t.revision)+'</b><p>'+connectors[t.kind]+' · '+(t.kind==='WAV'?'单轮批量回放':'单轮、多轮、插话与批量回放')+'</p>'+(reason?'<small>'+reason+'</small>':'')+'</span><span data-role="'+t.id+'"></span></label>'
+   if(reason&&!retry)draft.targets=draft.targets.filter(id=>id!==t.id)
+   return '<label class="pick '+(reason?'disabled':'')+'"><input type="checkbox" value="'+t.id+'" '+(retry?'checked disabled':reason?'disabled':draft.targets.includes(t.id)?'checked':'')+'><span><b>'+esc(t.name)+' · '+esc(t.revision)+'</b><p>'+connectors[t.kind]+' · '+(t.kind==='WAV'?'单轮批量回放':'单轮、多轮、插话与批量回放')+'</p>'+(reason?'<small>'+reason+'</small>':'')+'</span><span data-role="'+t.id+'"></span></label>'
   }).join('')+'</div>':'<p>还没有已启用的语音系统。可用本机回声先验证录音和时序。</p>'+button('addTarget:ECHO','添加本机回声','target'))+
  '</section></div><section class="panel pad summary"><h2>3　提交计划</h2><label>评测名称<input id="jobName" maxlength="150" placeholder="例如 售后打断策略复测" value="'+esc(draft.title)+'"></label>'+
  (!inbound?'<label>每题重复次数<input id="repeats" type="number" min="1" max="10" value="'+draft.repeats+'" '+(locked?'disabled':'')+'></label>':'')+
@@ -47,8 +48,8 @@ export function plan(){
    const position=draft.targets.indexOf(el.dataset.role)
    el.innerHTML=position<0?'':chip(locked?'新版本':position===0?(inbound?'接听':'基线 A'):'候选 '+String.fromCharCode(65+position),'green')
   })
-  const total=sampleCount*n*draft.repeats
-  $('#count').innerHTML='<div class="sumline"><span>计划执行</span><strong>'+total+' 通</strong></div><p>'+(inbound?'自然来电只记录实际对话':sampleCount+' 题 × '+n+' 版本 × '+draft.repeats+' 遍')+'</p>'
+  const total=draft.selection?(n?draft.selection.runs.length:0):sampleCount*n*draft.repeats
+  $('#count').innerHTML='<div class="sumline"><span>计划执行</span><strong>'+total+' 通</strong></div><p>'+(draft.selection?'按指定版本、用例和轮次执行':inbound?'自然来电只记录实际对话':sampleCount+' 题 × '+n+' 版本 × '+draft.repeats+' 遍')+'</p>'
   $('#preview').disabled=!total||!Number.isInteger(draft.repeats)||draft.repeats>10||draft.repeats<1
   save()
  }
@@ -69,7 +70,8 @@ actions.preview=async()=>{
  const p=await api('preflight',input)
  const request=requestId()
  const labels=draft.targets.map(key=>app.targets.find(t=>t.id===key))
- dialog('确认评测计划','<form id="confirm"><div class="hint"><b>'+esc(p.title)+'</b><p>'+routes[p.mode]+' · '+p.total+' 通 · '+p.repeats+' 遍</p></div>'+
+ dialog('确认评测计划','<form id="confirm"><div class="hint"><b>'+esc(p.title)+'</b><p>'+routes[p.mode]+' · '+p.total+' 通 · 引用原记录 '+p.steps.filter(s=>s.reuse).length+' 通</p></div>'+
+ (p.selection?'<details open><summary>本次执行明细</summary><div class="scrollRows">'+p.steps.filter(s=>!s.reuse).map(s=>'<p>'+esc(app.samples.find(x=>x.id===s.sample)?.title)+' · '+s.slot+' · 第 '+s.round+' 遍</p>').join('')+'</div></details>':'')+
  labels.map(t=>'<p><strong>'+esc(t.name+' · '+t.revision)+'</strong>　'+connectors[t.kind]+'</p>').join('')+
  (p.external?'<h3>数据与费用授权</h3>'+p.disclosure.map(d=>'<p>'+esc(d)+'</p>').join('')+
  '<label>本批预算上限（美元）<input required type="number" min="'+p.estimate+'" max="10000" step="0.000001" name="budget" value="'+p.estimate+'"></label>'+

@@ -88,7 +88,7 @@ export async function archive(path,rev){
  const key=(kind==='listen'?'detail/'+parts[1]:parts.slice(0,['changes','regression'].includes(kind)?3:2).join('/'))
  const item=await api('archive/entry?path='+encodeURIComponent(key))
  if(rev!==app.revision)return
- main.innerHTML=title(item.title,'V8 · '+item.category+' · '+(item.recorded||'').slice(0,10)+' · 只读',link('archive','历史报告','back'))+
+ main.innerHTML=title(item.title,'V8 · '+item.category+' · '+(item.recorded||'').slice(0,10)+' · 只读',link('archive','历史报告','back')+(item.category==='通话'?link('hear/'+encodeURIComponent(item.route),'按原声复判','ear'):item.category==='分项报告'?link('compare/'+encodeURIComponent(item.route),'跨批比较','jobs'):''))+
  render(item,parts)+'<details class="panel pad"><summary>完整历史记录与统计字段</summary><pre id="snapshot"></pre></details>'
  $('#snapshot').parentNode.ontoggle=e=>{if(e.target.open)$('#snapshot').textContent=JSON.stringify(item.data,null,2)}
 }

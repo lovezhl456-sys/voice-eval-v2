@@ -10,12 +10,13 @@ import java.time.Duration;
 import java.util.*;
 import java.util.function.Consumer;
 
-final class HttpSpeech implements Speech {
+final class HttpSpeech implements Speech, Recognition {
     static final HttpClient CLIENT=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4))
             .followRedirects(HttpClient.Redirect.NEVER).proxy(HttpClient.Builder.NO_PROXY).build();
     private final Target target;
 
-    HttpSpeech(Target target) { this.target=target; }
+    private final Timeline log;
+    HttpSpeech(Target target,Timeline log) {this.target=target;this.log=log;}
 
     @Override public Reply respond(short[] speech,List<Message> history,String instruction,Consumer<Timeline.Event> progress)
             throws Exception {
@@ -26,17 +27,32 @@ final class HttpSpeech implements Speech {
         }
         if(target.kind().equals("WAV"))
             return new Reply("","",Audio.decode(post(c.answer(),"audio/wav",Audio.wav(speech),true,"整段语音")));
-        var text=readText(post(c.asr(),"audio/wav",Audio.wav(speech),false,"语音识别"));
+        String text=recognize(speech).text();
         progress.accept(new Timeline.Event(0,"asr.final",text));
+        String answer=answer(text,history,instruction);
+        progress.accept(new Timeline.Event(0,"answer",answer));
+        return new Reply(text,answer,synthesize(answer));
+    }
+
+    public Segment recognize(short[] voice)throws Exception{
+        var raw=post(target.config().asr(),"audio/wav",Audio.wav(voice),false,"语音识别");
+        var probability=Json.parse(new String(raw,StandardCharsets.UTF_8)).path("end_probability");
+        return new Segment(readText(raw),probability.isNumber()?probability.asDouble():null);
+    }
+    public String answer(String text,List<Message> history,String instruction)throws Exception{
+        var c=target.config();
         var messages=new ArrayList<Map<String,String>>();
         if(!instruction.isBlank()) messages.add(Map.of("role","system","content",instruction));
         for(var h:history) messages.add(Map.of("role",h.role(),"content",h.text()));
         messages.add(Map.of("role","user","content",text));
         String answer=readText(post(c.answer(),"application/json",json(Map.of("model",c.model(),
                 "messages",messages,"stream",false,"max_tokens",240)),false,"回答生成"));
-        progress.accept(new Timeline.Event(0,"answer",answer));
+        return answer;
+    }
+    public short[] synthesize(String answer)throws Exception{
+        var c=target.config();
         byte[] wav=post(c.tts(),"application/json",json(Map.of("text",answer,"voice",c.voice())),true,"语音合成");
-        return new Reply(text,answer,Audio.decode(wav));
+        return Audio.decode(wav);
     }
 
     private static byte[] json(Object body) {return Json.write(body).getBytes(StandardCharsets.UTF_8);}
@@ -54,6 +70,7 @@ final class HttpSpeech implements Speech {
         var c=target.config();
         if(!c.keyRef().isBlank() && url.equals(c.answer()))
             builder.header("Authorization","Bearer "+System.getenv(c.keyRef()));
+        long start=System.nanoTime();
         var response=CLIENT.send(builder.POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(),
                 HttpResponse.BodyHandlers.ofInputStream());
         try(var in=response.body()) {
@@ -61,6 +78,13 @@ final class HttpSpeech implements Speech {
             int limit=audio ? 16*1024*1024 : 128*1024;
             byte[] bytes=in.readNBytes(limit+1);
             Problem.require(bytes.length<=limit,step+"返回内容过大");
+            String stage=switch(step){
+                case "语音识别" -> "asr";
+                case "回答生成" -> "answer";
+                case "语音合成" -> "tts";
+                default -> "wav";
+            };
+            log.add("metric."+stage,Long.toString((System.nanoTime()-start)/1000000));
             return bytes;
         }
     }

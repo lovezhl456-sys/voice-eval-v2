@@ -25,6 +25,10 @@ final class AnswerRule {
         return norm(lower);
     }
 
+    static Boolean contains(String text,String expected){
+        String value=norm(expected);
+        return text==null||text.isBlank()||value.isEmpty()?null:norm(text).contains(value);
+    }
     static Boolean check(Sample sample, JsonNode metadata, String text) {
         if(text.isBlank())return null;
         if(!"BENCH".equals(sample.source())) {

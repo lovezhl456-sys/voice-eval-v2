@@ -23,7 +23,7 @@ export async function home(rev){
  const recent=app.jobs.filter(j=>!active(j.status))
  const last=recent.find(j=>j.scope!=='DEMO'&&(j.variants>=2||j.basis))||recent.find(j=>j.variants>=2||j.basis)
  const fresh=!app.jobs.length
- const groups=app.sets.filter(g=>g.samples.every(id=>app.samples.some(s=>s.id===id))).slice(0,6)
+ const groups=app.sets.filter(g=>!g.paused&&g.samples.every(id=>app.samples.some(s=>s.id===id))).slice(0,6)
  const quick=groups.length?'<div class="preset"><b>快捷评测</b>'+groups.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':''
  main.innerHTML=fresh?hero()+quick+(app.archives?link('archive','打开旧版历史报告','archive'):''):
  title('工作台','提交录音、跟踪任务，回到需要复听的那一通。',link('new','新建评测','add','primary'))+
@@ -39,17 +39,21 @@ export async function home(rev){
  const fixed=r.rows.filter(row=>row.change==='FIXED').length
  $('#lastComparison').innerHTML='<section class="panel latest"><div><div class="overline">最近对比 '+(r.scope==='DEMO'?'· 离线示例':'')+'</div><h2>'+esc(r.title)+'</h2><p>'+r.rows.length+' 组输入 · '+reg.length+' 项退步 · '+fixed+' 项修复</p>'+link('report/'+r.id,'打开报告','arrow','text')+'</div><div class="focus"><strong>'+pending.length+'</strong> 项退步待复听 '+(pending.length?link('report/'+r.id+'/pending','逐题复听','ear','primary'):chip('已处理','green'))+'</div></section>'
 }
-let scope='ALL'
+let scope='ALL',offset=0,request=0
 export function jobs(){
  main.innerHTML=title('评测任务','离开页面后任务继续执行。电话来电和固定输入分开统计。',link('new','新建评测','add','primary'))+
  '<div class="tabs">'+Object.entries({ALL:'全部',FIXED:'固定回放',LIVE:'自然来电',DEMO:'离线示例'}).map(([v,k])=>button('scope:'+v,k,null,v===scope?'selected':'ghost')).join('')+'</div><section id="jobTable" class="panel"></section>'
- jobsRefresh()
+ return jobsRefresh()
 }
-export function jobsRefresh(){
- const data=app.jobs.filter(j=>scope==='ALL'||j.scope===scope)
- $('#jobTable').innerHTML=data.length?jobTable(data):empty('暂无任务','可以用自己的录音评测，也可以跑一次离线示例。',start())
+export async function jobsRefresh(){
+ const token=++request
+ const data=await api('jobs/page?scope='+scope+'&offset='+offset)
+ if(token!==request||!$('#jobTable'))return
+ $('#jobTable').innerHTML=(data.length?jobTable(data.slice(0,40)):empty('暂无任务','可以用自己的录音评测，也可以跑一次离线示例。',start()))+
+ '<div class="buttons pad">'+(offset?button('jobPage:prev','上一页'):'')+(data.length>40?button('jobPage:next','下一页'):'')+'</div>'
 }
-actions.scope=key=>{scope=key;jobs()}
+actions.jobPage=k=>{offset=Math.max(0,offset+(k==='next'?40:-40));return jobsRefresh()}
+actions.scope=key=>{scope=key;offset=0;jobs()}
 actions.demo=async basis=>{
  const ticket=await api('demo',{requestId:requestId(),basis:basis||''})
  go('report/'+ticket.jobId)

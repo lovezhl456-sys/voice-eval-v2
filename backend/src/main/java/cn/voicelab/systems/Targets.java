@@ -66,7 +66,7 @@ public class Targets {
         }
     }
 
-    private void endpoint(String url) {
+    void endpoint(String url) {
         require(url.length()<=320,"服务地址过长");
         URI uri;
         try {uri=URI.create(url);} catch (IllegalArgumentException e) {throw new Problem("服务地址无效");}
@@ -96,7 +96,7 @@ public class Targets {
         boolean net=cascade || input.kind().equals("WAV") || input.kind().equals("FISH");
         var config = new Target.Config(cascade?field(c.asr(),320):"",net||input.kind().equals("STREAM")?field(c.answer(),320):"",
                 cascade?field(c.tts(),320):"",field(c.model(),100),field(c.voice(),60),
-                net?field(c.keyRef(),60):"",c.silenceMs(),c.interruptMs(),c.threshold(),c.latencyMs(),fee);
+                net?field(c.keyRef(),60):"",c.silenceMs(),c.interruptMs(),c.threshold(),c.latencyMs(),fee,cascade && c.semantic(),cascade && c.semantic() && c.prefetch());
         if (List.of(config.asr(),config.answer(),config.tts()).stream().anyMatch(u->u.startsWith("https:")))
             require(fee.signum()>0,"外部 HTTPS 服务须设置单通费用预留");
         var t=new Target(UUID.randomUUID().toString(),Problem.label(input.name(),90,"系统名称"),

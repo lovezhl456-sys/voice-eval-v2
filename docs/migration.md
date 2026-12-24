@@ -35,3 +35,17 @@ VOICE_BENCHMARKS=true ./deploy/start.sh
 - 查看历史报告，按原路径打开 `#benchmark/批次号`、`#changes/前批次/后批次`、`#systems/报告号`、`#detail/通话号` 等。切换外层站点时保留原来的井号及后续内容。原 V8 访问地址不会被改写。
 - 核对原计划、共同有效话轮分母、首声和内容结果，检查客户及助手分轨播放。未登记的任意临时对比组合、旧版编辑状态和部分深层筛选参数不会自动重建。保留原始报告字段供核对。
 - 迁移范围包含用例、通话、批次、分项报告、已登记的多路报告和版本对比、对练记录、录音评审与验收快照。私人模型连接、密钥、独立标注库、外部原始基准目录、未引用文件和专项实验库仍留在旧环境。
+
+## 可选扩展导入
+
+V3 至 V5 只新增表、字段和索引。部署时先在隔离库检查备份和升级。旧站无需常驻。V9 的空库、上传与实验不依赖任何外部语料。管理员可在一次性离线启动中选择以下目录，正常启动前移除这些变量。
+
+- `VOICE_CATALOG_DIR` 中的 entries.ndjson 每行一个原题。提供 id、suite、family、language、title、preview、source、kind、pair、revision、mode、clips、rule、instruction、wire、afterMs。clips 中每项的 hash 为相对目录 wav 下同名 .wav 文件的 SHA-256，ms 和 end 分别表示原时长与准备使用的终点毫秒。音频为单声道 PCM16，16 kHz。文字题的 clips 为空。rule 保存来源、原始判分和配对元数据。保持原编号，原题更换材料时使用新的来源编号和版本。相同编号不会自动覆盖。
+- `VOICE_LABEL_DIR` 中的 labels.ndjson 和 sets.ndjson 各自每行一份记录，可为空。标签含 id、title、batch、source、lang、split、allowed、rights、track、other、durationMs、items。音轨沿用 wav 目录与摘要约定。每段含 startMs、endMs、text、intent、tail、words、status、notes。自建集含 id、name 和 items，按每项 fingerprint 查找已导入的样本，追溯时保留 engine、slot、round。可选 panels.ndjson 保存旧盲评组 id、title 和 items，组内每条保留 call、stratum 与 votes 数量，不恢复新投票。
+- 这两类清单由材料持有人离线整理，只有管理员可以指定目录。导入前检查素材权属、可用范围、文件摘要及磁盘空间。避免把真实素材或标注加入仓库。有关接口分别见 [CatalogLoader](../backend/src/main/java/cn/voicelab/migration/CatalogLoader.java) 和 [LegacyLabels](../backend/src/main/java/cn/voicelab/migration/LegacyLabels.java)。
+
+```sh
+VOICE_WORKER=false ./deploy/start.sh --spring.main.web-application-type=none
+unset VOICE_CATALOG_DIR VOICE_LABEL_DIR
+VOICE_BENCHMARKS=true ./deploy/start.sh
+```

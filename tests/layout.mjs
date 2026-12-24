@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 
 const root=resolve('backend/src/main/java/cn/voicelab')
 const graph=new Map()
-const layers={common:0,audio:1,library:2,control:2,systems:3,phone:4,evaluation:5,jobs:6,migration:3,reports:7,web:8}
+const layers={common:0,audio:1,library:2,labeling:3,control:2,systems:3,phone:4,evaluation:5,lab:5,jobs:6,migration:3,reports:7,web:8}
 const files=readdirSync(root,{recursive:true}).filter(x=>x.endsWith('.java'))
 for(const file of files){
  const mod=file.split('/')[0]
@@ -28,10 +28,11 @@ function visit(node){
 }
 for(const mod of graph.keys())visit(mod)
 const ui=resolve('frontend/src')
-for(const name of readdirSync(ui)){
+const modules=readdirSync(ui,{recursive:true}).filter(name=>name.endsWith('.js'))
+for(const name of modules){
  const path=join(ui,name),text=readFileSync(path,'utf8')
  assert.doesNotMatch(text,/返回总导航|localhost:8080|127\.0\.0\.1:8080/)
- for(const [,target] of text.matchAll(/from ['"](.+?)['"]/g)){
+ for(const [,target] of text.matchAll(/(?:from |new URL\()['"]([.][.\/][^'"]+?\.js)['"]/g)){
   const linked=resolve(dirname(path),target)
   assert.ok(linked.startsWith(ui+'/')&&existsSync(linked),name+' 缺少依赖 '+target)
   if(!graph.has(path))graph.set(path,new Set())
@@ -39,7 +40,7 @@ for(const name of readdirSync(ui)){
  }
 }
 visit(join(ui,'main.js'))
-for(const f of readdirSync(ui))assert.ok(seen.has(join(ui,f)),'前端入口未引用 '+f)
+for(const f of modules)assert.ok(seen.has(join(ui,f)),'前端入口未引用 '+f)
 const list=JSON.parse(readFileSync('benchmarks/five-way/sample.json','utf8')).cases
 assert.equal(createHash('sha256').update(list.map(x=>x.id).join('\n')).digest('hex'),'30367d3ac39e9974ef9d0c479f571574de839d570c4115f66d8c546d79093dc8')
 console.log('通过：Java 依赖方向、前端入口与模块、原始 120 题顺序。')

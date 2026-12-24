@@ -1,0 +1,109 @@
+import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,api,busy,rows,millis,date,state,outcomes,fail} from '../ui.js'
+import {waveform,bindWave} from '../shared/sound.js'
+import {download} from '../shared/export.js'
+
+let list=[],focus=[],page=0,q='',kind='',job='',reviewer='听评人 1'
+const marked=new Set()
+const feedback={PASS:'通过',FAIL:'不通过',UNKNOWN:'待确认'}
+const grades={natural:'自然度',timing:'接话时机',tone:'语气',clear:'清晰度'}
+const encoded=encodeURIComponent
+export async function calls(id,part,rev){
+ if(id&&id!=='batch')return detail(id,'',Number(part)||1,rev)
+ job=id==='batch'?part:''
+ const data=await api('calls?'+new URLSearchParams({q,state:kind,page,job}))
+ if(rev!==app.revision)return
+ list=data.slice(0,40);focus=list.filter(x=>x.mixed).map(x=>x.reused||x.id)
+ main.innerHTML=title('通话记录','按批次、系统、题号或结果定位。选择通话可建立匿名顺序的双人听评。',link('blind','盲评校准','ear')+link('archive','旧通话','archive'))+
+ `<section class="panel"><form id="callFilters" class="buttons pad"><input type="search" placeholder="搜索录音、版本、批次" value="${esc(q)}">
+ <select aria-label="按通话结果筛选">${options({'':'全部结果',DONE:'执行完成',CANCELLED:'已取消',FAILED:'执行失败',...outcomes},kind)}</select>
+ <button>筛选</button>${job?link('calls','清除批次条件'):''}${button('createBlind','创建盲评组','ear','primary')+button('exportCalls','脱敏导出本页')}</form>
+ ${list.length?rows(['','题目与批次','系统版本','轮次','状态','首声','听评',''],list.map((r,i)=>`<tr>
+ <td><input type="checkbox" data-mark="${esc(r.reused||r.id)}" aria-label="选择通话 ${i+1}" ${marked.has(r.reused||r.id)?'checked':''} ${r.mixed&&r.status==='DONE'?'':'disabled'}></td>
+ <td class="name">${esc(r.title)}<p>${esc(r.batch)} · ${date(r.created)}</p></td><td>${esc(r.systemName)}<p>${esc(r.route)} · ${r.slot}</p></td>
+ <td>${r.roundNo}</td><td>${state(r.status)}<p>${esc(outcomes[r.verdict]||'')}</p></td><td>${r.firstMs==null||r.firstMs==='null'?'—':millis(+r.firstMs)}</td>
+ <td>${r.votes}</td><td>${r.mixed?link('calls/'+(r.reused||r.id),'逐轮听评','ear','text'):link('report/'+r.job,'返回任务')}</td></tr>`).join(''),'labTable'):empty('本页没有通话','清空筛选或先提交一次评测。',link('new','新建评测'))}
+ <div class="buttons pad"><span id="markCount">已选 ${marked.size} 通</span>${button('clearCalls','清空所选')+ (page?button('callsPage:prev','上一页'):'')+(data.length>40?button('callsPage:next','下一页'):'')}</div></section>`
+ $('#callFilters').onsubmit=e=>{e.preventDefault();q=e.target.querySelector('input').value;kind=e.target.querySelector('select').value;page=0;refresh()}
+ main.querySelectorAll('[data-mark]').forEach(t=>t.onchange=()=>{t.checked?marked.add(t.dataset.mark):marked.delete(t.dataset.mark);$('#markCount').textContent='已选 '+marked.size+' 通'})
+}
+const refresh=()=>go(job?'calls/batch/'+job:'calls')
+actions.callsPage=k=>{page=k==='next'?page+1:Math.max(0,page-1);refresh()}
+actions.clearCalls=()=>{marked.clear();refresh()}
+actions.exportCalls=()=>download('通话清单',[['序号','录音方式','线路','轮次','状态','首声 ms','复核次数'],...list.map((r,i)=>[i+1,r.mode,r.route,r.roundNo,r.status,r.firstMs,r.votes])],true)
+actions.createBlind=()=>{
+ if(!marked.size)throw new Error('请先勾选完整的通话')
+ dialog('创建盲评组',`<form id="createPanel"><label>名称<input name="name" maxlength="120" required></label><p>${marked.size} 通，隐藏系统、批次与自动结论。听评人由本机使用者自行填写。</p><button class="primary">确认抽样</button></form>`)
+ $('#createPanel').onsubmit=e=>{e.preventDefault();const name=e.target.elements.name.value;busy(e.submitter,async()=>{
+  const {id}=await api('blind',{name,runs:[...marked]});marked.clear();modal.close();go('blind/'+id)
+ })}
+}
+export async function blind(id,part,rev){
+ if(part){const [run,n]=part.split('~');return detail(run,id,+n||1,rev)}
+ const data=await api(id?'blind/'+id:'blind')
+ const legacy=id?[]:await api('legacy-panels')
+ if(app.revision!==rev)return
+ main.innerHTML=title('盲评与校准','独立听评后再核对分歧。统计按话轮计算，单人意见不计入一致率。',link('calls','从通话抽样','add','primary')+(id?link('blind','所有盲评组'):''))+
+ (id?`<section class="panel pad"><h2>双人及以上一致 ${data.agreed} / ${data.total} · 末轮规则与人工一致 ${data.aligned} / ${data.known}</h2>
+ <p>分歧项由复核人以“裁决”身份处理。此处的名字是本机标识，不验证身份。</p>
+ ${rows(['序号','话轮','参与人数','结论',''],data.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r.turn}</td><td>${r.votes}</td><td>${esc(feedback[r.decision]||r.decision)}</td>
+ <td>${link('blind/'+id+'/'+r.run+'~'+r.turn,r.decision==='分歧'?'复核分歧':'匿名复听','ear')}</td></tr>`).join(''),'labTable')}</section>`:
+ data.length?data.map(x=>`<section class="panel pad spread"><b>${esc(x.title)}</b><span>${date(x.created)}</span>${link('blind/'+x.id,'进入盲评')}</section>`).join(''):empty('暂无新盲评组','在通话记录中勾选原声齐全的记录，创建盲评组。',link('calls','选择录音')))+
+ (legacy.length?'<section class="panel pad"><h2>旧版校准样本 · 只读</h2><div class="buttons gap">'+legacy.map(x=>button('legacyPanel:'+x.id,x.title)).join('')+'</div></section>':'')
+}
+actions.legacyPanel=async id=>{
+ const d=await api('legacy-panels/'+id)
+ dialog('旧版校准 · '+d.title,rows(['序号','原分层','原意见数',''],d.items.map((t,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(t.stratum)+'</td><td>'+t.votes+'</td><td>'+link('detail/'+t.call,'查看原声')+'</td></tr>').join(''),'labTable'),'listen')
+}
+async function detail(id,panel,n,rev){
+ const c=await api('calls/'+id+(panel?'?panel='+panel:''))
+ if(rev!==app.revision)return
+ const turns=c.turns||c.result?.turns||[]
+ const track=turns.length?turns:[{turn:1}]
+ const path=num=>panel?'blind/'+panel+'/'+id+'~'+num:'calls/'+id+'/'+num
+ const place=focus.indexOf(id)
+ const prior=c.history||[]
+ main.innerHTML=title(panel?'匿名听评':c.title,panel?'请先按原声独立判断。':c.batch+' · '+c.slot+' · 第 '+c.roundNo+' 遍',
+ panel?link('blind/'+panel,'返回盲评组'):link('hear/'+c.id,'独立裁判','ear')+link('report/'+c.job,'任务报告')+link('calls','通话列表'))+
+ `<section class="panel pad">${waveform([{id:c.mixed,name:'合听'},{id:c.caller,name:'客户'},{id:c.assistant,name:'助手'}])}
+ <div class="buttons gap">${track.map(t=>link(path(t.turn),'话轮 '+t.turn,null,t.turn===n?'selected':'ghost')).join('')}
+ ${!panel&&place>0?link('calls/'+focus[place-1],'上一通'):''}${!panel&&place>=0&&place<focus.length-1?link('calls/'+focus[place+1],'下一通'):''}</div></section>
+ <div class="labGrid gap"><section class="panel pad"><h2>第 ${n} 轮 · 参考</h2><p>${esc(c.expectations?.[n-1]||(n===track.length?c.expected:'')||'无预设短语，按原声判断')}</p>
+ ${panel?'':`<p>全通识别　${esc(c.result?.heard||'—')}</p><p>生成文字　${esc(c.result?.answer||'—')}</p>
+ <p>本轮首声　${millis(track[n-1]?.waitMs)}</p>
+ <details class="gap"><summary>事件与定位</summary><div class="scrollRows">${(c.result?.events||[]).map(e=>`<button class="text" data-seek="${e.ms}">${e.ms} ms · ${esc(e.type)}　${esc(e.text)}</button>`).join('')}</div></details>
+ <h3 class="gap">听评修订记录</h3>${prior.map(v=>`<p>${date(v.created)} · 第 ${v.turnNo} 轮 · ${esc(v.reviewer)} · ${esc(feedback[v.verdict])} ${v.severe?'严重':''} ${esc(Object.values(v.grades).join(' / '))}　${esc(v.note)}</p>`).join('')||'暂无意见'}`}</section>
+ <form id="voteForm" class="panel pad"><h2>听评意见</h2><div class="labGrid">
+ <label>听评人<input value="${esc(reviewer)}" required maxlength="60" name="reviewer"></label>
+ <label>内容结论<select name="verdict">${options(feedback,'UNKNOWN')}</select></label>
+ ${Object.entries(grades).map(([k,v])=>`<label>${v}<select name="${k}">${options({'':'未打分',1:'1 很差',2:'2',3:'3 一般',4:'4',5:'5 很好'},'')}</select></label>`).join('')}
+ </div><label>备注<textarea maxlength="800" name="note"></textarea></label>
+ <label class="inline"><input type="checkbox" name="severe">标记严重错误</label>
+ <div class="buttons"><button class="primary">保存本轮</button>${n<track.length?'<button value="next">保存并看下一轮</button>':''}</div></form></div>`
+ bindWave(main).catch(fail)
+ const audio=main.querySelector('audio')
+ if(audio){audio.preload='metadata';audio.currentTime=Math.max(0,((track[n-1]?.endMs||0)-900)/1000)}
+ main.querySelectorAll('[data-seek]').forEach(el=>el.onclick=()=>{audio.currentTime=Math.max(0,+el.dataset.seek/1000-.3);audio.play().catch(fail)})
+ const form=$('#voteForm')
+ let previous=0,loadedName=''
+ async function load(){
+  const name=form.elements.reviewer.value.trim()
+  const v=panel?await api('calls/'+id+'/votes?'+new URLSearchParams({panel,reviewer:name,turn:n})):prior.find(h=>h.turnNo===n&&h.reviewer===name&&!h.panel)
+  if(form.elements.reviewer.value.trim()!==name)return
+  previous=v?.id||0;loadedName=name
+  for(const k of Object.keys(grades))form.elements[k].value=v?.grades?.[k]||''
+  form.elements.note.value=v?.note||'';form.elements.severe.checked=!!v?.severe;form.elements.verdict.value=v?.verdict||'UNKNOWN'
+ }
+ form.elements.reviewer.onchange=()=>busy(null,load)
+ await load()
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const next=e.submitter.value==='next',data=new FormData(form)
+  busy(e.submitter,async()=>{
+   reviewer=data.get('reviewer').trim()
+   if(reviewer!==loadedName)throw new Error('请等待该听评人的历史意见载入')
+   const scores=Object.fromEntries(Object.keys(grades).filter(k=>data.get(k)).map(k=>[k,Number(data.get(k))]))
+   await api('calls/'+c.id+'/votes',{turn:n,reviewer,panel,grades:scores,note:data.get('note'),severe:data.has('severe'),verdict:data.get('verdict'),previous})
+   toast('本轮听评已保存');go(next?path(n+1):panel?'blind/'+panel:path(n))
+  })
+ }
+}

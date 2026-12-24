@@ -38,7 +38,7 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.0.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.1.0");
     }
 
     @GetMapping("/bootstrap") public Object bootstrap(HttpServletRequest request){
@@ -55,10 +55,11 @@ public class WorkbenchApi {
 
     @PostMapping("/samples") public Sample add(@RequestParam String title,@RequestParam String mode,
             @RequestParam(defaultValue="") String expected,@RequestParam(defaultValue="") String instruction,
+            @RequestParam(defaultValue="") String expectations,
             @RequestParam(defaultValue="500") int afterMs,@RequestParam("files") List<MultipartFile> files) throws IOException {
         var bytes=new ArrayList<byte[]>();
         for(var f:files)bytes.add(f.getBytes());
-        return library.upload(title,mode,expected,instruction,afterMs,bytes);
+        return library.upload(title,mode,expected,instruction,afterMs,bytes,expectations);
     }
     @GetMapping("/audio/{id}") public ResponseEntity<ByteArrayResource> audio(@PathVariable String id){
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/wav")).body(new ByteArrayResource(audio.file(id)));
@@ -81,6 +82,8 @@ public class WorkbenchApi {
     @PostMapping("/demo") @ResponseStatus(HttpStatus.ACCEPTED)
     public Plan.Ticket demo(@RequestBody Demo body){return jobs.demo(body.basis(),body.requestId());}
     @GetMapping("/jobs") public Object list(){return jobs.list();}
+    @GetMapping("/jobs/page") public Object page(@RequestParam(defaultValue="ALL") String scope,
+            @RequestParam(defaultValue="0") int offset){return jobs.page(scope,offset,41);}
     @GetMapping("/jobs/{id}") public Object report(@PathVariable String id,
             @RequestParam(defaultValue="B") String candidate){return reports.report(id,candidate);}
     @PostMapping("/jobs/{id}/cancel") public Object cancel(@PathVariable String id){jobs.cancel(id);return Map.of("stopped",true);}

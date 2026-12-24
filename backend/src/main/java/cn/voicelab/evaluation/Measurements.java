@@ -78,6 +78,18 @@ final class Measurements {
         String answer=String.join(" / ",answers), heard=String.join(" / ",texts("asr.final"));
         Boolean hit=answers.isEmpty() || missing || !error.isEmpty() || turns.isEmpty()?null:
                 AnswerRule.check(sample,metadata,answers.get(answers.size()-1));
+        var expected=metadata.path("expectations");
+        if(expected.isArray() && sample.source().equals("USER")){
+            boolean unknown=answers.size()!=expected.size()||missing||!error.isBlank(), mismatch=false;
+            for(int n=0;n<expected.size();n++){
+                var expectedText=expected.get(n).asText();
+                if(expectedText.isBlank())continue;
+                Boolean ok=unknown?null:AnswerRule.contains(answers.get(n),expectedText);
+                unknown|=ok==null;mismatch|=Boolean.FALSE.equals(ok);
+                log.add("rule.turn","第 "+(n+1)+" 轮："+(ok==null?"证据不足":ok?"命中":"未命中"));
+            }
+            hit=mismatch?Boolean.FALSE:unknown?null:Boolean.TRUE;
+        }
         String verdict;
         if(!error.isBlank())verdict="ERROR";
         else if(sample.mode().equals("LIVE"))verdict=first<0?"SILENT":"REVIEW";

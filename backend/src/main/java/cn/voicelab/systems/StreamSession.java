@@ -91,7 +91,7 @@ final class StreamSession implements Session {
         String id=event.path("id").asText();
         switch(type){
             case "usage" -> {
-                if(event.path("usd").isNumber())log.add("usage","报告增量 $"+event.path("usd").asText());
+                if(event.path("usd").isNumber()&&event.path("usd").asDouble()>=0)log.add("usage","报告增量 $"+event.path("usd").decimalValue().toPlainString());
                 return;
             }
             case "resource","timing","trace","asr.partial" -> {return;}

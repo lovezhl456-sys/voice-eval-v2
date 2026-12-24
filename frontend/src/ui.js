@@ -65,6 +65,15 @@ export function reset(data={}){
 }
 let admin=''
 export function access(value){admin=value}
+export async function apiFile(path,name){
+ const headers={'X-Voice-Token':app.csrf}
+ if(admin)headers['X-Voice-Admin']=admin
+ const response=await fetch('./api/'+path,{method:'POST',headers})
+ if(!response.ok)throw new Error((await response.json()).message||'导出失败')
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(await response.blob());a.download=name;a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
 export async function api(url,data){
  const headers={}
  if(admin)headers['X-Voice-Admin']=admin

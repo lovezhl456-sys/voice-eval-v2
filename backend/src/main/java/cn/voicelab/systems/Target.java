@@ -5,7 +5,12 @@ import java.util.List;
 
 public record Target(String id,String name,String revision,String kind,Config config,boolean enabled) {
     public record Config(String asr, String answer, String tts, String model, String voice, String keyRef,
-                         int silenceMs, int interruptMs, int threshold, int latencyMs, BigDecimal reserve) {}
+                         int silenceMs, int interruptMs, int threshold, int latencyMs, BigDecimal reserve,boolean semantic,boolean prefetch) {
+        public Config(String asr,String answer,String tts,String model,String voice,String keyRef,
+                      int silenceMs,int interruptMs,int threshold,int latencyMs,BigDecimal reserve){
+            this(asr,answer,tts,model,voice,keyRef,silenceMs,interruptMs,threshold,latencyMs,reserve,false,false);
+        }
+    }
     public boolean external() { return !kind.equals("ECHO") && !kind.equals("DEMO"); }
     public boolean interactive() { return !kind.equals("WAV") && !kind.equals("SIP") && !kind.equals("DEMO"); }
     public boolean supports(String mode) {

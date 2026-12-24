@@ -14,7 +14,8 @@ public final class TurnController implements Session {
     private final Timeline timeline;
     private final boolean whole;
     private final Speech service;
-    private final String instruction;
+    private String instruction;
+    @Override public void directive(String next){this.instruction=next;}
     private final ExecutorService io = Executors.newFixedThreadPool(2,r->{
         Thread t=new Thread(r,"voice-inference");t.setDaemon(true);return t;
     });
@@ -106,11 +107,12 @@ public final class TurnController implements Session {
         var pcm = Arrays.copyOf(input.samples(),(input.millis()-silence)*16);
         int id=++generation;
         var previous=List.copyOf(history);
+        String currentInstruction=instruction;
         deadline=timeline.now()+45000;
         timeline.add("turn.end","确认句末，话轮 "+turns);
         pending=io.submit(()->{
             try {
-                var reply=service.respond(pcm,previous,instruction,
+                var reply=service.respond(pcm,previous,currentInstruction,
                         e->ready.add(new Step(id,e.type(),e.text(),null)));
                 if(reply.voice().length==0 || reply.voice().length>RATE*120)
                     throw new Problem("合成音频为空或超长");
