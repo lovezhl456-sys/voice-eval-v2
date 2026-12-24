@@ -155,10 +155,20 @@ async function verify(){
   assert.ok(await visible())
   await page.selectOption('#segmentFilter','risk')
   assert.ok(await visible())
-  await page.selectOption('#segmentFilter','done')
-  await q('#labelEmpty').waitFor()
-  await page.selectOption('#segmentFilter','all')
-  assert.ok(await visible())
+  for(const size of [{width:1366,height:768},{width:1920,height:1080}]){
+   await page.setViewportSize(size)
+   for(const method of ['all','return']){
+    await page.selectOption('#segmentFilter','done')
+    await q('#labelEmpty').waitFor()
+    if(method==='all')await page.selectOption('#segmentFilter','all')
+    else await btn('清除筛选并返回当前片段').click()
+    assert.ok(await visible())
+    assert.ok(await last.evaluate(el=>[el,document.querySelector('#labelEdit h2')].every(x=>{
+     const rect=x.getBoundingClientRect()
+     return rect.top>=0&&rect.bottom<=innerHeight
+    })),'当前片段和对应详情需同时可见')
+   }
+  }
   await q('#labelEdit h2').filter({hasText:'片段 184'}).waitFor()
   await layout()
   assert.ok(confirmations.some(m=>m.startsWith('要从当前草稿移除 1 条')))

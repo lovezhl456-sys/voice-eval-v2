@@ -66,6 +66,7 @@ export async function editor(id,anchor,rev){
    if(yes)target=el
   }
   // 暂时隐藏旧表单，清空筛选后保留选中位置和未保存的输入。
+  const returning=!$('#labelEmpty').hidden
   const outside=!!items[position]&&!target
   $('#labelEdit').hidden=outside
   $('#labelEmpty').hidden=!outside
@@ -78,6 +79,9 @@ export async function editor(id,anchor,rev){
    if(a.top<b.top)box.scrollTop+=a.top-b.top
    if(a.bottom>b.bottom)box.scrollTop+=a.bottom-b.bottom
    if(focus)target.focus({preventScroll:true})
+   if(returning&&target.getBoundingClientRect().bottom>innerHeight){
+    main.querySelector('.labelDesk').scrollIntoView({block:'start',behavior:'instant'})
+   }
   }
  }
  function saved(i){
