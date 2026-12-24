@@ -6,6 +6,9 @@ import {study} from './lab/study.js'
 import {experiment} from './lab/experiment.js'
 import {detach,leaveMonitor} from './lab/monitor.js'
 import {home} from './home.js'
+import {overview,dashboard,historyPage} from './regression/dashboard.js'
+import {editor} from './regression/editor.js'
+import {planDetail,runDetail} from './regression/detail.js'
 import {jobs,jobsRefresh} from './tasks/feed.js'
 import {library,sets,clearLibrary} from './library.js'
 import {systems,phone} from './systems.js'
@@ -29,7 +32,7 @@ function activity(count=Number(app.jobs[0]?.activeCount||0)){
  $('#active').hidden=!count
 }
 function navigation(current){
- const selected=current==='report'?'jobs':routes[current]?current:'archive'
+ const selected=['report','regression'].includes(current)?'jobs':current==='trends'?'compare':routes[current]?current:'archive'
  const item=id=>`<a href="#${id}" ${id===selected?'aria-current="page"':''}>${icon(routes[id][1],18)}${routes[id][0]}${id==='library'&&app.samples.length?'<small>'+app.samples.length+'</small>':''}</a>`
  const sections=[
   ['语料与复核',['bench','sets','labels','blind']],
@@ -46,7 +49,7 @@ function navigation(current){
   sessionStorage.setItem('nav:'+group.querySelector('summary').textContent,group.open?'open':'closed')
  })
  $('#nav a[aria-current]')?.scrollIntoView({block:'nearest'})
- $('#section').textContent=current==='report'?'评测报告':routes[selected][0]
+ $('#section').textContent=current==='report'?'评测报告':current==='regression'?'回归计划':current==='trends'?'版本趋势':routes[selected][0]
  document.title=$('#section').textContent+' · 语音评测工作台'
  $('#access').textContent=app.admin?'管理权限已启用':'普通访问'
  $('#unlock').hidden=app.admin
@@ -64,7 +67,8 @@ function schedule(current,id,rev,prior=null){
    if(rev!==app.revision||modal.open)return
    const previous=prior
    activity(+pulse.active)
-   if(pulse.revision===previous?.revision)return
+   if(current==='home'&&(!previous||!app.running||pulse.revision!==previous.revision))await overview(rev)
+   if(rev!==app.revision||pulse.revision===previous?.revision)return
    if(current==='report'){
     const reference=previous?.current||(app.reportState?.id===id?app.reportState:null)
     const job=pulse.current
@@ -107,10 +111,17 @@ async function route(){
    case 'targets':systems(id);break
    case 'calls':await calls(id,section,rev);break
    case 'blind':await blind(id,section,rev);break
-   case 'compare':await compare(id?decodeURIComponent(id):id,rev);break
+   case 'compare':await compare(id?decodeURIComponent(id):id,rev,section?decodeURIComponent(section):'');break
    case 'labels':await labels(id,section,rev);break
    case 'bench':await materials(rev);break
    case 'library':library(id,section);break
+   case 'regression':
+    if(id==='history')await historyPage(section,rev)
+    else if(id==='plan')await planDetail(section,rev)
+    else if(id==='run')await runDetail(section,rev)
+    else if(['edit','new','baseline'].includes(id))await editor(id,section,rev)
+    else await dashboard(rev)
+    break
    case 'jobs':await jobs(id);break
    case 'sets':sets();break
    case 'replay':await replay(id,rev);break

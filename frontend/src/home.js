@@ -1,6 +1,7 @@
 import {app,$,main,actions,esc,title,link,button,icon,active,chip,go,reset,api,requestId,submitTask} from './ui.js'
 import {openRecipes} from './tasks/recipes.js'
 import {jobTable} from './tasks/feed.js'
+import {overview} from './regression/dashboard.js'
 
 const start=()=>button('demo','跑一次离线示例','play','primary')
 function signal(){
@@ -32,7 +33,12 @@ export async function home(rev){
  '<section class="panel"><div class="panelHead"><h2>最近任务</h2>'+link('jobs','查看全部','arrow','text')+'</div>'+
  (recent.length?jobTable(recent.slice(0,5)):'<p class="pad">还没有已完成的任务。你可以先跑一次示例。</p>')+'</section>'+
  '<div class="buttons">'+button('demo','跑一次离线示例','play')+link('library','用自己的录音评测','upload')+link('targets','接入语音系统','target')+'</div>'
- if(!last||fresh)return
+ const monitor=document.createElement('div')
+ monitor.id='regHome'
+ if(fresh)main.append(monitor)
+ else $('#lastComparison').before(monitor)
+ await overview(rev)
+ if(rev!==app.revision||!last||fresh)return
  // 同一次总览停留期间，队列进度变化不重复拉取已结束任务的通话及音频事件。
  if(recentResult?.rev!==rev||recentResult.id!==last.id){
   const detail=await api('jobs/'+last.id)

@@ -17,10 +17,12 @@ public class BatchControl {
     private final JdbcTemplate db;
     private final Planner planner;
     private final Targets targets;
+    private final RunPermission permission;
     public record Resume(String revision,boolean authorized) {}
     public record Remaining(String title,String mode,int total,int remaining,BigDecimal estimate,
                             boolean external,List<String> disclosure,String revision) {}
-    public BatchControl(JdbcTemplate db,Planner planner,Targets targets){
+    BatchControl(JdbcTemplate db,Planner planner,Targets targets,RunPermission permission){
+        this.permission=permission;
         this.db=db;this.planner=planner;this.targets=targets;
     }
 
@@ -65,6 +67,7 @@ public class BatchControl {
 
     @Transactional
     public Remaining preview(String id,boolean admin){
+        permission.check(id);
         require("PAUSED".equals(lock(id,admin)),"请等待任务暂停后再继续");
         var plan=validated(id);
         var rows=db.queryForList("""

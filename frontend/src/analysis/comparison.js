@@ -56,19 +56,20 @@ function controls(){
  }
  $('#addVersion').disabled=chosen.length===5
 }
-export async function compare(id,rev){
+export async function compare(id,rev,section){
  const [list,history]=await Promise.all([api('batches'),api('decisions')])
  if(app.revision!==rev)return
  generation++
  batches=list;query=null;result=null;dirty=false
  const original=lookup(id)||list[0]
- const frozen=id&&history.some(h=>h.id===id)
+ const auto=/^run-([a-f0-9-]{36})-(\d+)-(\d+)$/.exec(id||'')
+ const frozen=auto||id&&history.some(h=>h.id===id)
  originalNumbers=new Map(app.samples.map(s=>[s.id,s.originalNo]))
  const memory=window.history.state?.voiceComparison
  restoring=memory?.path===location.hash?memory:null
- saved=!!frozen
+ saved=auto?'automatic':!!frozen
  chosen=defaultLines(original)
- main.innerHTML=title('版本对比与验收','按原始输入指纹和重复轮次配对，可直接比较已有批次，不会发起新的模型调用。',link('calls','通话记录','ear'))+
+ main.innerHTML=title('版本对比与验收','按原始输入指纹和重复轮次配对，可直接比较已有批次，不会发起新的模型调用。',(auto?link('regression/run/'+auto[1]+'~'+auto[2],'返回回归报告','back'):'')+(app.trends?link('trends','版本趋势','jobs'):'')+link('calls','通话记录','ear'))+
  (original?`<details class="panel pad" ${frozen?'':'open'}><summary>选择 2 至 5 个版本</summary><form id="analyse"><div id="versions" class="stack gap"></div>
  <div class="buttons gap"><button id="addVersion" type="button" data-act="compareAdd">增加版本</button>${button('wholeBatch','并列首批所有版本')}</div>
  <label id="compareRange" hidden>原基线与复测的比较范围<select name="range">${options({FOLLOWUP:'按本次复测的题目和遍次',ALL:'完整并集，未复测项按缺测处理'})}</select></label>
@@ -104,7 +105,8 @@ export async function compare(id,rev){
   }
  }
  if(frozen){
-  const record=await api('decisions/'+id)
+  const record=auto?(await api('regression-runs/'+auto[1]+'/reports/'+auto[2])).pairs[+auto[3]]?.report:await api('decisions/'+id)
+  if(!record)throw new Error('不存在对应的回归报告')
   if(app.revision!==rev)return
   if(original && record.columns.every(c=>lookup(c.line.job)?.slots[c.line.slot])){
    chosen=record.columns.map(c=>[c.line.job,c.line.slot])
@@ -117,7 +119,9 @@ export async function compare(id,rev){
    }
    $('#analyse').elements.assessment.dispatchEvent(new Event('change',{bubbles:true}))
   }
+  if(auto&&!restoring&&section)restoring={filter:section,candidate:1}
   result=record;render()
+  if(auto&&section)requestAnimationFrame(()=>{if(app.revision===rev&&!document.activeElement?.closest('#matrixRows'))$('#rowPanel')?.scrollIntoView({block:'start'})})
  }else if(restoring?.request&&restoring.request.lines.every(x=>lookup(x.job)?.slots[x.slot])){
   const prior=restoring.request
   chosen=prior.lines.map(x=>[x.job,x.slot]);controls()
@@ -179,8 +183,9 @@ function render(before){
  const scope=scopes[result.gate.assessment]||'旧版规则'
  const policy=hearingModes[result.gate.hearingPolicy]||'历史快照仅供查看'
  $('#matrix').innerHTML=`<section class="panel pad">
- <div class="spread"><h2>${saved?'验收快照':'同题报告'} · ${result.rows.length} 个题次${distinct}</h2>
+ <div class="spread"><h2>${saved==='automatic'?'自动回归报告':saved?'验收快照':'同题报告'} · ${result.rows.length} 个题次${distinct}</h2>
  <fieldset class="buttons matrixTools">${saved?'':button('freezeCompare','保存验收快照','sets','primary')}${button('exportMatrix:html','完整脱敏报告','archive')+button('exportMatrix:csv','脱敏 CSV')+button('exportMatrix:json','脱敏 JSON')}</fieldset></div>
+ ${saved==='automatic'?'<p class="hint">这是生成当时的报告。需要正式验收时，请展开上方设置，重新生成并核对最新听评后保存快照。</p>':''}
  ${changes(before)}
  ${updated?'<p class="hint">离开期间报告证据有更新，已按原条件重新计算，请核对结论。</p>':''}
  ${result.linked?`<p class="hint" id="coverage">本表 A 沿用原批次 ${esc(c[0].line.slot)} 版 · 原范围 ${result.baselineCount} 个题次 · 复测 ${result.followUpCount} 个 · 未覆盖 ${result.excluded} 个。${result.local?'结论仅适用于本次复测，不能代表整批。':result.excluded?'已按完整范围计入缺测。':'原题次全部覆盖。'}</p>`:''}

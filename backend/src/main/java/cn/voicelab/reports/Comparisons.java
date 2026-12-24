@@ -23,17 +23,22 @@ public class Comparisons {
     private final BatchSource source;
     public Comparisons(BatchSource source){this.source=source;}
 
-    @Transactional
-    public Map<String,Object> analyze(Request q){
-        require(q!=null && q.lines()!=null && q.lines().size()>=2 && q.lines().size()<=5 &&
-                new HashSet<>(q.lines()).size()==q.lines().size(),"请选 2 至 5 个不同的批次和版本组合");
-        var batches=source.loadAll(q.lines());
-        var gate=q.gate()==null?new Gate(20,80,0,5,0,300,null,null,null,null):q.gate();
+    public static Gate validated(Gate value){
+        var gate=value==null?new Gate(20,80,0,5,0,300,null,null,null,null):value;
         require(Set.of("CONTENT","TIMING").contains(gate.assessment()) &&
                 Set.of("STRICT","COVERAGE").contains(gate.hearingPolicy()),"请选择验收范围和听评规则");
         require(gate.minInputs()>0 && gate.regressions()>=0 && gate.latencyDeltaMs()>=0 &&
                 (gate.maxCost()==null||gate.maxCost()>=0) && (gate.minHearing()==null||gate.minHearing()>=0) &&
                 List.of(gate.passPct(),gate.failurePct(),gate.unknownPct()).stream().allMatch(x->x>=0&&x<=100),"验收门槛超出范围");
+        return gate;
+    }
+
+    @Transactional
+    public Map<String,Object> analyze(Request q){
+        require(q!=null && q.lines()!=null && q.lines().size()>=2 && q.lines().size()<=5 &&
+                new HashSet<>(q.lines()).size()==q.lines().size(),"请选 2 至 5 个不同的批次和版本组合");
+        var batches=source.loadAll(q.lines());
+        var gate=validated(q.gate());
         String range=Objects.toString(q.range(),"ALL");
         require(Set.of("ALL","FOLLOWUP").contains(range),"不支持的对比范围");
         return compare(batches,gate,Objects.toString(q.suite(),""),range);

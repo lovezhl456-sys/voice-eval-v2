@@ -20,6 +20,7 @@ public class BatchSource {
                         String inputKey,ReviewEvidence review){
         public String key(){return fingerprint+"@"+round;}
 
+        public boolean needsReview(){return review.pending()||review.flagged()||review.rejected()||review.severe();}
         Boolean timing(){
             if("V8".equals(verdict) || !status.equals("DONE") || Set.of("REVIEW","NO_OVERLAP").contains(verdict))return null;
             return Set.of("PASS","TIMELY","WRONG").contains(verdict);
@@ -160,7 +161,10 @@ public class BatchSource {
         return summary;
     }
 
-    private Double cost(Observation obs){
+    public static Double observedCost(String result){
+        return cost(Json.read(result,Observation.class));
+    }
+    private static Double cost(Observation obs){
         if(obs==null)return null;
         return obs.events().stream().filter(e->e.type().equals("usage") && e.text().startsWith("报告增量 $") && e.text().substring(6).matches("[0-9]+([.][0-9]+)?"))
                 .map(e->Double.parseDouble(e.text().substring(6))).reduce(Double::sum).orElse(null);

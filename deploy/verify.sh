@@ -24,4 +24,6 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/convenience.cjs
   node tests/operations.mjs
   node tests/evolution.cjs
+  node tests/regression.mjs
+  node tests/regression-ui.cjs
 fi

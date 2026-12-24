@@ -42,6 +42,7 @@ export async function loadReport(id,initial,rev,refresh=false){
  let actionsHtml=demo?button('own','换成我的录音','upload','primary'):live?link('phone','电话接入','phone'):button('repeat','再次评测','repeat')
  if(!demo&&!live&&canReuse)actionsHtml+=button('compare','用此结果做基线','add','primary')
  if(app.admin&&r.scope==='FIXED'&&!r.plan.basis&&!r.plan.selection&&!running)actionsHtml+=button('saveFromReport','保存为方案','sets')
+ if(app.admin&&r.scope==='FIXED'&&canReuse&&!running)actionsHtml+=link('regression/new/job~'+id+'~'+(r.plan.basis?'B':'A'),'创建回归计划','repeat','text')
  const tips=demo?'<div class="hint demo">'+chip('离线示例','blue')+' 合成提示音与时序仅用于演示，不代表真实模型成绩。'+(r.plan.basis?'本次只复测上一版的退步项。':'候选版有意模拟一次超时、一次答错和两次迟答。')+'</div>':''
  const variants=r.plan.targets.length>2?'<div class="tabs">'+r.plan.targets.slice(1).map((id,i)=>{
   const letter=String.fromCharCode(66+i)

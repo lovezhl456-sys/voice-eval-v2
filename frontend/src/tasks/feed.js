@@ -1,6 +1,7 @@
 import {app,$,main,actions,esc,title,link,button,empty,state,active,chip,rows,date,routes,go,api,options,busy} from '../ui.js'
 import {openRecipes} from './recipes.js'
 import {controls} from './controls.js'
+import {regTabs} from '../regression/shared.js'
 
 const types={DUPLEX:'双 AI 对练',MIC:'实时对话',JUDGE:'录音裁判'}
 const scopes={ALL:'全部',ACTIVE:'进行中',FIXED:'固定回放',LIVE:'自然来电',DEMO:'离线示例',...types}
@@ -26,7 +27,7 @@ export function jobs(key){
  view=prior?.path===location.hash?{...prior}:{scope:scoped,state:key==='paused'?'PAUSED':'',q:'',offset:0}
  if(!app.admin&&types[view.scope])view.scope='ALL'
  main.innerHTML=title('评测任务','固定录音可在每通之间暂停。关闭麦克风页面会停止采集。',openRecipes()+link('new','新建评测','add','primary'))+
- '<div class="tabs taskTabs">'+Object.entries(scopes).filter(([k])=>app.admin||!types[k]).map(([v,k])=>button('scope:'+v,k,null,v===view.scope?'selected':'ghost')).join('')+'</div>'+
+ regTabs('jobs')+'<div class="tabs taskTabs">'+Object.entries(scopes).filter(([k])=>app.admin||!types[k]).map(([v,k])=>button('scope:'+v,k,null,v===view.scope?'selected':'ghost')).join('')+'</div>'+
  '<section class="panel"><form id="taskQuery" class="buttons pad"><input type="search" name="q" placeholder="任务名、编号、系统或版本" maxlength="160" aria-label="查找任务" value="'+esc(view.q)+'">'+
  '<select name="state" aria-label="任务状态">'+options(states,view.state)+'</select><button class="secondary">筛选</button>'+button('allTasks','清空条件',null,'text')+
  '<span class="small" id="jobCount" role="status"></span></form><div id="jobTable"></div></section>'

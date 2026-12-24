@@ -1,0 +1,38 @@
+/* 计划、运行记录与自动报告沿用任务页的导航与颜色。 */
+.regTabs{display:flex;gap:5px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:20px}
+.regTabs .selected,.regPick .selected{background:var(--tint);color:var(--accent);border-color:var(--mint)}
+.regNumbers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:18px 0 10px;gap:10px}
+.regNumbers a,.regNumbers>div{font-size:13px;padding:14px 16px;background:var(--soft);border-radius:11px;color:var(--sub)}
+.regNumbers a:hover{text-decoration:none;background:var(--tint);box-shadow:inset 0 0 0 1px var(--mint)}
+.regNumbers strong{font-variant-numeric:tabular-nums;display:block;font-size:25px;color:var(--fg);margin-top:4px}
+.regHomeIntro,.regUpcoming{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.regHomeIntro{justify-content:space-between;background:var(--panel);border:1px solid var(--line);padding:14px 20px;border-radius:14px;margin:18px 0}
+.regHomeIntro p{margin:4px 0 0}
+.regUpcoming{font-size:14px;margin:10px 0}
+.regSteps,.regFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.regSteps{margin:24px 0}
+.regSteps>div{padding:18px;border-radius:12px;background:var(--soft)}
+.regSteps span{display:inline-grid;place-items:center;background:var(--panel);width:26px;height:26px;color:var(--accent);border-radius:50%;margin-bottom:16px;font-weight:600}
+.regWelcome h2{font-size:22px;margin-top:12px}
+.regWarn{color:var(--amber);font-size:14px;line-height:1.6;margin:12px 0;overflow-wrap:anywhere}
+.regWarn:empty{display:none}
+.regLayout .summary{max-height:calc(100vh - 46px);overflow:auto;scroll-padding-block:16px}
+.regSummary p{margin-block:12px;font-size:14px}
+.regFacts .sumline{padding-block:14px;margin:14px 0;border-block:1px solid var(--line)}
+.regFacts strong{font-size:23px}
+.regTable{max-height:67vh}
+.regTable td{vertical-align:middle;min-width:78px}
+.regTable td.name{min-width:145px;overflow-wrap:anywhere}
+.regTable td p{margin-block:5px;font-size:13px}
+.regPair h3,.regSummary li,.regSteps p,.regLayout p{overflow-wrap:anywhere}
+.regPrints{padding-left:22px;max-height:280px;overflow:auto;font-size:13px;line-height:1.7}
+.regPick{margin-bottom:12px}
+#regEditor label.inline{margin:10px 0}
+#regEditor .regFields label{margin-block:6px}
+#regTargets{max-height:390px;overflow:auto;scroll-padding:10px;padding:2px}
+#regTargets label{margin:0}
+#regQuery,#regStatus,#regFilter,#regFilterPlan,#fromRecipe,#regReportVersion{width:auto;max-width:min(310px,40vw)}
+#pickInputs label{margin:4px 0;font-weight:400}
+#regJoin label{font-size:14px;margin:8px 0}
+.regReportNote{padding:8px 18px;background:var(--soft);border-radius:9px}
+@media(max-width:1180px){.regFields{grid-template-columns:repeat(2,minmax(0,1fr))}.regNumbers{gap:7px}.regNumbers a,.regNumbers>div{padding:10px 12px}}

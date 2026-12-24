@@ -30,11 +30,13 @@ public class Dispatcher {
     private final AudioStore audio;
     private final BatchControl batches;
     private final Playback playback;
+    private final RunPermission permission;
     private final LabQueue lab;
     private volatile boolean closing;
 
     public Dispatcher(JdbcTemplate db,TransactionTemplate tx,Library library,Targets targets,AudioStore audio,
-                      BatchControl batches,Playback playback,LabQueue lab){
+                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission){
+        this.permission=permission;
         this.lab=lab;
         this.db=db;this.tx=tx;this.library=library;this.targets=targets;this.audio=audio;
         this.batches=batches;this.playback=playback;
@@ -154,6 +156,7 @@ public class Dispatcher {
     // 领下一通和请求暂停按同一个任务行加锁。媒体执行不持有事务。
     private boolean claimCall(String job,String run){
         return Boolean.TRUE.equals(tx.execute(s->{
+            permission.check(job);
             String state=db.queryForObject("SELECT status FROM vl_job WHERE id=? FOR UPDATE",String.class,job);
             if("PAUSING".equals(state)){
                 db.update("UPDATE vl_job SET status='PAUSED',notice='已暂停，继续时将从下一通开始' WHERE id=?",job);

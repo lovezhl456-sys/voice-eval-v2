@@ -59,7 +59,7 @@ function exportHtml(report,saved){
  @media(prefers-color-scheme:dark){:root{--bg:#101817;--paper:#192321;--fg:#edf5f2;--sub:#abc1bb;--line:#364b45;--accent:#88dec0;--red:#ffaaa3;--amber:#f8d497}}
  @media print{body{padding:0;--bg:white;--paper:white;--fg:black;--sub:#333;--line:#ccc;--accent:#106a55;--red:#a33427;--amber:#865009}.wrap{overflow:visible}th,td{padding:5px;font-size:11px}}
  </style></head><body>
- <header><small>VOICE LAB　/　${saved?'验收快照':'当前计算结果'}　/　导出于 ${esc(new Date().toLocaleString('zh-CN'))}</small>
+ <header><small>VOICE LAB　/　${saved==='automatic'?'自动回归报告':saved?'验收快照':'当前计算结果'}　/　导出于 ${esc(new Date().toLocaleString('zh-CN'))}</small>
  <h1>${report.rows.length} 个题次，${c.length} 个版本</h1>
  <b>${context}</b><p>以 A 为对照 · ${scope} · ${report.commonTurns} 个共同有效话轮</p>
  ${report.linked?`<p>原对照 ${report.baselineCount} 个题次，复测 ${report.followUpCount} 个，未覆盖 ${report.excluded} 个。</p>`:''}</header>

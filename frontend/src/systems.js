@@ -1,6 +1,7 @@
 import {app,$,main,modal,actions,esc,title,link,button,empty,chip,modes,options,dialog,go,save,draft,api,busy,connectors,reset,icon,access,toast} from './ui.js'
 import {resumeButton} from './shared/drafts.js'
 import {includeTarget} from './shared/versions.js'
+import {offerPlans} from './regression/join.js'
 const descriptions={
  ECHO:'将检测到的一轮语音原样返回。可检查媒体路径、调度和打断，不评判回答内容。',
  STREAM:'通过 voice-eval/1 协议持续发送音频，接收增量声音、文字、打断和替答事件。',
@@ -87,7 +88,12 @@ actions.addTarget=key=>{
   for(const n of ['silenceMs','interruptMs','threshold','latencyMs','reserve'])config[n]=Number(config[n]||0)
   busy(e.submitter,async()=>{
    const target=await api('targets',{name,revision,kind,config})
-   if(location.hash==='#new')includeTarget(target)
+   if(!f.isConnected)return
+   if($('#regEditor')){
+    modal.close()
+    $('#regEditor').dispatchEvent(new CustomEvent('regTarget',{detail:target}))
+   }else if(location.hash==='#new')includeTarget(target)
+   else if(location.hash.startsWith('#targets')){await offerPlans(target);return}
    else {modal.close();go(location.hash.slice(1)||'targets')}
    toast('版本已保存')
   })
