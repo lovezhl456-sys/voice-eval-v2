@@ -41,6 +41,25 @@ mvn -f backend/pom.xml clean verify
 
 默认独立使用。若挂在反向代理下，让代理和应用的路径一致，将客户端的原始 Host 通过 `X-Forwarded-Host` 由代理覆盖传入。配置 `VOICE_PUBLIC_ORIGIN` 和管理令牌，入口限定本机或受控内网。页面不从端口推断导航和管理地址。不要用未受保护的代理公开音频。
 
+## 回归与趋势开关
+
+| 配置 | 默认值 | 用途 |
+| --- | --- | --- |
+| `VOICE_REGRESSION` | `true` | 允许计划执行和排期。设置为 `false` 时保留查询，阻止新触发及回归任务领取下一通 |
+| `VOICE_REGRESSION_GRANTS` | `false` | 仅在部署者允许后，管理员才可为特定修订签发定时外发额度。SIP 外拨始终逐批确认 |
+| `VOICE_TRENDS` | `true` | 关闭后隐藏趋势入口并拒绝趋势请求，保留原比较与快照 |
+
+V6 只增加回归相关表。升级前确认目标数据库的默认排序规则与原表一致，尤其是恢复到另一座 MySQL 实例时。可先执行以下只读核对，新表的外键需引用 `vl_job.id`。
+
+```sql
+SELECT s.default_collation_name, c.collation_name
+FROM information_schema.schemata s
+JOIN information_schema.columns c ON s.schema_name=c.table_schema
+WHERE s.schema_name=DATABASE() AND c.table_name='vl_job' AND c.column_name='id';
+```
+
+若两列不同，先在隔离库按原表的排序规则恢复和检查迁移。不要在正式库试改历史迁移文件。关闭开关无需删除计划、任务和结果。回退程序前还需处理待确认、暂停及已排队的回归任务，防止旧版执行器跳过新的逐通授权检查。
+
 ## 升级与回退
 
 - 先停止提交，等待当前任务完成或在界面停止。记录服务版本、配置及库名，完成可恢复的数据库备份。新旧版本的数据库独立保存。

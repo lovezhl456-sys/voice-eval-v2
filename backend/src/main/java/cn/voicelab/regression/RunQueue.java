@@ -32,6 +32,12 @@ public class RunQueue {
                 return new Ticket(rs.getString(1),rs.getString(2));
             },id,key).stream().findFirst().orElse(null);
     }
+    public Ticket lookup(String id,String request){
+        require(request!=null&&request.matches("[A-Za-z0-9_-]{12,80}"),"请提供提交编号");
+        var found=previous(id,"manual-"+request,null);
+        if(found==null)throw new Problem(404,"未找到已提交的轮次");
+        return found;
+    }
     private Ticket record(PlanBook.Item plan,String origin,String key,Long due,String state,String message,Definition data){
         String run=UUID.randomUUID().toString();
         db.update("""

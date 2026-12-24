@@ -40,7 +40,7 @@ actions.recipes=async option=>{
    <p>${routes[r.mode]} · ${r.samples} 题 × ${r.versions.length} 版 × ${r.repeats} 遍 · ${date(r.created)}</p>
    <p class="small">${esc(r.versions.join(' / '))}</p>
    <div class="buttons">${archived?'':button('applyRecipe:'+r.id,'核对并使用','repeat','primary')}
-   ${app.admin&&!archived?link('regression/new/recipe~'+r.id,'创建回归计划','repeat','text'):''}
+   ${app.regressionEnabled&&app.admin&&!archived?link('regression/new/recipe~'+r.id,'创建回归计划','repeat','text'):''}
    ${app.admin?button('archiveRecipe:'+(archived?'show':'hide')+r.id,archived?'恢复':'归档',null,'text'):''}</div>
   </article>`).join(''):empty(q?'没有匹配方案':archived?'暂无已归档方案':'还没有评测方案',q?'换一个关键词试试。':archived?'归档不删除历史记录。':'在新建评测中选好录音和系统，点“保存为方案”。',q||archived?'':link('new','新建评测','add'))
  }

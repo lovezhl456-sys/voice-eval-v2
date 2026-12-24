@@ -38,6 +38,10 @@ public class RegressionApi {
     @PostMapping("/regression-plans/{id}/revoke/{grant}") public Object revoke(@PathVariable String id,@PathVariable String grant,HttpServletRequest req){
         access.requireAdmin(req);permits.revoke(id,grant);return Map.of("revoked",true);
     }
+    @GetMapping("/regression-plans/{id}/runs/{request}") public Object lookup(
+            @PathVariable String id,@PathVariable String request,HttpServletRequest req){
+        access.requireAdmin(req);return queue.lookup(id,request);
+    }
     @PostMapping("/regression-plans/{id}/runs") public Object start(@PathVariable String id,@RequestBody RunQueue.Start s,HttpServletRequest req){
         access.requireAdmin(req);return queue.start(id,s);
     }

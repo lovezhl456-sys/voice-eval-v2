@@ -65,3 +65,5 @@ jobs:
           node tests/evolution.cjs
           node tests/regression.mjs
           node tests/regression-ui.cjs
+          node tests/trends.mjs
+          node tests/trend-ui.cjs

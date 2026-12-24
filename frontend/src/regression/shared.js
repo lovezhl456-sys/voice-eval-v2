@@ -15,7 +15,7 @@ export const badge=s=>chip(s,color(s))
 export const cycle=s=>frequency[s.frequency]+(s.frequency==='MANUAL'?'':' '+(s.frequency==='WEEKLY'?days[s.weekday]+' ':'')+(s.time||s.atTime)+' · '+s.zone)
 export const regTabs=selected=>'<div class="regTabs" aria-label="评测任务视图">'+
  [['jobs','全部任务'],['regression','回归计划'],['regression/history','运行记录']].map(([path,name])=>link(path,name,null,path===selected?'selected':'ghost')).join('')+'</div>'
-export const createLink=()=>app.admin?link('regression/new','创建回归计划','add','primary'):button('unlock','管理授权','gear')
+export const createLink=()=>!app.regressionEnabled?'':app.admin?link('regression/new','创建回归计划','add','primary'):button('unlock','管理授权','gear')
 export const gateFields={
  minInputs:['最少独立输入',20],passPct:['最低达标率 %',80],regressions:['最多新增退步',0],failurePct:['失败上限 %',5],
  unknownPct:['待核上限 %',0],latencyDeltaMs:['P95 增量上限 ms',300],minHearing:['最少复听通数',''],maxCost:['实报费用上限 USD','']

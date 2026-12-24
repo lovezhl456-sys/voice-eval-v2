@@ -60,6 +60,9 @@ public class RunReports {
         var pairs=new ArrayList<Pair>();
         int lost=0,fixed=0,manual=0,unknown=0;
         boolean hard=false,notReady=false;
+        var affected=new HashSet<String>();
+        var severe=new HashSet<String>();
+        var manualKeys=new HashSet<String>();
         Line reference=settings.baseline();
         BigDecimal cost=BigDecimal.ZERO;
         int charged=0;
@@ -86,8 +89,13 @@ public class RunReports {
                 lost+=count(summary,"regressed");fixed+=count(summary,"fixed");
                 unknown+=count(summary,"unknown");
                 for(Object item:(List<?>)result.get("rows")){
-                    Entry e=((Comparisons.Cell)item).calls().get(1);
-                    if(e!=null&&e.needsReview())manual++;
+                    var cell=(Comparisons.Cell)item;
+                    Entry e=cell.calls().get(1);
+                    if(e==null)continue;
+                    if(e.needsReview()){manual++;manualKeys.add(cell.key());}
+                    if(e.severe())severe.add(cell.key());
+                    if(e.needsReview()||e.severe()||"FAILED".equals(e.status())||Boolean.FALSE.equals(e.good()))
+                        affected.add(cell.key());
                 }
                 hard|=summary.get("decision").equals("不通过");
                 notReady|=Set.of("待验证","仅观察").contains(summary.get("decision"));
@@ -102,11 +110,12 @@ public class RunReports {
         String decision=settings.baseline()==null?"仅采集":hard?"不通过":
                 failed>0||notReady||small?"待验证":settings.gate().assessment().equals("TIMING")?"时序通过":"达到设定门槛";
         var data=new LinkedHashMap<String,Object>();
+        data.put("affected",affected.size());data.put("severe",severe.size());data.put("manualItems",manualKeys.size());
         data.put("signal",signal);data.put("decision",decision);data.put("small",small);
         data.put("tasks",tasks);data.put("pairs",pairs);data.put("regressed",lost);data.put("fixed",fixed);
         data.put("manual",manual);data.put("unknown",unknown);data.put("charged",charged);
         data.put("cost",charged==0?null:cost);data.put("total",definition.total());
-        String digest=Json.digest(List.of(revisions,definition.signature(),signal));
+        String digest=Json.digest(List.of(revisions,definition.signature(),signal,affected.size(),severe.size(),manualKeys.size()));
         if(version>0&&digest.equals(db.queryForObject("SELECT digest FROM vl_reg_report WHERE run_id=? AND version=?",
                 String.class,id,version)))return version;
         db.update("INSERT INTO vl_reg_report(run_id,version,created_ms,digest,result) VALUES(?,?,?,?,?)",

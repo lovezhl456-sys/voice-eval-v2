@@ -42,7 +42,7 @@ export async function loadReport(id,initial,rev,refresh=false){
  let actionsHtml=demo?button('own','换成我的录音','upload','primary'):live?link('phone','电话接入','phone'):button('repeat','再次评测','repeat')
  if(!demo&&!live&&canReuse)actionsHtml+=button('compare','用此结果做基线','add','primary')
  if(app.admin&&r.scope==='FIXED'&&!r.plan.basis&&!r.plan.selection&&!running)actionsHtml+=button('saveFromReport','保存为方案','sets')
- if(app.admin&&r.scope==='FIXED'&&canReuse&&!running)actionsHtml+=link('regression/new/job~'+id+'~'+(r.plan.basis?'B':'A'),'创建回归计划','repeat','text')
+ if(app.regressionEnabled&&app.admin&&r.scope==='FIXED'&&canReuse&&!running)actionsHtml+=link('regression/new/job~'+id+'~'+(r.plan.basis?'B':'A'),'创建回归计划','repeat','text')
  const tips=demo?'<div class="hint demo">'+chip('离线示例','blue')+' 合成提示音与时序仅用于演示，不代表真实模型成绩。'+(r.plan.basis?'本次只复测上一版的退步项。':'候选版有意模拟一次超时、一次答错和两次迟答。')+'</div>':''
  const variants=r.plan.targets.length>2?'<div class="tabs">'+r.plan.targets.slice(1).map((id,i)=>{
   const letter=String.fromCharCode(66+i)
@@ -50,7 +50,7 @@ export async function loadReport(id,initial,rev,refresh=false){
  }).join('')+'</div>':''
  const stable=two&&canReuse?'<section class="panel resultBar"><div><b>'+r.rows.length+' 组同题</b><span class="redText">'+reg.length+' 项退步</span><span class="greenText">'+fixed.length+' 项修复</span></div><div class="buttons">'+
  (reg.length?button('regSet','将退步项存为回归集','sets')+(demo?button('demo:'+r.id,'验证修复','repeat','primary'):button('retryReg','只复测退步项','repeat','primary')):'')+'</div></section>':''
- main.innerHTML=title(r.title,routes[r.mode]+' · 计划 '+r.total+' 通 · '+(live?'自然来电单独归档':two?'按录音指纹、轮次配对':'基线已随任务保存'),running?link('jobs','全部任务','jobs'):actionsHtml)+(!running&&!live?'<div class="buttons gap">'+link('compare/'+r.id,'多路同题与验收','jobs')+link('calls/batch/'+r.id,'查看本批通话','ear')+'</div>':'')+tips+variants+
+ main.innerHTML=title(r.title,routes[r.mode]+' · 计划 '+r.total+' 通 · '+(live?'自然来电单独归档':two?'按录音指纹、轮次配对':'基线已随任务保存'),running?link('jobs','全部任务','jobs'):actionsHtml)+(!running&&!live?'<div class="buttons gap">'+link('compare/'+r.id,'多路同题与验收','jobs')+(app.trends&&!demo?link('trends/job/'+id+'~'+(two?r.candidate:'A'),'版本趋势','jobs'):'')+link('calls/batch/'+r.id,'查看本批通话','ear')+'</div>':'')+tips+variants+
  (running?showProgress(r):'<div class="buttons gap">'+(demo&&r.status==='PARTIAL'?chip('示例已完成','green'):state(r.status))+'<span class="small">'+esc(demo&&r.status==='PARTIAL'?'已保留模拟超时记录':r.notice)+'</span>'+(r.plan.basis?link('report/'+r.plan.basis,'查看原报告','back','text'):'')+
  (!demo&&!live&&r.missing?.length?button('retryMissing','复测未完成项','repeat'):'')+'</div>')+
  (!running&&!live&&first?'<div class="'+(two?'grid':'')+'">'+metrics(r.names[first.a?.target]||'基线',r.a,r,'A')+(two?metrics(r.names[first.b?.target]||'候选',r.b,r,r.candidate):'')+'</div>':'')+stable+

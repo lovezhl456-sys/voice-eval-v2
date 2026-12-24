@@ -1,6 +1,8 @@
 import {app,main,$,api,button,link,title,options,rows,empty,esc,chip,state,actions,go,modal,dialog,busy,toast} from '../ui.js'
 import {plansPath,runsPath,badge,regTabs,cycle,stamp,planName,runName,tasksLink,createLink,origin,money} from './shared.js'
 
+actions.regRefresh=()=>go(location.hash.slice(1))
+const refresh=()=>button('regRefresh','刷新','repeat','text')
 export function regTable(list){
  return rows(['名称与修订','触发','进度','状态与信号','时间',''],list.map(x=>`<tr>
   <td class="name"><a href="#regression/run/${x.id}">${esc(x.name)}</a><small>　r${x.revision}</small></td>
@@ -35,7 +37,7 @@ export async function overview(rev){
 export async function dashboard(rev){
  const [data,items]=await Promise.all([api(plansPath+'/overview'),api(plansPath)])
  if(app.revision!==rev)return
- main.innerHTML=title('回归计划','按相同题目和原始遍次检查版本变化。',(app.trends?link('trends','版本趋势','jobs'):'')+createLink())+
+ main.innerHTML=title('回归计划','按相同题目和原始遍次检查版本变化。',refresh()+(app.trends?link('trends','版本趋势','jobs'):'')+createLink())+
   regTabs('regression')+(!data.enabled?'<p class="hint">调度已关闭，保留原轮次和报告。</p>':'')+
   (items.length?`<section class="panel pad">${counters(data)}${upcoming(data)}${streaks(data)}</section>
    <section class="panel"><div class="panelHead"><h2>我的计划</h2>
@@ -46,7 +48,7 @@ export async function dashboard(rev){
   `<section class="panel pad regWelcome"><div class="overline">首次回归</div><h2>先留一版结果，再让每次改动有据可查</h2>
    <div class="regSteps">${[['固定录音','从题集或方案开始，保留题序与遍数。'],['确认基线','已有完成的报告可直接选用，未采集时先跑一版。'],['看变化','每轮结束自动比对，点开异常项就能复听。']].map(([k,t],i)=>`<div><span>${i+1}</span><h3>${k}</h3><p>${t}</p></div>`).join('')}</div>
    <div class="buttons">${!app.targets.some(t=>t.enabled)?link('targets','接入语音系统','target','primary'):''}
-   ${button('recipes','已有评测方案','sets')+link('library','选择录音','library')+(app.trends?link('trends','观察历史版本','arrow','text'):'')}</div></section>`)
+   ${button('recipes','已有评测方案','sets')+link('library','选择录音','library')+(app.trends?link('trends/archive','观察历史版本','arrow','text'):'')}</div></section>`)
  if(!items.length)return
  function draw(){
   const term=$('#regQuery').value.toLowerCase().trim(),status=$('#regStatus').value
@@ -72,7 +74,7 @@ export async function historyPage(filter,rev){
  let offset=prior.offset||0,plan=prior.plan||'',serial=0
  const plans=await api(plansPath)
  if(rev!==app.revision)return
- main.innerHTML=title('回归运行记录','点击轮次查看原任务、异常和历次报告。',createLink())+regTabs('regression/history')+
+ main.innerHTML=title('回归运行记录','点击轮次查看原任务、异常和历次报告。',refresh()+createLink())+regTabs('regression/history')+
  `<section class="panel"><div class="panelHead"><div class="buttons">
  <select aria-label="选择计划" id="regFilterPlan">${options({'':'全部计划',...Object.fromEntries(plans.map(p=>[p.id,p.name]))},plan)}</select>
  <select id="regFilter" aria-label="轮次筛选">${options(states,filter||'')}</select></div><span id="roundCount"></span></div>

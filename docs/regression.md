@@ -24,6 +24,8 @@
 
 点击异常计数复听原声。补充听评后可按最新证据重算，结果变化时新增报告修订，重算不执行新通话。自动报告供回顾当时结果。正式验收请在同题报告展开选择条件，重新生成并核对后手动保存快照。原有操作见[评测指南](workflows.md)。
 
+查看「版本趋势」可追踪不同轮次的共同题次，参见[趋势和矩阵](trends.md)。更换计划基线会开始新分段，旧的报告修订继续按原始条件读取。
+
 ## 验证入口
 
-独立测试库按 [开发与验证](../CONTRIBUTING.md) 设置。`tests/regression.mjs` 和 `tests/regression-ui.cjs` 已在统一验证脚本和 CI 中运行。真实分钟边界专项仅在启用周期授权的独立测试实例运行 `VOICE_REGRESSION_GRANTS=true node tests/regression-schedule.mjs`，使用回环 WAV 测试端。请勿对日常实例运行。
+独立测试库按 [开发与验证](../CONTRIBUTING.md) 设置。`tests/regression.mjs` 和 `tests/regression-ui.cjs` 已加入统一验证脚本和 CI。真实分钟边界专项仅在启用周期授权的独立测试实例运行 `VOICE_REGRESSION_GRANTS=true node tests/regression-schedule.mjs`，使用回环 WAV 测试端。请勿对日常实例运行。

@@ -17,8 +17,16 @@ function manual(id,d,pending){
   const data=new FormData(form)
   const body={signature:d.signature,authorized:data.has('authorized'),budget:Number(data.get('budget')||0)}
   busy(e.submitter,async()=>{
-   const response=pending?await api(runsPath+'/'+id+'/confirm',body):
-    await api(plansPath+'/'+id+'/runs',{...body,revision:d.versionNo,requestId:command})
+   const path=plansPath+'/'+id+'/runs'
+   let response
+   try{
+    response=pending?await api(runsPath+'/'+id+'/confirm',body):
+     await api(path,{...body,revision:d.versionNo,requestId:command})
+   }catch(e){
+    if(pending||(!e.offline&&!(e.status>=500)))throw e
+    response=await api(path+'/'+command).catch(()=>null)
+    if(!response?.id)throw new Error('暂时无法确认是否已接单。请在本窗口重试或查看运行记录，提交编号 '+command)
+   }
    if(form.isConnected)returnTo('regression/run/'+response.id)
   })
  }

@@ -52,7 +52,15 @@ async function verify(){
   await field('repeats').fill('1')
   await checkWidth()
   const id=await save()
+  // 丢失服务端已接单的响应，页面只应查回原提交。
+  let dropped=0
+  await p.route('**/api/regression-plans/*/runs',async route=>{
+   await route.fetch();dropped++
+   await route.abort('failed')
+  },{times:1})
   const capture=await run()
+  assert.equal(dropped,1)
+  assert.equal((await get(runs+'?plan='+id)).length,1)
   await p.close()
   const initial=await finish(capture)
   p=await page()

@@ -1,4 +1,4 @@
-import {app,$,main,actions,go,button,link,empty,api,title,chip,esc,state,dialog,modal,rows,busy,requestId} from '../ui.js'
+import {app,$,main,actions,go,button,link,empty,api,title,chip,esc,state,dialog,modal,rows,busy,toast} from '../ui.js'
 import {plansPath,runsPath,money,stamp,badge,planFacts,planName,origin,runName,reportsUrl} from './shared.js'
 import {regTable} from './dashboard.js'
 import {bindPlan,bindRound,permitView} from './commands.js'
@@ -20,15 +20,15 @@ export async function planDetail(id,rev){
   (warning?'<p class="hint">'+esc(warning)+'。当前计划仍保留原选择。编辑后重新选择题集才会更新。</p>':'')+
   `<div class="plan regLayout"><div><section class="panel pad">
    <div class="spread"><h2>${badge(planName[p.state])}　${p.nextDue?'下次 '+stamp(p.nextDue,d.settings.calendar.zone):'当前无排期'}</h2>
-   <div class="buttons">${admin&&!open?link('regression/edit/'+id,'编辑计划','gear','text'):''}
-    ${admin?button('regState:'+(active?'PAUSED':'ACTIVE'),active?'暂停计划':p.state==='DRAFT'?'启用计划':'恢复计划')+button('regState:ENDED','结束计划',null,'text danger'):''}</div></div>
+   <div class="buttons">${admin&&data.enabled&&!open?link('regression/edit/'+id,'编辑计划','gear','text'):''}
+    ${admin&&(active||data.enabled)?button('regState:'+(active?'PAUSED':'ACTIVE'),active?'暂停计划':p.state==='DRAFT'?'启用计划':'恢复计划')+button('regState:ENDED','结束计划',null,'text danger'):''}</div></div>
    <p>${open?'已有未结束轮次，请先查看下方记录。':terminal?'此计划已结束，原始结果保留。':active?'启用后接受指定的新版本和排期。':'未启用时不会创建定时任务。'}</p>
    ${!app.admin?button('unlock','验证管理权限','gear'):''}
-   ${active&&app.admin&&!open&&d.settings.baseline?button('regVersion','指定新版本运行','target','text'):''}
+   ${data.enabled&&active&&app.admin&&!open&&d.settings.baseline?button('regVersion','指定新版本运行','target','text'):''}
    </section>
    ${permitView(data)}
-   <section class="panel"><div class="panelHead"><h2>运行记录</h2>${button('regAll','全部轮次','arrow','text')}</div>
-    ${records.length?regTable(records):'<p class="pad">尚无执行记录。可以先运行一次，核对自动报告。</p>'}</section>
+   <section class="panel"><div class="panelHead"><h2>运行记录</h2><div class="buttons">${button('regRefresh','刷新','repeat','text')+button('regAll','全部轮次','arrow','text')}</div></div>
+    <div id="regRecent">${records.length?regTable(records):'<p class="pad">尚无执行记录。可以先运行一次，核对自动报告。</p>'}</div></section>
    <details class="panel pad"><summary>修订历史 · ${versions.length}</summary>
    ${versions.map(v=>`<p>r${v.revision}　${stamp(v.created)} · ${esc(v.name)} · ${esc(v.baselineName||'单版采集')} · ${v.total} 通</p>`).join('')}</details>
   </div><section class="panel pad regSummary"><h2>范围与预算</h2>${planFacts(d,data.upcoming)}
@@ -37,6 +37,7 @@ export async function planDetail(id,rev){
    return '<li>'+esc(s?.title||'原题不可用')+' · '+d.fingerprints[i].slice(0,12)+'</li>'
   }).join('')}</ol></details></section></div>`
  bindPlan(data)
+ if(open||p.nextDue)watchPlan(id,rev,records,open,p.nextDue)
  actions.regAll=()=>{
   history.pushState({regPage:{plan:id,offset:0}},'','#regression/history');go('regression/history')
  }
@@ -72,19 +73,44 @@ export async function planDetail(id,rev){
  }
 }
 
+// 等待中的计划只轮询运行摘要。避免在打开确认框或正在使用表格时替换内容。
+function watchPlan(id,rev,rows,open,due){
+ const previous=JSON.stringify(rows)
+ setTimeout(async()=>{
+  if(rev!==app.revision)return
+  try{
+   if(!document.hidden&&!modal.open){
+    const next=await api(runsPath+'?plan='+id)
+    if(rev!==app.revision)return
+    if(!modal.open&&!$('#regRecent')?.contains(document.activeElement)&&JSON.stringify(next)!==previous){
+     const active=next.some(r=>['RUNNING','WAITING'].includes(r.status))
+     if(active!==open||next[0]?.id!==rows[0]?.id){go('regression/plan/'+id);return}
+     $('#regRecent').innerHTML=regTable(next)
+     rows=next
+    }
+   }
+  }catch{if(rev===app.revision)toast('暂时无法刷新，正在重新连接')}
+  if(rev===app.revision)watchPlan(id,rev,rows,open,due)
+ },open?3000:Math.min(60000,Math.max(5000,due-Date.now()+3500)))
+}
+
 function perPair(pair,i,id,version,taskIndex){
  const {report:r}=pair,c=r.columns[1]
  const href=reportsUrl(id,version,i)
- const issues=[['退步',c.regressed],['修复',c.fixed],['failed',c.failed],['manual',r.rows.filter(x=>{
+ const issues=[['退步',c.regressed],['修复',c.fixed],['仍失败',r.rows.filter(x=>x.changes[1]==='仍失败').length],['failed',c.failed],['manual',r.rows.filter(x=>{
   const v=x.calls[1];return v?.severe||v?.review?.rejected||v?.review?.pending||['ISSUE','UNSURE'].includes(v?.review?.quick)
  }).length]]
  const task=taskIndex.get(c.line.job)
+ const shared=r.rows.filter(x=>x.calls.every(v=>v?.status==='DONE'&&v.hit!=null))
+ const baselineHits=shared.filter(x=>x.calls[0].hit).length,candidateHits=shared.filter(x=>x.calls[1].hit).length
  return `<article class="panel pad regPair"><div class="spread"><h3>${esc(c.system)}</h3>
  ${badge(r.rows.length<20&&c.decision.endsWith('通过')&&c.decision!=='不通过'?'小样检查':c.decision)}</div>
- <p>完成 ${c.completed} / ${c.planned} · 共同有效首声 ${r.commonTurns} 个话轮 · 文字命中 ${c.hit} / ${c.judged} · 独立输入 ${c.inputs}</p>
+ <p>完成 ${c.completed} / ${c.planned} · 共同有效首声 ${r.commonTurns} 个话轮 · 时序达标 ${c.timely} / ${c.planned}</p>
+ <p>独立输入达标 ${c.worstPass} / ${c.inputs} · 最低要求 ${r.gate.passPct}% · 至少 ${r.gate.minInputs} 个独立输入</p>
+ <p>${shared.length?'共同可判 '+shared.length+' 题次 · 基线命中 '+baselineHits+' · 候选命中 '+candidateHits:'两版没有共同可判的文字'}${c.judged?' · 候选文字命中 '+c.hit+' / '+c.judged:''}</p>
  <p class="small">${esc([...c.blocks,...c.pending].join('、')||'达到当前设定条件')}</p>
  <div class="buttons">${issues.filter(([,n])=>n).map(([k,n])=>link(href+'/'+k,(k==='failed'?'失败':k==='manual'?'听评异常':k)+' '+n,null,'findingLink')).join('')}
- ${link(href,'查看同题报告','arrow','text')}${app.admin&&task?.state==='COMPLETED'?button('regBaseline:'+task.index+'-'+c.line.slot,'设为下轮基线',null,'text'):''}</div></article>`
+ ${link(href,'查看同题报告','arrow','text')}${app.regressionEnabled&&app.admin&&task?.state==='COMPLETED'?button('regBaseline:'+task.index+'-'+c.line.slot,'设为下轮基线',null,'text'):''}</div></article>`
 }
 function resultBox(data,report,version){
  const {run:r,definition:d,reports:history}=data
@@ -92,10 +118,10 @@ function resultBox(data,report,version){
  return `<section class="panel pad"><div class="spread"><h2>${esc(report.signal)}　${badge(report.decision)}</h2>
  <div class="buttons"><select aria-label="报告修订" id="regReportVersion">${history.map(x=>`<option value="${x.version}" ${x.version===version?'selected':''}>报告 r${x.version} · ${stamp(x.created)}</option>`).join('')}</select>
  ${app.admin?button('regRecompute','按最新听评重算','repeat','text'):''}</div></div>
- <div class="regNumbers">${[['退步',report.regressed],['修复',report.fixed],['听评异常',report.manual],['待核',report.unknown],['新增通数',report.total]].map(([k,n])=>`<div><span>${k}</span><strong>${report.pairs.length||k==='新增通数'?n:'—'}</strong></div>`).join('')}</div>
- <p>${report.small?'小样仅作回归检查。':''}${report.pairs.length?'每个候选按题次计数，自动结论未经过人工验收。':'采集结束，请检查原始结果。'}</p>
+ <div class="regNumbers">${[['新增退步',report.regressed],['修复',report.fixed],['听评异常',report.manual],['待核',report.unknown],['新增通数',report.total]].map(([k,n])=>`<div><span>${k}</span><strong>${report.pairs.length||k==='新增通数'?n:'—'}</strong></div>`).join('')}</div>
+ <p>${report.small?'小样仅作回归检查。':''}${report.pairs.length?((report.affected!=null?'合计 '+report.affected+' 个异常题次（去重），其中严重错误 '+report.severe+' 个。':'')+'各项分候选统计，自动结论未经过人工验收。'):'采集结束，请检查原始结果。'}</p>
  <p class="small">预留 ${money(d.estimate)} · 实报 ${money(report.cost)} · 已上报 ${report.charged} / ${report.total} 通 · 未上报 ${report.total-report.charged} 通</p>
- ${!report.pairs.length&&data.tasks[0].status==='COMPLETED'&&app.admin?button('regBaseline:0-A','将本次结果设为基线','target','primary'):''}
+ ${app.regressionEnabled&&!report.pairs.length&&data.tasks[0].status==='COMPLETED'&&app.admin?button('regBaseline:0-A','将本次结果设为基线','target','primary'):''}
  </section>${report.pairs.map((pair,i)=>perPair(pair,i,r.id,version,inputs)).join('')}`
 }
 

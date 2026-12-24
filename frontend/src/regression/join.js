@@ -5,6 +5,7 @@ import {plansPath,money,runName} from './shared.js'
 export async function offerPlans(target){
  const rev=app.revision
  const back=()=>{modal.close();go('targets')}
+ if(!app.regressionEnabled){back();toast('版本已保存');return}
  const plans=await api(plansPath).catch(()=>null)
  if(app.revision!==rev||!modal.open)return
  const available=plans?.filter(p=>p.state==='ACTIVE'&&p.baselineName&&!Number(p.openCount))

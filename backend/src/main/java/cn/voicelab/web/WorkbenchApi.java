@@ -32,6 +32,8 @@ public class WorkbenchApi {
     private final AudioStore audio;
     private final Access access;
     private final boolean bench;
+    @Value("${voice.trends}") private boolean trends;
+    @Value("${voice.regression}") private boolean regression;
     private final JdbcTemplate db;
     public WorkbenchApi(Library library,Suites suites,Targets targets,Planner planner,Jobs jobs,TaskFeed feed,BatchControl control,Reports reports,
                         Phones phones,AudioStore audio,Access access,JdbcTemplate db,@Value("${voice.benchmarks}") boolean bench){
@@ -40,7 +42,7 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.4.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.5.0");
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}
@@ -54,6 +56,7 @@ public class WorkbenchApi {
         var admin=access.admin(request);
         var list=library.all(bench);
         Map<String,Object> data=new LinkedHashMap<>();
+        data.put("trends",trends);data.put("regressionEnabled",regression);
         data.put("csrf",access.token()); data.put("admin",admin);
         data.put("samples",compact?list.stream().map(SampleRef::new).toList():list);
         data.put("sets",suites.all(list,bench));

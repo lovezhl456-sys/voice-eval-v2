@@ -120,3 +120,45 @@ stateDiagram-v2
 [TaskFeed](../backend/src/main/java/cn/voicelab/jobs/TaskFeed.java) 负责统一任务的只读投影，包含实验摘要的请求仍检查管理权限。前端 [tasks](../frontend/src/tasks/) 负责检索、续测和方案。批量导入由 [catalog](../frontend/src/catalog/) 解析清单并逐条调用已有录音接口，单文件失败不会撤销其他成功项。
 
 [ArchivedBatches](../backend/src/main/java/cn/voicelab/reports/ArchivedBatches.java) 只在当前比较请求内复用原题映射和报告解析结果。旧版录音按批读取。进程中仅缓存启动导入后只读的历史批次选项。若在服务外另行导入归档，需要重启服务刷新选项。验收修订绑定比较范围、行和听评。脱敏报告在浏览器内生成，不调用目标系统。
+
+## V9.4 回归计划与 V9.5 趋势
+
+[回归模块](../backend/src/main/java/cn/voicelab/regression/) 负责计划、修订、授权和轮次。每个运行保留当时的版本、基线、原始遍次、输入指纹、规则、线路和费用预留。[V6 迁移](../backend/src/main/resources/db/migration/V6__regression.sql) 增加六张表。音频、任务执行和听评继续使用原表。新老版本的任务都可参与查询。观察系列使用 `vl_snapshot` 的 `trend` 类型，与验收快照分开。
+
+```mermaid
+flowchart LR
+  UI[网页试算与确认] --> P[固定计划修订]
+  P --> E{手动 / 到点 / 新版本}
+  E --> R[按计划与事件去重]
+  R --> A{检查范围与授权}
+  A -->|等待| W[站内待办]
+  W -->|本轮确认| A
+  A -->|已确认| J[固定评测任务]
+  J --> G{逐通检查}
+  G -->|允许| M[原媒体执行器]
+  G -->|阻止| S[记录中断原因]
+  M --> T[任务结果]
+  S --> T
+  T --> C[自动报告与修订]
+  T --> D[版本趋势与逐题矩阵]
+  D --> L[复听与勾选]
+  L -->|主动预检| J
+```
+
+[RunQueue](../backend/src/main/java/cn/voicelab/regression/RunQueue.java) 锁定计划后核对事件、修订和有效范围，预留与原任务入队在同一事务。重试以计划与事件为唯一键。首版采集只建一个任务。引用基线时每个候选独立建任务，重采时使用原多版本执行器。领取新通话前 [RunPermission](../backend/src/main/java/cn/voicelab/jobs/RunPermission.java) 在短事务内核实授权，媒体发送不持有数据库事务。
+
+[RunReports](../backend/src/main/java/cn/voicelab/regression/RunReports.java) 等待所有子任务结束，使用原比较逻辑生成自动报告。摘要包含当时生效的听评修订。存储或统计失败可以只重算。冻结的比较与当前趋势引用相同的通话，前者保留原意见，后者使用最新意见。
+
+[TrendAnalysis](../backend/src/main/java/cn/voicelab/reports/TrendAnalysis.java) 使用真实批次和版本行识别来源，严格分段，按用户选择确定顺序。允许一次选择 1–100 条记录，含所需参照在内最多加载 60,000 个题次。每段的文字和话轮直接从明细取交集，两版差值按该对另取交集。原 `api/compare` 保持 2–5 路。具体口径见[趋势指南](trends.md)。
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET/POST api/regression-plans`、`POST api/regression-plans/preview` | 查看、保存计划修订、试算。试算不会执行任务 |
+| `POST api/regression-plans/{id}/state`、`/grant`、`/revoke/{grant}` | 切换计划状态、限次授权、撤销 |
+| `POST api/regression-plans/{id}/runs`、`GET api/regression-plans/{id}/runs/{request}` | 手动运行或仅按原请求号查回 |
+| `POST api/regression-plans/{id}/preview-version`、`/versions` | 试算新版本、加入本轮 |
+| `GET api/regression-runs`、`GET api/regression-runs/{id}` | 历史、待办与本轮原任务 |
+| `POST api/regression-runs/{id}/confirm`、`/cancel`、`/recompute` | 确认或取消待发轮次、重算自动报告 |
+| `GET api/regression-runs/{id}/reports/{version}` | 读取指定修订 |
+| `GET api/trends/options`、`POST api/trends` | 获取可选范围、只读重算趋势 |
+| `POST api/trends/series`、`GET api/trends/series/{id}` | 保存或重开指定顺序、范围和参照 |

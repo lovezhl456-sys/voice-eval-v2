@@ -4,14 +4,14 @@ export function rememberRow(event){
  const link=event.target.closest('main .table-wrap a[href^="#"]')
  if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
  const box=link.closest('.table-wrap')
- positions.set(location.hash,{href:link.getAttribute('href'),top:box.scrollTop,left:box.scrollLeft,
+ positions.set(location.hash,{href:link.getAttribute('href'),row:link.dataset.rowKey,top:box.scrollTop,left:box.scrollLeft,
   offset:link.getBoundingClientRect().top-box.getBoundingClientRect().top,y:window.scrollY})
 }
 export function restoreRow(main){
  const key=location.hash
  const mark=positions.get(key)
  if(mark)positions.delete(key)
- const link=mark&&Array.from(main.querySelectorAll('.table-wrap a')).find(a=>a.getAttribute('href')===mark.href)
+ const link=mark&&Array.from(main.querySelectorAll('.table-wrap a')).find(a=>a.getAttribute('href')===mark.href&&(!mark.row||a.dataset.rowKey===mark.row))
  if(!link){window.scrollTo(0,0);main.focus({preventScroll:true});return}
  const box=link.closest('.table-wrap')
  box.scrollTop=mark.top

@@ -16,6 +16,7 @@ import {plan} from './plan.js'
 import {loadReport} from './report.js'
 import {calls,blind} from './analysis/hearing.js'
 import {compare} from './analysis/comparison.js'
+import {trends} from './trends/index.js'
 import {materials} from './catalog/materials.js'
 import {archive} from './archive.js'
 import {rememberRow,restoreRow} from './shared/position.js'
@@ -111,6 +112,7 @@ async function route(){
    case 'targets':systems(id);break
    case 'calls':await calls(id,section,rev);break
    case 'blind':await blind(id,section,rev);break
+   case 'trends':await trends(id,section,rev);break
    case 'compare':await compare(id?decodeURIComponent(id):id,rev,section?decodeURIComponent(section):'');break
    case 'labels':await labels(id,section,rev);break
    case 'bench':await materials(rev);break

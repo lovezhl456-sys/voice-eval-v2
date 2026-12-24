@@ -28,6 +28,7 @@ async function prior(source){
  return blank()
 }
 export async function editor(action,source,rev){
+ if(!app.regressionEnabled){main.innerHTML=empty('回归调度已关闭','现有轮次和报告仍可查看。',link('regression','回归计划'));return}
  if(!app.admin){main.innerHTML=empty('创建计划需要管理权限','验证后可设置范围、版本和运行时间。',button('unlock','管理授权'));return}
  const edit=action==='edit',promote=action==='baseline'
  const [book,batches,initial,recipes]=await Promise.all([

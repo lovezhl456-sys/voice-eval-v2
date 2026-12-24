@@ -1,0 +1,81 @@
+/* 复用工作台的浅深色变量，表格和趋势图各自滚动。 */
+.windowPanel{padding-block:15px 12px}
+.trendFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin-bottom:10px}
+.trendFields.extended{margin:10px 0 0}
+.windowPanel label{margin:0}
+.windowPanel label.inline{margin-block:14px}
+.windowPanel .small{margin:6px 0 0}
+#trendSaved,.trSubhead select,#trendMetric,#trColumn,#trFilter,#trSearch{width:auto;max-width:240px}
+.trSubhead{margin-bottom:13px}
+.trendChart{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr);font-variant-numeric:tabular-nums}
+.chartBody,.chartAside{min-width:0;padding:20px 22px}
+.chartAside{background:var(--soft);border-radius:0 14px 14px 0;overflow-wrap:anywhere}
+.chartAside .spread{align-items:flex-start}
+.chartAside .spread b{flex:1;font-size:16px}
+.chartAside .buttons{gap:4px;margin:2px -8px -6px}
+.chartAside p,.chartBody p{margin:6px 0;font-size:13px}
+.coverageLine{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px;margin:12px 0;color:var(--sub)}
+.coverageLine b{color:var(--fg);font-size:16px}
+.trPlot{overflow-x:auto}
+.trPlot svg{display:block;min-width:100%;height:auto}
+.trPlot text{fill:var(--sub);font:12px system-ui}
+.trPlot .trGrid{stroke:var(--line)}
+.trLine,.trPoint circle{fill:var(--panel);stroke:var(--mint);stroke-width:2.5}
+.trPoint rect{fill:transparent;cursor:pointer}
+.trPoint{cursor:pointer}
+.trPoint text{fill:var(--fg);font-weight:530;paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.trPoint:hover rect,.trPoint.on rect,.trPoint:focus-visible rect{fill:var(--mint);fill-opacity:.11}
+.trPoint:focus-visible{outline:none}
+.trPoint:focus-visible rect{stroke:var(--accent);stroke-width:1.5}
+.trPoint.on circle{fill:var(--accent);stroke:var(--accent);r:6}
+.trPoint.err circle{stroke:var(--red);fill:var(--rose)}
+.trPoint.on text{font-weight:bold;fill:var(--accent)}
+.trPoint.err text,.trBad{color:var(--red);fill:var(--red)}
+.nonePlot{min-height:210px;display:grid;align-content:center;text-align:center;font-weight:bold}
+.nonePlot p{font-weight:400}
+.trNumber{display:flex;align-items:baseline;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--sub);margin:13px 0}
+.trNumber strong{font-size:27px;color:var(--accent)}
+.trDeltas{border-block:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 0}
+.trDelta{font-size:13px;color:var(--sub)}
+.trDelta strong{display:block;margin:4px 0;color:var(--fg);font-size:15px}
+.trDelta p{margin:0;line-height:1.65}
+.trBreakdown summary,.trSkipped summary{cursor:pointer;font-weight:600}
+.trBreakdown summary{padding:16px 21px}
+.trBreakdown>.small{padding:0 21px;margin:0 0 12px}
+.trData,.trMatrix{max-height:66vh;scroll-padding-top:64px}
+.trData td,.trData th{min-width:110px;vertical-align:top;font-size:13px}
+.trData td:first-child,.trData th:first-child{min-width:56px}
+.trData tr.trChosen>td{background:var(--tint)}
+.trData p{font-size:12px;margin:3px 0}
+.trData td.trName{min-width:155px;overflow-wrap:anywhere}
+.trData .text{font-size:13px;padding:0;margin-right:8px;min-height:24px}
+.trData thead th,.trMatrix thead th{position:sticky;top:0;z-index:2;background:var(--soft)}
+.trActions{font-size:14px;margin-top:13px}
+.trMatrix tbody th{top:auto}
+.trMatrix th,.trMatrix td{white-space:normal;font-size:13px;min-width:123px;max-width:208px;overflow-wrap:anywhere;padding:12px;text-align:center}
+.trMatrix th:first-child{position:sticky;left:0;min-width:206px;max-width:270px;background:var(--panel);text-align:left;z-index:1}
+.trMatrix thead th:first-child{z-index:3;background:var(--soft)}
+.trMatrix .trHighlight{background:var(--tint)}
+.trMatrix small,.pickRecord small{font-weight:400;display:block;line-height:1.5;margin-top:4px;font-size:12px;color:var(--sub)}
+.trMatrix a{display:inline-block;border-radius:7px}
+.trMatrix a .chip{text-decoration:underline;text-underline-offset:3px}
+.trTitle{display:flex;align-items:flex-start;gap:10px}
+.trTitle input{flex-shrink:0}
+dialog.trendDialog{width:min(1080px,94vw)}
+.trendDialog input[type=search]{width:240px}
+.pickColumns{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0}
+.pickColumns>div{min-width:0}
+.pickScroll{max-height:45vh;overflow:auto;scrollbar-gutter:stable}
+.pickRecord{display:flex;flex-direction:row;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:12px 6px;margin:0;font-size:14px}
+.pickRecord span{min-width:0;flex:1;overflow-wrap:anywhere}
+.pickRecord .buttons{gap:2px}
+.pickRecord button{min-height:32px;width:32px;padding:0}
+@media(max-width:1300px){
+ .trendChart{grid-template-columns:minmax(0,1fr) 330px}
+ .chartBody,.chartAside{padding:16px}
+ .trendFields.extended{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:990px){
+ .trendChart{grid-template-columns:minmax(0,1fr)}
+ .chartAside{border-radius:0 0 14px 14px}
+}
