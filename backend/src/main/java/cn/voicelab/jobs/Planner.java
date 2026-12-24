@@ -1,0 +1,128 @@
+package cn.voicelab.jobs;
+
+import cn.voicelab.audio.*;
+import cn.voicelab.common.*;
+import cn.voicelab.library.*;
+import cn.voicelab.phone.Phones;
+import cn.voicelab.systems.*;
+import java.math.BigDecimal;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import static cn.voicelab.common.Problem.require;
+
+@Service
+public class Planner {
+    private final JdbcTemplate db;
+    private final Targets targets;
+    private final Library library;
+    private final AudioStore audio;
+    private final Phones phones;
+    private final Connections connections;
+    private final boolean benchmarks;
+    public Planner(JdbcTemplate db,Targets targets,Library library,AudioStore audio,Phones phones,
+                   Connections connections,@Value("${voice.benchmarks}") boolean benchmarks){
+        this.db=db;this.targets=targets;this.library=library;this.audio=audio;this.phones=phones;
+        this.connections=connections;this.benchmarks=benchmarks;
+    }
+
+    public Plan get(String id) {
+        var rows=db.query("SELECT plan FROM vl_job WHERE id=?",(r,n)->Json.read(r.getString(1),Plan.class),id);
+        if(rows.isEmpty())throw new Problem(404,"未找到该评测任务");
+        return rows.get(0);
+    }
+
+    public Plan preview(Plan.Input input,boolean demo,boolean probe){
+        require(input!=null && input.mode()!=null,"请选择评测方式");
+        String mode=input.mode();
+        boolean incoming=mode.equals("INBOUND");
+        require(demo?mode.equals("DEMO"):Set.of("DIRECT","PHONE","PCMA","INBOUND").contains(mode),"不支持的评测方式");
+        String scope=demo?"DEMO":incoming?"LIVE":"FIXED";
+        var ids=incoming ? List.of(library.incoming().id()) : input.samples();
+        require(ids!=null && !ids.isEmpty() && ids.size()<=400 && new HashSet<>(ids).size()==ids.size()
+                && ids.stream().noneMatch(Objects::isNull),"请选择 1 至 400 条不同的录音");
+        var systemIds=input.targets();
+        require(systemIds!=null && !systemIds.isEmpty() && systemIds.size()<=5 && systemIds.stream().noneMatch(Objects::isNull)
+                && new HashSet<>(systemIds).size()==systemIds.size(),"请选择 1 至 5 个不同版本");
+        int repeats=input.repeats();
+        int total=ids.size()*systemIds.size()*repeats;
+        require(repeats>=1 && repeats<=10 && total<=2000,"每组重复 1 至 10 遍，每个任务最多 2000 通");
+        String basis=input.basis()==null?"":input.basis();
+        String slot=input.basisSlot()==null?"":input.basisSlot();
+        if(incoming)require(total==1 && basis.isEmpty(),"自然来电单独记录，不能作为同题对比");
+        if(!basis.isEmpty()){
+            require(systemIds.size()==1 && slot.matches("[A-E]"),"请选择一个有效的基线版本");
+            Plan base=get(basis);
+            require(base.mode().equals(mode) && base.scope().equals(scope) && base.samples().containsAll(ids)
+                    && base.repeats()==repeats,"请沿用基线的录音、线路和重复次数");
+            Integer available=db.queryForObject("""
+                SELECT count(*) FROM vl_run r JOIN vl_job j ON j.id=r.job_id
+                WHERE r.job_id=? AND r.slot=? AND j.status IN ('COMPLETED','PARTIAL')
+                AND r.status IN ('DONE','FAILED')
+                """,Integer.class,basis,slot);
+            require(available!=null && available==base.samples().size()*repeats,"基线尚未完成或记录不完整");
+        }else slot="";
+        List<Sample> samples=ids.stream().map(library::get).toList();
+        for(var s:samples) {
+            require(s.source().equals("DEMO")==demo && s.source().equals("LIVE")==incoming,
+                    "示例、固定录音和来电不可混用");
+            require(!s.source().equals("BENCH") || benchmarks,"请先启用公开基准");
+        }
+        List<String> disclosure=new ArrayList<>();
+        List<Target> list=new ArrayList<>();
+        BigDecimal fee=BigDecimal.ZERO;
+        boolean external=false;
+        for(var id:systemIds){
+            Target t=targets.get(id);
+            require(t.kind().equals("DEMO")==demo,"离线示例有独立入口");
+            targets.check(t);
+            require(!t.kind().equals("WAV") || mode.equals("DIRECT"),"整段 WAV 接口只支持直接回放，请改选其他系统进行电话评测");
+            require(!t.kind().equals("SIP") || mode.equals("PHONE") || mode.equals("PCMA"),"SIP 测试分机需选择电话回放");
+            require(samples.stream().allMatch(s->t.supports(s.mode())),t.name()+" 不支持所选输入，请改用单轮录音或交互型系统");
+            if(probe) connections.probe(t);
+            if(t.external()){
+                external=true;
+                String text=switch(t.kind()) {
+                    case "STREAM" -> "将连续录音和指令发送到已登记的本机流式适配器";
+                    case "WAV" -> "把每条录音一次性发送至整段 WAV 服务";
+                    case "CASCADE" -> "向识别端发送语音，向文字端发送转写、历史与指令，向合成端发送回复";
+                    case "SIP" -> "向管理员预设的测试分机呼叫并传输录音";
+                    default -> "将连续录音和任务指令发送到本机语音网关";
+                };
+                disclosure.add(t.name()+" · "+t.revision()+" — "+text);
+            }
+            fee=fee.add(t.config().reserve().multiply(BigDecimal.valueOf((long)ids.size()*repeats)));
+            list.add(t);
+        }
+        String title=Problem.label(input.title(),150,"任务名称");
+        String signature=Json.digest(List.of(title,scope,mode,ids,samples.stream().map(Sample::fingerprint).toList(),
+                list,repeats,basis,slot,new TreeMap<>(phones.route(mode))));
+        return new Plan(title,mode,scope,ids,systemIds,repeats,basis,slot,signature,total,fee,external,disclosure);
+    }
+
+    public Plan demo(String basis) {
+        List<String> samples=new ArrayList<>();
+        boolean repair=basis!=null && !basis.isBlank();
+        if(repair){
+            Plan prior=get(basis);
+            require(prior.mode().equals("DEMO") && prior.targets().equals(List.of("demo-base","demo-change")),
+                    "请选择原始示例对比");
+            samples.addAll(db.query("""
+                SELECT a.sample_id FROM vl_run a JOIN vl_run b ON a.job_id=b.job_id AND a.sample_id=b.sample_id
+                WHERE a.job_id=? AND a.slot='A' AND b.slot='B'
+                AND a.result->>'$.verdict'='PASS' AND b.result->>'$.verdict'<>'PASS' ORDER BY a.ordinal_no
+                """,(r,i)->r.getString(1),basis));
+        }else{
+            for(int i=0;i<24;i++){
+                var key=audio.save(Audio.tone(320+i*8,i%2==0));
+                String label=i%2==0?"上行":"下行";
+                var s=library.save("DEMO",String.format("提示音 %02d · %s",i+1,label),"DEMO",
+                        new Sample.Spec(List.of(key),label,"",0,360,"pcm",Integer.toString(i)),null,null);
+                samples.add(s.id());
+            }
+        }
+        return preview(new Plan.Input(repair?"离线示例 · 验证修复":"离线示例 · 同题对比","DEMO",samples,
+                repair?List.of("demo-repair"):List.of("demo-base","demo-change"),1,repair?basis:"",repair?"B":""),true,false);
+    }
+}

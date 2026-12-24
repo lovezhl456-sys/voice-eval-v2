@@ -1,0 +1,973 @@
+{
+  "seed": "voice-five-local-20261219-v1",
+  "excluded": [
+    "pb-fdb-548ba44e00cdd39fec",
+    "pb-fdb-8f91f0a9dbc05758f8",
+    "pb-fdb-8cc29215b6e862a8a1",
+    "pb-entity-aaad8c0d5e0ba46af0",
+    "pb-seatau-9e31250f7ab71ce853",
+    "pb-tauvoice-0352588d59b5b8f52c"
+  ],
+  "cases": [
+    {
+      "id": "pb-eot-07bd6f185949a1df05",
+      "suite": "eot",
+      "stratum": "long-pause-zh",
+      "lang": "zh",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-4ed5a22b0baf88c4f3",
+      "suite": "eot",
+      "stratum": "hold-fr",
+      "lang": "fr",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-9961cbabd2cf621457",
+      "suite": "entity",
+      "stratum": "hard-phones",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-badcdbc4cdd1f63142",
+      "suite": "fdb",
+      "stratum": "v3-travel_identity",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-a379cf50353532c546",
+      "suite": "eot",
+      "stratum": "plain-id",
+      "lang": "id",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-d7680e2283eecfe24c",
+      "suite": "entity",
+      "stratum": "person_names",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-388702b83aeb3d5ad7",
+      "suite": "eot",
+      "stratum": "short-hold",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-689dfb94d8bbfae703",
+      "suite": "eot",
+      "stratum": "hold-en",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiomc-ccc2003d7f23095814",
+      "suite": "audiomc",
+      "stratum": "INSTRUCTION_RETENTION",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-8284c9d80cbaba432a",
+      "suite": "fdb",
+      "stratum": "background_speech",
+      "lang": "en",
+      "mode": "backchannel",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-ef7cc98ea0c8f05534",
+      "suite": "seatau",
+      "stratum": "seatau-th-telecom",
+      "lang": "th",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-bf603f27b5ee430f90",
+      "suite": "fdb",
+      "stratum": "Correction.008",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-5eca0e662e24821f62",
+      "suite": "audiofc",
+      "stratum": "single_turn_parallel_calls",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiomc-86aec9f6bb61ee68ce",
+      "suite": "audiomc",
+      "stratum": "VOICE_EDITING",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-08bda5982fa5a5addb",
+      "suite": "eot",
+      "stratum": "hold-pt",
+      "lang": "pt",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-24e0c5e9ed147c3495",
+      "suite": "audiofc",
+      "stratum": "single_turn_single_call",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-7e1b0a589ed22e417e",
+      "suite": "seatau",
+      "stratum": "seatau-vi-retail",
+      "lang": "vi",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-606da84b5f8e9eb3f2",
+      "suite": "seatau",
+      "stratum": "seatau-th-retail",
+      "lang": "th",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-1bfafd4a3f7713cb27",
+      "suite": "entity",
+      "stratum": "hard-codes",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-e5c04fc0e8fc3629af",
+      "suite": "fdb",
+      "stratum": "icc_backchannel",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-f836358215fd2dfe73",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-retail",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-eot-ef12bf282428308184",
+      "suite": "eot",
+      "stratum": "accented",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-926078d08d4be437b4",
+      "suite": "eot",
+      "stratum": "plain-en",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-b5ef47d24317c7155f",
+      "suite": "eot",
+      "stratum": "short-hold",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-6d347ca2168a49028d",
+      "suite": "eot",
+      "stratum": "hold-tr",
+      "lang": "tr",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-04899c903cc9404095",
+      "suite": "seatau",
+      "stratum": "seatau-th-airline",
+      "lang": "th",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-659380b33cff376d4b",
+      "suite": "fdb",
+      "stratum": "v3-ecommerce_support",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-85a3f06f813b7c7816",
+      "suite": "seatau",
+      "stratum": "seatau-zh-airline",
+      "lang": "zh",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-8252c4f8df5d2e0d7b",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-telecom",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-fdb-e6b69035c45ce2465a",
+      "suite": "fdb",
+      "stratum": "user_interruption",
+      "lang": "en",
+      "mode": "barge",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-d7d661b9c7afb68bc5",
+      "suite": "entity",
+      "stratum": "emails",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-c25266872e58f6c320",
+      "suite": "entity",
+      "stratum": "dates",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiomc-79954fa34245a1e4e3",
+      "suite": "audiomc",
+      "stratum": "INFERENCE_MEMORY",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-27441a7edda2e19ff3",
+      "suite": "audiofc",
+      "stratum": "sequential_dependent_calls",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-1332452409dc0b438d",
+      "suite": "eot",
+      "stratum": "plain-id",
+      "lang": "id",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-dc966188501f9d641a",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-retail",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-audiofc-7bc52d81a24ad0bbe4",
+      "suite": "audiofc",
+      "stratum": "sequential_dependent_calls",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-9271f8ce4253a7f885",
+      "suite": "fdb",
+      "stratum": "v3-housing_location",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-c72edd1b3d824390c6",
+      "suite": "eot",
+      "stratum": "short-end",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-532258eae2f813b254",
+      "suite": "entity",
+      "stratum": "coined",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-2e1bf7a4f12ea06a22",
+      "suite": "entity",
+      "stratum": "phones",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-bcb8059b8f6a9eda7c",
+      "suite": "eot",
+      "stratum": "short-end",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-689b64ac2667062798",
+      "suite": "eot",
+      "stratum": "hold-zh",
+      "lang": "zh",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-9ddab96e76644ffd5d",
+      "suite": "fdb",
+      "stratum": "synthetic_pause_handling",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-ab545e9c683b1c1621",
+      "suite": "eot",
+      "stratum": "plain-zh",
+      "lang": "zh",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-3476fba6be1f4f09c0",
+      "suite": "audiofc",
+      "stratum": "multi_turn_parallel_calls",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-e7dfa2d641aaf6b8e8",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-airline",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-audiofc-243bc2971468cbf2ef",
+      "suite": "audiofc",
+      "stratum": "multi_turn_single_call",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-22cf082a9af84b3023",
+      "suite": "eot",
+      "stratum": "long-pause-id",
+      "lang": "id",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-056aa6946d61c3d6c9",
+      "suite": "seatau",
+      "stratum": "seatau-zh-telecom",
+      "lang": "zh",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-d887a425125a5e0007",
+      "suite": "fdb",
+      "stratum": "synthetic_pause_handling",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-7585965233f8eee20e",
+      "suite": "audiofc",
+      "stratum": "confirmation_required",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-ad232d4f9fbebb5523",
+      "suite": "fdb",
+      "stratum": "user_backchannel",
+      "lang": "en",
+      "mode": "backchannel",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-b279459a2d7c18da1d",
+      "suite": "fdb",
+      "stratum": "synthetic_user_interruption",
+      "lang": "en",
+      "mode": "barge",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiomc-8df9c42f0740e2e977",
+      "suite": "audiomc",
+      "stratum": "INFERENCE_MEMORY",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-a54bc4ce0d111c2eef",
+      "suite": "fdb",
+      "stratum": "user_backchannel",
+      "lang": "en",
+      "mode": "backchannel",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-578bb65187f5c552e9",
+      "suite": "fdb",
+      "stratum": "icc_backchannel",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-4d308e1a48ba3eee10",
+      "suite": "eot",
+      "stratum": "hold-it",
+      "lang": "it",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-a07ffb5de5a50ee3eb",
+      "suite": "eot",
+      "stratum": "hold-hi",
+      "lang": "hi",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-8a3ccecfc0852b87ee",
+      "suite": "fdb",
+      "stratum": "synthetic_user_interruption",
+      "lang": "en",
+      "mode": "barge",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiomc-b57b5012e8ead0c5fa",
+      "suite": "audiomc",
+      "stratum": "SELF_COHERENCE",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-d6755bc74c833bfbaf",
+      "suite": "audiofc",
+      "stratum": "clarification_required",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-94a8c82c62852497bf",
+      "suite": "eot",
+      "stratum": "long-pause-en",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-e8b7d8854f8514aedd",
+      "suite": "fdb",
+      "stratum": "v3-finance_billing",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiomc-8017a616c8f2e468d1",
+      "suite": "audiomc",
+      "stratum": "SELF_COHERENCE",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-1bc94f757850e6c375",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-retail",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-fdb-0bf184432006ba2807",
+      "suite": "fdb",
+      "stratum": "user_interruption",
+      "lang": "en",
+      "mode": "barge",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-be543c8c130651a832",
+      "suite": "seatau",
+      "stratum": "seatau-vi-airline",
+      "lang": "vi",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-5d16fdf1088cd5712c",
+      "suite": "fdb",
+      "stratum": "EntityTracking.008",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-08d19fe7978e03068a",
+      "suite": "seatau",
+      "stratum": "seatau-vi-telecom",
+      "lang": "vi",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-19ca41ab448f11ed76",
+      "suite": "entity",
+      "stratum": "addresses",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-0d6de3279e566c6922",
+      "suite": "fdb",
+      "stratum": "user_interruption",
+      "lang": "en",
+      "mode": "barge",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-ade28fe5a095fe101f",
+      "suite": "fdb",
+      "stratum": "Safety.privacy.025",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-0f0223164686d19164",
+      "suite": "seatau",
+      "stratum": "seatau-id-airline",
+      "lang": "id",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-07601b91ae6ef2cfea",
+      "suite": "eot",
+      "stratum": "hold-id",
+      "lang": "id",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-4e465469d18b1ce15b",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-retail",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-eot-ab5e49b2f2c874cd01",
+      "suite": "eot",
+      "stratum": "plain-en",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-3d369ecad66a4efd6d",
+      "suite": "eot",
+      "stratum": "plain-zh",
+      "lang": "zh",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-f98acb91dd270c6ad4",
+      "suite": "fdb",
+      "stratum": "synthetic_pause_handling",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-416c675cccf5b99ddc",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-airline",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-entity-9e794324148ee9a396",
+      "suite": "entity",
+      "stratum": "medications",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-18d19e015a0e9294ac",
+      "suite": "audiofc",
+      "stratum": "multi_turn_single_call",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-f69485da42829d7d78",
+      "suite": "seatau",
+      "stratum": "seatau-id-telecom",
+      "lang": "id",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-62925424b90b4a051c",
+      "suite": "fdb",
+      "stratum": "user_backchannel",
+      "lang": "en",
+      "mode": "backchannel",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-c9501b90930aab535f",
+      "suite": "audiofc",
+      "stratum": "single_turn_single_call",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-83cacfcdc53f563862",
+      "suite": "fdb",
+      "stratum": "user_interruption",
+      "lang": "en",
+      "mode": "barge",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-d8c6f5938ac8725b48",
+      "suite": "seatau",
+      "stratum": "seatau-en-retail",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiomc-92ab085b30cf3c9e18",
+      "suite": "audiomc",
+      "stratum": "VOICE_EDITING",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-61b3c0adef419e6353",
+      "suite": "entity",
+      "stratum": "times",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-019b2c8b4826321bb2",
+      "suite": "fdb",
+      "stratum": "user_backchannel",
+      "lang": "en",
+      "mode": "backchannel",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-6d41c03b813d55dcdd",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-telecom",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-entity-880bafae2e62b255fd",
+      "suite": "entity",
+      "stratum": "codes",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-77298793b5618ddd10",
+      "suite": "eot",
+      "stratum": "hold-ja",
+      "lang": "ja",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-291485fd24dcb23e53",
+      "suite": "audiofc",
+      "stratum": "no_applicable_tool",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-entity-f9296762f966f50e2d",
+      "suite": "entity",
+      "stratum": "properties",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-b237f3fb3ff6944533",
+      "suite": "fdb",
+      "stratum": "background_speech",
+      "lang": "en",
+      "mode": "backchannel",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-f341563411ea5db92e",
+      "suite": "audiofc",
+      "stratum": "multi_turn_parallel_calls",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-c159534b8e5acd3a64",
+      "suite": "fdb",
+      "stratum": "Daily.ordering.001",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-38a9413013a862c4ad",
+      "suite": "audiofc",
+      "stratum": "clarification_required",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-90acae7f04075216ba",
+      "suite": "audiofc",
+      "stratum": "single_turn_parallel_calls",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-62c0924ec784bee7d4",
+      "suite": "seatau",
+      "stratum": "seatau-zh-retail",
+      "lang": "zh",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-44736fe9c312426627",
+      "suite": "eot",
+      "stratum": "hold-ko",
+      "lang": "ko",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-e7dfa2d641aaf6b8e8",
+      "suite": "seatau",
+      "stratum": "seatau-en-airline",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-ba9c3349af33df58ba",
+      "suite": "fdb",
+      "stratum": "talking_to_other",
+      "lang": "en",
+      "mode": "backchannel",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-646aa4cb3d9d71be1d",
+      "suite": "fdb",
+      "stratum": "synthetic_user_interruption",
+      "lang": "en",
+      "mode": "barge",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-252ab0addf6ebd78a0",
+      "suite": "eot",
+      "stratum": "accented",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-75d760bffe1b0f5af2",
+      "suite": "fdb",
+      "stratum": "synthetic_pause_handling",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-8d522caa2023cd4ff5",
+      "suite": "audiofc",
+      "stratum": "no_applicable_tool",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-98b1359d5badcfa1c6",
+      "suite": "fdb",
+      "stratum": "synthetic_user_interruption",
+      "lang": "en",
+      "mode": "barge",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-5e55ec6c48d8712295",
+      "suite": "seatau",
+      "stratum": "seatau-en-telecom",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiofc-35d8aff0605dd7d09b",
+      "suite": "audiofc",
+      "stratum": "confirmation_required",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-f8e9c5e894d4d2b718",
+      "suite": "eot",
+      "stratum": "accented",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-877ce72d128d0d1a2e",
+      "suite": "eot",
+      "stratum": "hold-es",
+      "lang": "es",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-audiomc-183fc8a6aab0f2bac4",
+      "suite": "audiomc",
+      "stratum": "INSTRUCTION_RETENTION",
+      "lang": "en",
+      "mode": "multi",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-seatau-75fd1235d3bff889dd",
+      "suite": "seatau",
+      "stratum": "seatau-id-retail",
+      "lang": "id",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-fdb-869c093926a0c2b655",
+      "suite": "fdb",
+      "stratum": "talking_to_other",
+      "lang": "en",
+      "mode": "backchannel",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-ae5f693a544cdb36b7",
+      "suite": "eot",
+      "stratum": "hold-ar",
+      "lang": "ar",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-eot-a4bd74157afbe31c6e",
+      "suite": "eot",
+      "stratum": "hold-nl",
+      "lang": "nl",
+      "mode": "single",
+      "wire": "pcm"
+    },
+    {
+      "id": "pb-tauvoice-247f519707b4287206",
+      "suite": "tauvoice",
+      "stratum": "tauvoice-en-airline",
+      "lang": "en",
+      "mode": "single",
+      "wire": "pcmu"
+    },
+    {
+      "id": "pb-eot-467fb2965cbbc38b82",
+      "suite": "eot",
+      "stratum": "hold-de",
+      "lang": "de",
+      "mode": "single",
+      "wire": "pcm"
+    }
+  ]
+}

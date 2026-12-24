@@ -1,0 +1,76 @@
+# V9 后端与运行边界
+
+工作台接收浏览器提交的不可变评测计划。MySQL 保存队列、每次执行和所有音轨。Java 既调度实验，也在需要时直接处理话轮和电话。语音识别、文本生成、合成模型仍由用户选择和提供。
+
+```mermaid
+flowchart LR
+  UI[网页] -->|预检和提交| API[Spring MVC]
+  API --> Q[(MySQL 任务与结果)]
+  Q --> W[后台执行器]
+  W --> P[固定回放]
+  W --> T[SIP 与 RTP]
+  P -->|电话评测| T
+  P -->|直接评测| C[会话]
+  T <--> C
+  C <--> V[内置话轮控制]
+  V <--> S[识别、文字、合成服务]
+  C <--> A[已有流式语音系统]
+  C --> M[事件、声音、逐轮测量]
+  M --> Q
+  Q --> API
+  API -->|进度、报告、复听| UI
+```
+
+## 从提交到复听
+
+| 环节 | 归属 | 保证 |
+| --- | --- | --- |
+| 上传 | [library](../backend/src/main/java/cn/voicelab/library/) 和 [audio](../backend/src/main/java/cn/voicelab/audio/) | 每题固定音频、输入方式、停顿、指令和预期。根据内容摘要去重 |
+| 接入 | [systems](../backend/src/main/java/cn/voicelab/systems/) | 保存版本，限制目标地址，真实模型接口不接收评分规则 |
+| 预检 | [Planner](../backend/src/main/java/cn/voicelab/jobs/Planner.java) | 核对版本、能力、输入、线路、遍数、预留费用，返回计划摘要 |
+| 提交和领取 | [jobs](../backend/src/main/java/cn/voicelab/jobs/) | 在事务中写入计划和通话行。请求号唯一，重复提交返回原任务。按数据库锁串行使用媒体资源 |
+| 会话控制 | [control](../backend/src/main/java/cn/voicelab/control/) | 按 20 ms 采样推进。级联以语音能量和静音时长判断话轮，识别、生成、合成异步运行。确认插话后取消旧代次，只有已播完的回答进入历史 |
+| 电话 | [phone](../backend/src/main/java/cn/voicelab/phone/) | 独立实现测试主叫和被叫。信令、收包、发声证据分开记录 |
+| 分析 | [evaluation](../backend/src/main/java/cn/voicelab/evaluation/) | 保存客户、助手与混合 WAV。按同一输入和遍数配对，失败和人工意见均不覆盖先前记录 |
+
+一次实验用一个批次，批次中的每通固定版本、输入和轮次。多版本轮换顺序以减小预热偏差。多个提交可以排队，单个数据库默认同一时刻只有一个执行中的媒体任务。网页关闭不取消任务。状态由后端维护。
+
+```mermaid
+stateDiagram-v2
+  [*] --> QUEUED
+  QUEUED --> RUNNING
+  QUEUED --> CANCELLED
+  RUNNING --> STOPPING
+  STOPPING --> CANCELLED
+  RUNNING --> COMPLETED
+  RUNNING --> PARTIAL
+  RUNNING --> FAILED
+  RUNNING --> INTERRUPTED
+```
+
+服务重启后，队列中未领取项继续。正在运行的批次一旦失去执行器，恢复时标记中断。未完成的通话不会静默重拨。复测会新建任务，需要重新预检并核对所有将执行的版本和遍数。旧记录可继续查看。
+
+## 指标口径
+
+- 单版和多版的原声使用同一份输入，按用例指纹与遍数配对。复用历史基线时，A 直接引用原通话。内容命中基于末轮文本规则，有声音不等于内容正确。没有文本判据的记录只计时序，缺证据显示未知。
+- 首声等待按客户有效语音结束到助手首个有效发声计算。V9 使用 20 毫秒帧，有原始句末标注时按标注计算。负值为抢答，超过 3 秒标为慢。首声 P95 用共同有值且非负的有效话轮线性插值，标明分母。
+- 插话停声从第二段有效起声到旧回答音轨末声。未真正重叠时单列；尾音判断受音量和短暂静音影响，需要复听。附和被撤回时保留误停标记。语音指令、生成文字和听到的声音应分别复核。
+- 离线示例、固定回放、自然来电分别统计。历史 V8 报告保留当时的算法结果。V9 使用自己的音频和时序规则，不能直接将新旧批次混为同一次实验。V9 内置能量判定未复刻原中控的语义 ATD、领域任务状态和首句预合成策略。
+
+## 接口摘要
+
+所有地址均相对于部署的应用路径。浏览器先请求 `GET api/bootstrap`，后续写入带上当前实例的 `X-Voice-Token`。受限管理操作另行验证 `X-Voice-Admin`。
+
+| 请求 | 结果 |
+| --- | --- |
+| GET api/health | 数据库可达性及应用版本 |
+| POST api/samples | multipart 录音和评测条件 |
+| POST api/targets | 创建一个系统版本 |
+| POST api/preflight | 校验并返回计划、披露与摘要 |
+| POST api/jobs | 核对摘要和授权，返回 HTTP 202 与任务号 |
+| GET api/jobs、GET api/jobs/{id}?candidate=B | 任务进度和指定候选的对比详情 |
+| POST api/jobs/{id}/cancel | 停止排队或执行中的任务 |
+| GET api/audio/{id} | WAV，支持范围读取 |
+| POST api/runs/{id}/review、POST api/sets | 保存复听意见和题集 |
+
+[请求示例与故障用例](../tests/contracts.mjs) · [MySQL 锁定读](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html) · [Spring 调度](https://docs.spring.io/spring-framework/reference/integration/scheduling.html)

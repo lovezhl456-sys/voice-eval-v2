@@ -1,0 +1,170 @@
+package cn.voicelab.jobs;
+
+import cn.voicelab.audio.*;
+import cn.voicelab.common.*;
+import cn.voicelab.evaluation.*;
+import cn.voicelab.library.Library;
+import cn.voicelab.systems.Targets;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
+import java.sql.*;
+import java.util.*;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
+import org.slf4j.*;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.*;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Component
+@ConditionalOnProperty(name="voice.worker",havingValue="true",matchIfMissing=true)
+public class Dispatcher {
+    private static final Logger LOG=LoggerFactory.getLogger(Dispatcher.class);
+    private final JdbcTemplate db;
+    private final TransactionTemplate tx;
+    private final Library library;
+    private final Targets targets;
+    private final AudioStore audio;
+    private final Planner planner;
+    private final Playback playback;
+    private volatile boolean closing;
+
+    public Dispatcher(JdbcTemplate db,TransactionTemplate tx,Library library,Targets targets,AudioStore audio,
+                      Planner planner,Playback playback){
+        this.db=db;this.tx=tx;this.library=library;this.targets=targets;this.audio=audio;
+        this.planner=planner;this.playback=playback;
+    }
+
+    @EventListener(ContextClosedEvent.class) void close() {closing=true;}
+
+    // 一套实例共享相同的本机音频资源和 SIP 端口。锁随 MySQL 连接释放，无需长事务锁表。
+    @Scheduled(fixedDelay=350)
+    public void dispatch(){
+        if(closing)return;
+        db.execute((ConnectionCallback<Void>) c->{
+            String name="voice-v9-"+c.getCatalog();
+            if(!lock(c,"SELECT GET_LOCK(?,0)",name))return null;
+            try {
+                recover();
+                String id=tx.execute(s->{
+                    var waiting=db.queryForList("""
+                        SELECT id FROM vl_job WHERE status='QUEUED'
+                        ORDER BY created,id LIMIT 1 FOR UPDATE SKIP LOCKED
+                        """,String.class);
+                    if(waiting.isEmpty()) return null;
+                    String next=waiting.get(0);
+                    db.update("UPDATE vl_job SET status='RUNNING',started=NOW(3),notice='' WHERE id=?",next);
+                    return next;
+                });
+                if(id!=null) execute(id,c);
+            } finally {lock(c,"SELECT RELEASE_LOCK(?)",name);}
+            return null;
+        });
+    }
+
+    private boolean lock(Connection c,String sql,String name)throws SQLException{
+        try(var p=c.prepareStatement(sql)){
+            p.setString(1,name);
+            try(var rs=p.executeQuery()){return rs.next() && rs.getInt(1)==1;}
+        }
+    }
+
+    private void recover(){
+        var ids=db.queryForList("SELECT id FROM vl_job WHERE status IN ('RUNNING','STOPPING')",String.class);
+        for(String id:ids)finish(id,"INTERRUPTED","服务中断，已保存完成项。请核对后再复测未完成项");
+    }
+
+    private boolean stopping(String id) {
+        return closing || !"RUNNING".equals(db.queryForObject("SELECT status FROM vl_job WHERE id=?",String.class,id));
+    }
+
+    private BooleanSupplier stopSignal(String id,Connection lock){
+        return new BooleanSupplier(){
+            long check;
+            boolean stop;
+            public synchronized boolean getAsBoolean() {
+                if(stop || closing || Thread.currentThread().isInterrupted())return true;
+                long now=System.nanoTime();
+                if(now-check>200_000_000L){
+                    check=now;
+                    try {stop=!lock.isValid(1) || stopping(id);}
+                    catch(SQLException e){stop=true;}
+                }
+                return stop;
+            }
+        };
+    }
+
+    private record Item(String id,String sample,String target) {}
+    private void execute(String id,Connection lock){
+        var stop=stopSignal(id,lock);
+        try {
+            Plan plan=planner.get(id);
+            var checked=planner.preview(new Plan.Input(plan.title(),plan.mode(),plan.samples(),plan.targets(),
+                    plan.repeats(),plan.basis(),plan.basisSlot()),plan.scope().equals("DEMO"),false);
+            Problem.require(checked.signature().equals(plan.signature()),"系统或线路配置发生变化，请重新预检");
+            if(plan.external()) {
+                Integer confirmed=db.queryForObject("""
+                    SELECT COUNT(*) FROM vl_authorization
+                    WHERE job_id=? AND signature=? AND reserved=? AND budget>=reserved
+                    """,Integer.class,id,plan.signature(),plan.estimate());
+                Problem.require(confirmed!=null && confirmed==1,"未找到匹配的材料外发与费用授权");
+            }
+            var rows=db.query("""
+                SELECT id,sample_id,target_id FROM vl_run WHERE job_id=? AND status='QUEUED' ORDER BY ordinal_no
+                """,(r,n)->new Item(r.getString(1),r.getString(2),r.getString(3)),id);
+            int failures=0, consecutive=0;
+            for(var row:rows) {
+                if(stopping(id) || stop.getAsBoolean())throw new CancellationException();
+                if(db.update("UPDATE vl_run SET status='RUNNING' WHERE id=? AND status='QUEUED'",row.id())!=1)
+                    throw new CancellationException();
+                var target=targets.get(row.target());
+                targets.check(target);
+                Recording run=playback.run(library.get(row.sample()),target,plan.mode(),stop);
+                if(stop.getAsBoolean() || stopping(id))throw new CancellationException();
+                save(row.id(),run);
+                if(run.observation().verdict().equals("ERROR")) {
+                    failures++;consecutive++;
+                    if(target.external() && consecutive>=2 && row!=rows.get(rows.size()-1)){
+                        finish(id,"INTERRUPTED","连续两通失败，已停止新增请求。请检查线路后再继续");
+                        return;
+                    }
+                }else consecutive=0;
+            }
+            finish(id,failures==0?"COMPLETED":failures==rows.size()?"FAILED":"PARTIAL",
+                    failures==0?"":failures+" 通未完成，保留原始记录");
+        }catch(CancellationException ex){
+            finish(id,"INTERRUPTED","执行已中断，未自动重拨");
+        }catch(Exception e){
+            LOG.warn("评测中断，异常类型 {}", e.getClass().getSimpleName());
+            finish(id,"INTERRUPTED",Problem.reason(e));
+        }
+    }
+
+    private void save(String id,Recording run){
+        tx.executeWithoutResult(s->{
+            String caller=audio.save(run.caller()), assistant=audio.save(run.assistant());
+            String mix=audio.save(Audio.mix(run.caller(),run.assistant()));
+            String state=run.observation().verdict().equals("ERROR")?"FAILED":"DONE";
+            db.update("""
+                UPDATE vl_run SET status=?,result=?,caller=?,assistant=?,mixed=?
+                WHERE id=? AND status='RUNNING'
+                """,state,Json.write(run.observation()),caller,assistant,mix,id);
+        });
+    }
+
+    private void finish(String id,String state,String notice){
+        tx.executeWithoutResult(s->{
+            db.update("""
+                UPDATE vl_job SET notice=IF(status='STOPPING','已停止，完成的通话仍可查看',?),
+                ended=NOW(3),status=IF(status='STOPPING','CANCELLED',?)
+                WHERE id=? AND status IN ('RUNNING','STOPPING')
+                """,notice,state,id);
+            db.update("""
+                UPDATE vl_run SET status='CANCELLED' WHERE job_id=? AND status IN ('QUEUED','RUNNING')
+                """,id);
+        });
+    }
+}

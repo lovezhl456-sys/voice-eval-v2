@@ -1,0 +1,67 @@
+package cn.voicelab.systems;
+
+import cn.voicelab.audio.Audio;
+import cn.voicelab.common.*;
+import cn.voicelab.control.*;
+import java.net.*;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.*;
+import java.util.function.Consumer;
+
+final class HttpSpeech implements Speech {
+    static final HttpClient CLIENT=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4))
+            .followRedirects(HttpClient.Redirect.NEVER).proxy(HttpClient.Builder.NO_PROXY).build();
+    private final Target target;
+
+    HttpSpeech(Target target) { this.target=target; }
+
+    @Override public Reply respond(short[] speech,List<Message> history,String instruction,Consumer<Timeline.Event> progress)
+            throws Exception {
+        var c=target.config();
+        if(target.kind().equals("ECHO")) {
+            progress.accept(new Timeline.Event(0,"echo","回送本轮声音，不做语义识别"));
+            return new Reply("","",speech);
+        }
+        if(target.kind().equals("WAV"))
+            return new Reply("","",Audio.decode(post(c.answer(),"audio/wav",Audio.wav(speech),true,"整段语音")));
+        var text=readText(post(c.asr(),"audio/wav",Audio.wav(speech),false,"语音识别"));
+        progress.accept(new Timeline.Event(0,"asr.final",text));
+        var messages=new ArrayList<Map<String,String>>();
+        if(!instruction.isBlank()) messages.add(Map.of("role","system","content",instruction));
+        for(var h:history) messages.add(Map.of("role",h.role(),"content",h.text()));
+        messages.add(Map.of("role","user","content",text));
+        String answer=readText(post(c.answer(),"application/json",json(Map.of("model",c.model(),
+                "messages",messages,"stream",false,"max_tokens",240)),false,"回答生成"));
+        progress.accept(new Timeline.Event(0,"answer",answer));
+        byte[] wav=post(c.tts(),"application/json",json(Map.of("text",answer,"voice",c.voice())),true,"语音合成");
+        return new Reply(text,answer,Audio.decode(wav));
+    }
+
+    private static byte[] json(Object body) {return Json.write(body).getBytes(StandardCharsets.UTF_8);}
+    private static String readText(byte[] body) {
+        var n=Json.parse(new String(body,StandardCharsets.UTF_8));
+        String s=n.path("text").asText(n.path("choices").path(0).path("message").path("content").asText("")).strip();
+        Problem.require(!s.isBlank() && s.length()<=2000,"服务返回空文本或超过 2000 字");
+        return s;
+    }
+
+    private byte[] post(String url,String type,byte[] body,boolean audio,String step) throws Exception {
+        if(Thread.interrupted())throw new InterruptedException();
+        var builder=HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20))
+                .header("Content-Type",type).header("Accept",audio?"audio/wav":"application/json");
+        var c=target.config();
+        if(!c.keyRef().isBlank() && url.equals(c.answer()))
+            builder.header("Authorization","Bearer "+System.getenv(c.keyRef()));
+        var response=CLIENT.send(builder.POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+        try(var in=response.body()) {
+            Problem.require(response.statusCode()==200,step+"服务返回 HTTP "+response.statusCode());
+            int limit=audio ? 16*1024*1024 : 128*1024;
+            byte[] bytes=in.readNBytes(limit+1);
+            Problem.require(bytes.length<=limit,step+"返回内容过大");
+            return bytes;
+        }
+    }
+}

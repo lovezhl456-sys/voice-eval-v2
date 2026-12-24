@@ -1,0 +1,314 @@
+[
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/.gitattributes",
+    "bytes": 46,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/.gitattributes",
+    "sha256": "30129f61f2a1b984b358279fb24769ff73836dc7f839a765b67775ae2af04a13",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/README.md",
+    "bytes": 4284,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/README.md",
+    "sha256": "30b7ff591faa20d008aabeda70e852966a36b2d762dbde4e2c9a235c9a435477",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/ar/validation-00000-of-00001.parquet",
+    "bytes": 122019965,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/ar/validation-00000-of-00001.parquet",
+    "sha256": "02b573fb86f22810c7a903f9359acbaaab5796b7c41dfacc3fbcdc7b895b5848",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/de/validation-00000-of-00001.parquet",
+    "bytes": 109307809,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/de/validation-00000-of-00001.parquet",
+    "sha256": "82c6d47d218107023fecc175c92535b39c8f6d69f5d77715e9e6b27c1b2364e9",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/en/validation-00000-of-00002.parquet",
+    "bytes": 109936364,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/en/validation-00000-of-00002.parquet",
+    "sha256": "52bf7ff71e83d0214d744693839f8a6b14e78e0f26db20dfdb7f589453a50103",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/en/validation-00001-of-00002.parquet",
+    "bytes": 481037805,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/en/validation-00001-of-00002.parquet",
+    "sha256": "9737b395ee1ee3479cbbc9ee58490e9526b82412d8e1827b5084c4d876f04a8b",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/es/validation-00000-of-00001.parquet",
+    "bytes": 135728857,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/es/validation-00000-of-00001.parquet",
+    "sha256": "68570a61460318463e144db1ff271cb50ea3976aa2cd77e5850b56c6f26fd146",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/fr/validation-00000-of-00001.parquet",
+    "bytes": 111057041,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/fr/validation-00000-of-00001.parquet",
+    "sha256": "01514d120d29ddb6b44829c48c5e4bb3e89c77345436ad41b1960f5e96001e36",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/hi/validation-00000-of-00001.parquet",
+    "bytes": 101431117,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/hi/validation-00000-of-00001.parquet",
+    "sha256": "1011c399d42583ee8e830545ecf351a289d9c3a96bf1720bf40f9fb08c60a386",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/id/validation-00000-of-00001.parquet",
+    "bytes": 112275386,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/id/validation-00000-of-00001.parquet",
+    "sha256": "ee06b26835c7b04a4e09a93a2024966b939d2cc25fd460cfcff1e6557f5cf0ae",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/it/validation-00000-of-00001.parquet",
+    "bytes": 108593243,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/it/validation-00000-of-00001.parquet",
+    "sha256": "b61ca0b5f92a809b705d27a9ea2343333411a71adac34caf54d74baebcc8ff0d",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/ja/validation-00000-of-00001.parquet",
+    "bytes": 109809994,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/ja/validation-00000-of-00001.parquet",
+    "sha256": "518a378abeaaab5736c30750f95a87b8d8d453612639baa0f26373aa11d81eae",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/ko/validation-00000-of-00001.parquet",
+    "bytes": 91532738,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/ko/validation-00000-of-00001.parquet",
+    "sha256": "2a083d3b2bca4ccc2c84707f0e1c1078126918c8df54f7d5c2a21e8b1890f002",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/nl/validation-00000-of-00001.parquet",
+    "bytes": 100392476,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/nl/validation-00000-of-00001.parquet",
+    "sha256": "b463b06e4437331b65858fce508aa68888e3b4e8168ee0af14e624a7a781c474",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/pt/validation-00000-of-00001.parquet",
+    "bytes": 107761278,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/pt/validation-00000-of-00001.parquet",
+    "sha256": "17c2eb6b38b0bb245bb641e20d15c5c710d00b9993b0798d14d611eea67fc12b",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/tr/validation-00000-of-00001.parquet",
+    "bytes": 76716195,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/tr/validation-00000-of-00001.parquet",
+    "sha256": "89c613d553b15a665dc8f4d2f882be59bc87e7c3f03af45549004bdad8d8e0ce",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/dataset/data/zh/validation-00000-of-00001.parquet",
+    "bytes": 102795747,
+    "url": "https://huggingface.co/datasets/livekit/eot-bench-data/blob/ae834af9e9bddf73d1f550c190aaeb99bf31f523/data/zh/validation-00000-of-00001.parquet",
+    "sha256": "eeb9193e3ac5516ff250f7353a06babef6feefa31a81a1920f85289c4aea073e",
+    "metadata": "eot",
+    "revision": "ae834af9e9bddf73d1f550c190aaeb99bf31f523"
+  },
+  {
+    "path": "P1/AudioFC/.gitattributes",
+    "bytes": 2504,
+    "url": "https://huggingface.co/datasets/LiquidAI/audio-fc/blob/960a9181620488a1770e61376643aef218ee9f41/.gitattributes",
+    "sha256": "9e75dd981de037ec3769f24f790e126bc5a160b6871f510214e68dc70649aeeb",
+    "metadata": "audiofc",
+    "revision": "960a9181620488a1770e61376643aef218ee9f41"
+  },
+  {
+    "path": "P1/AudioFC/LICENSE",
+    "bytes": 18657,
+    "url": "https://huggingface.co/datasets/LiquidAI/audio-fc/blob/960a9181620488a1770e61376643aef218ee9f41/LICENSE",
+    "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+    "metadata": "audiofc",
+    "revision": "960a9181620488a1770e61376643aef218ee9f41"
+  },
+  {
+    "path": "P1/AudioFC/README.md",
+    "bytes": 4734,
+    "url": "https://huggingface.co/datasets/LiquidAI/audio-fc/blob/960a9181620488a1770e61376643aef218ee9f41/README.md",
+    "sha256": "412f732d6ec552145ea06b2fb0cc022bda1217e403a6d3973f85757cae8db689",
+    "metadata": "audiofc",
+    "revision": "960a9181620488a1770e61376643aef218ee9f41"
+  },
+  {
+    "path": "P1/AudioFC/assets/audiofc-cover.png",
+    "bytes": 270110,
+    "url": "https://huggingface.co/datasets/LiquidAI/audio-fc/blob/960a9181620488a1770e61376643aef218ee9f41/assets/audiofc-cover.png",
+    "sha256": "c395e9949821df3200f7eefac858a6e82e5804e3009195dd7afec688d961c564",
+    "metadata": "audiofc",
+    "revision": "960a9181620488a1770e61376643aef218ee9f41"
+  },
+  {
+    "path": "P1/AudioFC/data/v1.0.parquet",
+    "bytes": 328996660,
+    "url": "https://huggingface.co/datasets/LiquidAI/audio-fc/blob/960a9181620488a1770e61376643aef218ee9f41/data/v1.0.parquet",
+    "sha256": "46d8d32d70b8dcc72ac9ced4bc50c97b6981425a6ac5b7bb9519bc772ef3b445",
+    "metadata": "audiofc",
+    "revision": "960a9181620488a1770e61376643aef218ee9f41"
+  },
+  {
+    "path": "P1/AudioFC/eval.yaml",
+    "bytes": 485,
+    "url": "https://huggingface.co/datasets/LiquidAI/audio-fc/blob/960a9181620488a1770e61376643aef218ee9f41/eval.yaml",
+    "sha256": "2bc8357d3ce01ac03676743cdd95cf3808e864d5a5a465a7b26295f0d083401f",
+    "metadata": "audiofc",
+    "revision": "960a9181620488a1770e61376643aef218ee9f41"
+  },
+  {
+    "path": "P1/AudioFC/versions/v1.0/tool_registry.json",
+    "bytes": 404816,
+    "url": "https://huggingface.co/datasets/LiquidAI/audio-fc/blob/960a9181620488a1770e61376643aef218ee9f41/versions/v1.0/tool_registry.json",
+    "sha256": "9c2dbe1cab4b475b97de980e5f6aa86a08f9d1b0e94b69cd7250edec95dfcc71",
+    "metadata": "audiofc",
+    "revision": "960a9181620488a1770e61376643aef218ee9f41"
+  },
+  {
+    "path": "P0/Audio-MultiChallenge/.gitattributes",
+    "bytes": 69,
+    "url": "https://huggingface.co/datasets/ScaleAI/audiomc/blob/90ea11040fd05f41cf433b90f97ada45d847c500/.gitattributes",
+    "sha256": "4cb7d86604d15a037fd103cd5ed67d622e6da71b4e9798f94fd2137767d7d2c3",
+    "metadata": "audiomc",
+    "revision": "90ea11040fd05f41cf433b90f97ada45d847c500"
+  },
+  {
+    "path": "P0/Audio-MultiChallenge/README.md",
+    "bytes": 4638,
+    "url": "https://huggingface.co/datasets/ScaleAI/audiomc/blob/90ea11040fd05f41cf433b90f97ada45d847c500/README.md",
+    "sha256": "951fb625f659bcef7c0ae3aed7cd69687896fd914ae5a2924ac93e433b13f9bd",
+    "metadata": "audiomc",
+    "revision": "90ea11040fd05f41cf433b90f97ada45d847c500"
+  },
+  {
+    "path": "P0/Audio-MultiChallenge/data/test-00000-of-00001.parquet",
+    "bytes": 5283214702,
+    "url": "https://huggingface.co/datasets/ScaleAI/audiomc/blob/90ea11040fd05f41cf433b90f97ada45d847c500/data/test-00000-of-00001.parquet",
+    "sha256": "7661987d2896fdb47d41948a10e0f0489afa5ceb2a766414c9bb3ab0a76ecb2e",
+    "metadata": "audiomc",
+    "revision": "90ea11040fd05f41cf433b90f97ada45d847c500"
+  },
+  {
+    "path": "P0/Audio-MultiChallenge/metadata/audio-cue-im.txt",
+    "bytes": 713,
+    "url": "https://huggingface.co/datasets/ScaleAI/audiomc/blob/90ea11040fd05f41cf433b90f97ada45d847c500/metadata/audio-cue-im.txt",
+    "sha256": "049841e58b50b16129bbea48257df95b7a14dd7cb1b93af4943c80985a9e52b3",
+    "metadata": "audiomc",
+    "revision": "90ea11040fd05f41cf433b90f97ada45d847c500"
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/recordings/v1.5/background_speech.zip",
+    "bytes": 24649756,
+    "url": "https://drive.google.com/file/d/1W63k1BlQ0QCgvYCb_8YJNqFfUhBwI97W/view",
+    "sha256": "4dd2c23b3e03fe01ae36e2572bff1bc2679469f419741fc259f99fbc32d0a1d1"
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/recordings/v1.5/talking_to_other.zip",
+    "bytes": 28699879,
+    "url": "https://drive.google.com/file/d/1Jh6ER4AUmqGgEZBTV0pcbDaMMQIWA7Kt/view",
+    "sha256": "2029a0687190a3bc9a9ec65ec620f484d831cb9dcdacb025a46e16a39cf62bc1"
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/recordings/v1.5/user_interruption.zip",
+    "bytes": 151353771,
+    "url": "https://drive.google.com/file/d/1wqYcYS4-30W2YMc3TfeMeoiaW9PLf4yT/view",
+    "sha256": "0560418f1d02e9d73a6136b24efac803daa63a2056d3f0d539a901fe9a70912e"
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/recordings/v1.5/user_backchannel.zip",
+    "bytes": 23179469,
+    "url": "https://drive.google.com/file/d/1EGwCd9CdGuh8jeqwPENzbBs5FSEgnYL3/view",
+    "sha256": "abe3f1765b542e1b3c47b90f2d18a24d5203e392a78f2b7c90474fac06a69bb9"
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/recordings/v1.0/icc_backchannel.zip",
+    "bytes": 112509001,
+    "url": "https://drive.google.com/file/d/1HttNZbi0bYHe7a-CO_9vg_z7hMM8a5h0/view",
+    "sha256": "e4ce7903fbc18c0abc49a262d07df2fbd2fd17dc8bf7ad39f1f591fcd6d8b26f"
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/recordings/v1.0/synthetic_pause_handling.zip",
+    "bytes": 107106287,
+    "url": "https://drive.google.com/file/d/1iV0X6z3Z9SrmJvxJ2Hkij3nb8iuWbJyv/view",
+    "sha256": "593859a99fe27455caeb6e5de0cce8d392cf48aa4a62f9c05e66d67ab8d34797"
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/recordings/v1.0/synthetic_user_interruption.zip",
+    "bytes": 152934381,
+    "url": "https://drive.google.com/file/d/1I36wGbPtZObjqI_1h11Rb2s1ulerb65a/view",
+    "sha256": "279d258e16c5b09a4ed1abd19ecf0c992935968a55d732d151218b82c35480de"
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/recordings/v3.0/fdb_v3_data_released.zip",
+    "bytes": 736136419,
+    "url": "https://drive.google.com/file/d/1SO_4MTazWQ_jvCx0dtmpQ-t40bdd07yz/view",
+    "sha256": "37545bd896f81718136598cf5be25d42ea9aa22efcd91f58370938d05d7d672f"
+  },
+  {
+    "path": "P0/LiveKit-eot-bench/upstream",
+    "bytes": 68293753,
+    "url": "https://github.com/livekit/eot-bench/tree/d9b56757027dc0bc95d1cb31d70d030792872e0a",
+    "metadata": "live-source",
+    "revision": "d9b56757027dc0bc95d1cb31d70d030792872e0a",
+    "tree": "6bb52ec91697c213cf451d68819c9fca235641cf",
+    "archive_sha256": "ad0f209337dc2344721469732747f692ffe1190a0858e69dcd6a7b9013b97e00",
+    "archive_bytes": 54999449
+  },
+  {
+    "path": "P0/Full-Duplex-Bench/upstream",
+    "bytes": 62487271,
+    "url": "https://github.com/DanielLin94144/Full-Duplex-Bench/tree/35c6a95dfb0070341b148498d590b589e0f0ce55",
+    "metadata": "full-source",
+    "revision": "35c6a95dfb0070341b148498d590b589e0f0ce55",
+    "tree": "a4f108a7752db6655e565533e7b7499c45a880c8",
+    "archive_sha256": "d63ea66e001280314b0c8160d6f0e22b4902be647f19b3726078860ac10b4a22",
+    "archive_bytes": 21236613
+  },
+  {
+    "path": "P1/SEATauBench/upstream",
+    "bytes": 1534576084,
+    "url": "https://github.com/SEACrowd/SEATauBench/tree/312f3e6eb87c94ad2554a74cc4f4b96baa6f89f9",
+    "metadata": "seatau-source",
+    "revision": "312f3e6eb87c94ad2554a74cc4f4b96baa6f89f9",
+    "tree": "47107bcb0148fc2fdb3e181f2a415fde83ca7f6b",
+    "archive_sha256": "c5283cde4b56edaf26fd3e96e8c8a3b60536a9039d210791ece060457718fd45",
+    "archive_bytes": 162809365
+  },
+  {
+    "path": "P1/tau2-bench/upstream",
+    "bytes": 1009927148,
+    "url": "https://github.com/sierra-research/tau2-bench/tree/9daa383b5fe51615248e320759c86a9e100ba5fa",
+    "metadata": "tau-source",
+    "revision": "9daa383b5fe51615248e320759c86a9e100ba5fa",
+    "tree": "cc38d945dd113e22b3646158468cedf5b927a8b0",
+    "archive_sha256": "0ad54a06523cd2d679cc893b5f1c40d1db38345e74d8f66ea024aed54a6d8268",
+    "archive_bytes": 118331424
+  }
+]

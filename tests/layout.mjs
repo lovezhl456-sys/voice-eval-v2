@@ -1,0 +1,45 @@
+import {readdirSync,readFileSync,existsSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {resolve,dirname,join} from 'node:path'
+import {createHash} from 'node:crypto'
+
+const root=resolve('backend/src/main/java/cn/voicelab')
+const graph=new Map()
+const layers={common:0,audio:1,library:2,control:2,systems:3,phone:4,evaluation:5,jobs:6,migration:3,reports:7,web:8}
+const files=readdirSync(root,{recursive:true}).filter(x=>x.endsWith('.java'))
+for(const file of files){
+ const mod=file.split('/')[0]
+ const code=readFileSync(join(root,file),'utf8')
+ assert.ok(!/sqlite|ProcessBuilder|Runtime\.getRuntime\(\)\.exec|mjsip-media-gateway/.test(code),file+' 违反独立后端边界')
+ for(const [,dep] of code.matchAll(/cn\.voicelab\.(\w+)\./g)){
+  if(dep===mod)continue
+  assert.ok(layers[dep]<=layers[mod],file+' 反向依赖 '+dep)
+  if(!graph.has(mod))graph.set(mod,new Set())
+  graph.get(mod).add(dep)
+ }
+}
+const visiting=new Set(),seen=new Set()
+function visit(node){
+ assert.ok(!visiting.has(node),'循环依赖 '+node)
+ if(seen.has(node))return
+ visiting.add(node)
+ for(const child of graph.get(node)||[])visit(child)
+ visiting.delete(node);seen.add(node)
+}
+for(const mod of graph.keys())visit(mod)
+const ui=resolve('frontend/src')
+for(const name of readdirSync(ui)){
+ const path=join(ui,name),text=readFileSync(path,'utf8')
+ assert.doesNotMatch(text,/返回总导航|localhost:8080|127\.0\.0\.1:8080/)
+ for(const [,target] of text.matchAll(/from ['"](.+?)['"]/g)){
+  const linked=resolve(dirname(path),target)
+  assert.ok(linked.startsWith(ui+'/')&&existsSync(linked),name+' 缺少依赖 '+target)
+  if(!graph.has(path))graph.set(path,new Set())
+  graph.get(path).add(linked)
+ }
+}
+visit(join(ui,'main.js'))
+for(const f of readdirSync(ui))assert.ok(seen.has(join(ui,f)),'前端入口未引用 '+f)
+const list=JSON.parse(readFileSync('benchmarks/five-way/sample.json','utf8')).cases
+assert.equal(createHash('sha256').update(list.map(x=>x.id).join('\n')).digest('hex'),'30367d3ac39e9974ef9d0c479f571574de839d570c4115f66d8c546d79093dc8')
+console.log('通过：Java 依赖方向、前端入口与模块、原始 120 题顺序。')

@@ -1,0 +1,34 @@
+name: voice-lab-v9
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: voice9
+      MYSQL_USER: voiceapp
+      MYSQL_PASSWORD: ${VOICE_DB_PASSWORD:?Run deploy/compose.sh first}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - voice-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping --host=127.0.0.1 --silent"]
+      interval: 4s
+      timeout: 3s
+      retries: 50
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      VOICE_DB_HOST: db
+      VOICE_DB_PASSWORD: ${VOICE_DB_PASSWORD:?Missing database password}
+      VOICE_BIND: 0.0.0.0
+      VOICE_ADMIN_TOKEN: ${VOICE_ADMIN_TOKEN:?Missing local operator token}
+      VOICE_PUBLIC_ORIGIN: http://127.0.0.1:${VOICE_PORT:-8769}
+      VOICE_TRUSTED_ORIGINS: ${VOICE_TRUSTED_ORIGINS:-}
+      VOICE_BENCHMARKS: ${VOICE_BENCHMARKS:-false}
+    ports:
+      - "127.0.0.1:${VOICE_PORT:-8769}:8769"
+    stop_grace_period: 30s
+volumes:
+  voice-db:

@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+mvn -B -ntp -f backend/pom.xml clean verify
+node tests/layout.mjs
+for file in frontend/src/*.js tests/*.mjs tests/*.cjs tests/support/*.cjs; do
+  node --check "$file"
+done
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/index.html'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/presets/sample.json'
+if jar tf backend/target/voice-eval.jar | grep -Eq '(legacy/|[.]py$|[.]sqlite|[.]wav$|[.]env$)'; then
+  echo '发现不应进入运行包的历史或本地文件' >&2; exit 1
+fi
+if [ -n "${TEST_URL:-}" ]; then
+  node tests/contracts.mjs
+  node tests/browser.cjs
+fi

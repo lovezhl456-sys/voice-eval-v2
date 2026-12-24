@@ -1,0 +1,9 @@
+.git
+legacy
+**/target
+**/node_modules
+**/.env*
+**/.*local*
+.runtime
+**/*.log
+**/*.cnf

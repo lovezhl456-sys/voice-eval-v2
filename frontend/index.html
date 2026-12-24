@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>语音评测工作台</title>
+  <link rel="icon" href="./wave.svg">
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./styles/workbench.css">
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">跳至工作区</a>
+  <aside>
+    <a class="brand" href="#home"><img alt="" src="./wave.svg"><span>语音评测 <small>V9</small></span></a>
+    <nav id="nav" aria-label="主要功能"></nav>
+    <div class="foot"><div class="footName"><strong>语音评测工作台</strong><span class="chip">V9</span></div>
+      <span class="small" id="access"></span>
+    </div>
+  </aside>
+  <div class="page">
+    <header><span class="crumb">工作台 <span aria-hidden="true">/</span> <b id="section">总览</b></span>
+      <div class="tools"><a id="active" href="#jobs"></a>
+        <button class="ghost" id="unlock"></button>
+        <select aria-label="外观模式" id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
+      </div>
+    </header>
+    <main id="workspace" tabindex="-1"><div class="loading">正在读取评测记录…</div></main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dlg-title"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

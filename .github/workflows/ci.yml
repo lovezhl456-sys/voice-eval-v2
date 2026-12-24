@@ -1,0 +1,55 @@
+name: Voice Lab V9
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: voice9_test
+          MYSQL_USER: voiceapp
+          MYSQL_PASSWORD: ${{ github.run_id }}-ci
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=3s --health-retries=36
+    env:
+      VOICE_DB_NAME: voice9_test
+      VOICE_DB_PASSWORD: ${{ github.run_id }}-ci
+      VOICE_PORT: 18769
+      TEST_URL: http://127.0.0.1:18769/voice-eval/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Compile Java, run unit tests and check the packaged files
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          env -u TEST_URL ./deploy/verify.sh
+          docker compose config --quiet
+        env:
+          VOICE_ADMIN_TOKEN: ${{ github.run_id }}-operator
+      - name: Test a fresh MySQL install, browser journey and local protocols
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --no-save --no-audit --no-fund --ignore-scripts playwright@1.66.1
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps chromium --only-shell
+          export NODE_PATH="$RUNNER_TEMP/ui/node_modules" JAVA_HOME="$JAVA_HOME_17_X64"
+          ./deploy/start.sh > "$RUNNER_TEMP/voice.log" 2>&1 &
+          service=$!
+          trap 'kill "$service" 2>/dev/null || true' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 2 --fail --silent --show-error "${TEST_URL}api/health"
+          node tests/browser.cjs
+          node tests/contracts.mjs

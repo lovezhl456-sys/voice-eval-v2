@@ -1,0 +1,106 @@
+import {app,$,main,modal,actions,esc,title,link,button,empty,chip,rows,modes,options,dialog,fail,toast,go,save,reset,draft,api,busy,player} from './ui.js'
+
+let query='',filter='',chosenOnly=false,position=0,quick=null
+export function selected(){return draft.samples.map(id=>app.samples.find(x=>x.id===id)).filter(Boolean)}
+export function library(open){
+ const real=new Set(app.samples.map(x=>x.id))
+ draft.samples=draft.samples.filter(id=>real.has(id));save()
+ const menu=app.sets.filter(g=>g.samples.every(id=>real.has(id)))
+ main.innerHTML=title('用例库','同一录音和评测条件会复用同一条用例。',button('import','导入录音','upload','primary'))+
+ (menu.length?'<div class="preset"><b>快捷选题</b>'+menu.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':'')+
+ (app.samples.length?'<section class="panel"><div class="panelHead"><div class="buttons"><input type="search" id="search" aria-label="搜索录音" placeholder="搜索录音标题或原题号" value="'+esc(query)+'"><select id="kind" aria-label="筛选方式">'+options({'':'所有方式',...Object.fromEntries(Object.entries(modes).filter(([k])=>!['LIVE','DEMO'].includes(k)))},filter)+'</select>'+button('picked',chosenOnly||quick?'显示全部':'只看已选',null,chosenOnly?'selected':'ghost')+'</div><span id="found"></span></div><div id="samples"></div></section><div class="sticky" id="selection"></div>':
+ empty('用一段客户录音开始','支持单轮、多轮、插话、附和和静默观察。导入后即可选择系统。',button('import','导入 WAV','upload','primary')))
+ if(app.samples.length){
+  $('#search').oninput=e=>{query=e.target.value;position=0;draw()}
+  $('#kind').onchange=e=>{filter=e.target.value;position=0;draw()}
+  draw()
+ }
+ if(open==='import'){history.replaceState(null,'','#library');actions.import()}
+}
+function visible(){
+ const term=query.trim().toLowerCase()
+ const list=quick?quick.map(id=>app.samples.find(s=>s.id===id)).filter(Boolean):app.samples
+ return list.filter(s=>(!filter||s.mode===filter)&&(!chosenOnly||draft.samples.includes(s.id))&&
+ (s.title.toLowerCase().includes(term)||String(s.originalNo??'')===term.replace('#','')))
+}
+function draw(){
+ const list=visible()
+ $('#found').textContent='共 '+list.length+' 题'
+ $('#samples').innerHTML=list.length?rows(['选择','录音与原题号','方式','时长','原声'],list.map(s=>'<tr data-sample="'+s.id+'"><td><input aria-label="选择 '+esc(s.title)+'" type="checkbox" value="'+s.id+'" '+(draft.samples.includes(s.id)?'checked':'')+'></td><td class="name">'+(s.originalNo?chip('#'+s.originalNo):'')+esc(s.title)+'</td><td>'+modes[s.mode]+'</td><td class="num">'+(s.spec.durationMs/1000).toFixed(2)+' s</td><td>'+s.spec.clips.map((h,i)=>player(h,s.title+' 第'+(i+1)+'段')).join('')+'</td></tr>').join(''),'listScroll'):
+ empty('没有找到匹配录音','可清空筛选，已选录音不会丢失。',button('clearSearch','清空筛选'))
+ const scroller=$('.listScroll')
+ if(scroller){scroller.scrollTop=position;scroller.onscroll=()=>position=scroller.scrollTop}
+ $('#samples').onchange=e=>{
+  if(e.target.type!=='checkbox')return
+  const {value,checked}=e.target
+  if(checked)draft.samples.push(value);else draft.samples=draft.samples.filter(x=>x!==value)
+  if(draft.basis){draft.basis='';draft.basisSlot='';toast('手动更换选题后，请重新选择系统')}
+  save()
+  if(chosenOnly){
+   const i=list.findIndex(s=>s.id===value)
+   draw()
+   const boxes=document.querySelectorAll('tbody input')
+   const next=boxes[Math.min(i,boxes.length-1)]||$('button[data-act="picked"]')
+   next?.focus({preventScroll:true})
+  }else selection()
+ }
+ selection()
+}
+function selection(){
+ const n=draft.samples.length
+ $('#selection').innerHTML='<div class="buttons"><strong>已选 '+n+' 题</strong>'+button('pickAll','全选筛选结果',null,'text')+button('clearPick','清空',null,'text')+'</div><div class="buttons">'+(n?button('saveSet','保存为题集','sets')+button('evaluate','评测已选','arrow','primary'):'<button class="primary" disabled>评测已选</button>')+'</div>'
+}
+export function clearLibrary(){ query='';filter='';chosenOnly=false;quick=null;position=0}
+actions.clearSearch=()=>{clearLibrary();library();$('#search')?.focus()}
+actions.picked=()=>{chosenOnly=quick?false:!chosenOnly;quick=null;position=0;library()}
+actions.pickAll=()=>{draft.samples=[...new Set([...draft.samples,...visible().map(s=>s.id)])];draft.basis='';save();draw()}
+actions.clearPick=()=>{draft.samples=[];draft.basis='';chosenOnly=false;quick=null;save();library()}
+actions.evaluate=()=>{if(draft.mode==='INBOUND')draft.mode='DIRECT';save();go('new')}
+actions.use=id=>{
+ const g=app.sets.find(s=>s.id===id)
+ reset({samples:[...g.samples],title:g.name});clearLibrary()
+ if(location.hash==='#library'){quick=[...g.samples];library()}else go('new')
+}
+actions.import=()=>{
+ dialog('导入录音','<form id="file"><label>评测方式<select name="mode">'+options({SINGLE:'单轮录音',MULTI:'两轮对话',BARGE:'中途插话',BACKCHANNEL:'简短附和',HOLD:'应保持沉默'})+'</select></label>'+
+ '<label>客户录音<input required autofocus type="file" name="files" accept=".wav,audio/wav"></label><div id="second"></div><p class="small">PCM 16 位 WAV · 8–48 kHz · 单声道或双声道 · 每题最多 120 秒</p>'+
+ '<label>标题<input name="title" maxlength="160" required></label><label>预期末轮回答包含（选填）<input name="expected" maxlength="400" placeholder="只用于文本判分，不会发送给被测系统"></label>'+
+ '<label>给被测系统的指令（选填）<textarea maxlength="1000" name="instruction" rows="2" placeholder="仅支持指令的连接才会收到"></textarea></label>'+
+ '<div class="buttons end"><button class="primary">保存并选中</button></div></form>')
+ const form=$('#file')
+ form.elements.mode.onchange=()=>{
+  const m=form.elements.mode.value
+  $('#second').innerHTML=['SINGLE','HOLD'].includes(m)?'':'<label>第二段客户录音<input type="file" required name="files" accept=".wav"></label><label>助手'+(m==='MULTI'?'结束':'开始')+'后间隔（毫秒）<input type="number" min="0" max="15000" name="afterMs" value="500" required></label>'
+ }
+ form.querySelector('input[type=file]').onchange=e=>{if(!form.elements.title.value)form.elements.title.value=e.target.files[0]?.name.replace(/\.wav$/i,'')||''}
+ form.onsubmit=e=>{
+  e.preventDefault()
+  busy(e.submitter,async()=>{
+   const s=await api('samples',new FormData(form))
+   app.samples=[s,...app.samples.filter(x=>x.id!==s.id)]
+   draft.samples=[...new Set([...draft.samples,s.id])];draft.basis='';save()
+   modal.close();clearLibrary();library();toast('已选中「'+s.title+'」')
+  })
+ }
+}
+export function setDialog(ids,source='',suggest='我的回归集'){
+ const samples=[...new Set(ids)]
+ dialog('保存回归集','<form id="setForm"><p>保留 '+samples.length+' 题的录音、时序和输入指纹。</p><label>名称<input autofocus required maxlength="100" value="'+esc(suggest)+'" name="name"></label><div class="buttons end"><button class="primary">保存回归集</button></div></form>')
+ $('#setForm').onsubmit=e=>{
+  e.preventDefault();const name=e.currentTarget.elements.name.value
+  busy(e.submitter,async()=>{
+   await api('sets',{name,samples,source})
+   modal.close();go('sets')
+  })
+ }
+}
+actions.saveSet=()=>setDialog(draft.samples)
+export function sets(){
+ const groups=app.sets.filter(g=>g.source!=='BENCH')
+ main.innerHTML=title('回归集','从录音或退步项固定一组输入，之后可以重复使用。',link('library','选择录音','library','primary'))+
+ (groups.length?'<div class="grid">'+groups.map(g=>{
+ const ready=g.samples.every(id=>app.samples.some(s=>s.id===id))
+ return '<section class="panel pad"><h2>'+esc(g.name)+'</h2><p>'+g.samples.length+' 道题 · '+(ready?'固定录音':'示例或未启用的基准')+'</p><div class="buttons">'+
+ (ready?button('use:'+g.id,'新建评测','repeat','primary'):'')+(g.source?link('report/'+g.source,'来源报告'):'')+(!ready&&g.source?button('demo:'+g.source,'示例修复验证'):'')+'</div></section>'}).join('')+'</div>':
+ empty('还没有回归集','在报告中选“将退步项存为回归集”，也可以从用例库手动选题。',link('library','前往用例库','library')))
+}
