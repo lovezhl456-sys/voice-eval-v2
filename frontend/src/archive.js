@@ -13,6 +13,7 @@ function index(){
  const count=filtered.length
  const top=page*60
  $('#archive-list').innerHTML='<div class="panelHead"><span>'+count+' 条记录</span><div class="buttons">'+
+ (count?'第 '+(page+1)+' / '+Math.ceil(count/60)+' 页':'')+
  (page>0?button('archivePage:prev','上一页','back'):'')+
  (top+60<count?button('archivePage:next','下一页','arrow'):'')+'</div></div>'+
  (count?rows(['记录','类别','记录日期',''],filtered.slice(top,top+60).map(x=>

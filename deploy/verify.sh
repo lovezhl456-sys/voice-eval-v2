@@ -20,4 +20,6 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/materials.mjs
   node tests/workspace.cjs
   node tests/microphone.cjs
+  node tests/decisions.mjs
+  node tests/convenience.cjs
 fi

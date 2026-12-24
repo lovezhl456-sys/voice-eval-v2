@@ -113,6 +113,7 @@ public class LabQueue {
             plan->>'$.input.ledger',plan->>'$.input.policy'),256) scenario,plan->>'$.input.opener' opener,plan->>'$.input.judge' judge,
             plan->>'$.input.rubric' rubric,result->>'$.digest' digest,result->>'$.decision' decision,
             result->>'$.score' score,result->>'$.assisted' assisted,result->>'$.duration' duration,
+            result->>'$.endedByUser' endedByUser,result->>'$.mutedByUser' mutedByUser,
             result->>'$.answered' answered,DATE_FORMAT(created,'%Y-%m-%dT%H:%i:%sZ') created
             FROM vl_lab_job ORDER BY created DESC,id
             """);

@@ -14,6 +14,7 @@ import {calls,blind} from './analysis/hearing.js'
 import {compare} from './analysis/comparison.js'
 import {materials} from './catalog/materials.js'
 import {archive} from './archive.js'
+import {rememberRow,restoreRow} from './shared/position.js'
 
 const routes={home:['总览','home'],new:['新建评测','add'],library:['用例库','library'],jobs:['评测任务','jobs'],sets:['回归集','sets'],bench:['公开基准','library'],labels:['语料标注','sets'],compare:['对比与验收','jobs'],calls:['通话记录','ear'],blind:['盲评校准','ear'],duplex:['双 AI 对练','wave'],live:['实时对话','play'],hear:['录音裁判','ear'],study:['对练与裁判报告','jobs'],models:['模型中心','gear'],targets:['语音系统','target'],phone:['电话接入','phone'],replay:['弱网复演','wave'],archive:['历史报告','archive']}
 const theme=$('#theme')
@@ -22,15 +23,27 @@ const pref=matchMedia('(prefers-color-scheme: dark)')
 function appearance(){document.documentElement.dataset.theme=theme.value==='system'?(pref.matches?'dark':'light'):theme.value;localStorage.setItem('voice-appearance',theme.value)}
 theme.onchange=appearance;pref.addEventListener('change',appearance);appearance()
 function activity(){
- const count=app.jobs.filter(j=>active(j.status)).length
+ const count=Number(app.jobs[0]?.activeCount||0)
  $('#active').textContent=count?count+' 个任务进行中':''
  $('#active').hidden=!count
 }
 function navigation(current){
  const selected=current==='report'?'jobs':routes[current]?current:'archive'
- $('#nav').innerHTML=Object.entries(routes).filter(([k])=>k!=='archive'||app.archives).map(([id,[label,symbol]])=>
- (id==='models'?'<div class="navGroup">接入与配置</div>':id==='duplex'?'<div class="navGroup">自然对话</div>':id==='bench'?'<div class="navGroup">语料与分析</div>':'')+
- '<a href="#'+id+'" '+(selected===id?'aria-current="page"':'')+'>'+icon(symbol,18)+label+(id==='library'&&app.samples.length?'<small>'+app.samples.length+'</small>':'')+'</a>').join('')
+ const item=id=>`<a href="#${id}" ${id===selected?'aria-current="page"':''}>${icon(routes[id][1],18)}${routes[id][0]}${id==='library'&&app.samples.length?'<small>'+app.samples.length+'</small>':''}</a>`
+ const sections=[
+  ['语料与复核',['bench','sets','labels','blind']],
+  ['对话与裁判',['duplex','live','hear','study']],
+  ['接入与配置',['targets','models','phone','replay']]
+ ]
+ const nav=$('#nav')
+ nav.innerHTML=['home','new','jobs','compare','calls','library',...(app.archives?['archive']:[])].map(item).join('')+
+  sections.map(([name,keys])=>{
+   const closed=sessionStorage.getItem('nav:'+name)==='closed'&&!keys.includes(selected)
+   return `<details ${closed?'':'open'}><summary>${name}</summary>${keys.map(item).join('')}</details>`
+  }).join('')
+ nav.querySelectorAll('details').forEach(group=>group.ontoggle=()=>{
+  sessionStorage.setItem('nav:'+group.querySelector('summary').textContent,group.open?'open':'closed')
+ })
  $('#nav a[aria-current]')?.scrollIntoView({block:'nearest'})
  $('#section').textContent=current==='report'?'评测报告':routes[selected][0]
  document.title=$('#section').textContent+' · 语音评测工作台'
@@ -45,7 +58,7 @@ function schedule(current,id,rev){
  poll=setTimeout(async()=>{
   if(rev!==app.revision)return
   try{
-   const list=await api('jobs')
+   const list=await api('tasks?limit=300')
    if(rev!==app.revision)return
    if(modal.open)return
    const old=app.jobs
@@ -54,7 +67,7 @@ function schedule(current,id,rev){
    activity()
    if(!changed)return
    if(current==='report'&&JSON.stringify(list.find(x=>x.id===id))!==JSON.stringify(old.find(x=>x.id===id)))await loadReport(id,null,rev,true)
-   if(current==='jobs')jobsRefresh()
+   if(current==='jobs')await jobsRefresh()
    if(current==='home')await home(rev)
   }catch{if(rev===app.revision)$('#active').textContent='重新连接中'}
   finally{if(rev===app.revision)schedule(current,id,rev)}
@@ -71,25 +84,25 @@ async function route(){
  const [key,id,section]=location.hash.slice(1).split('/')
  const path=key||'home'
  try{
-  const data=await api('bootstrap')
+  const data=await api('bootstrap?unified=true')
   if(app.revision!==rev)return
   Object.assign(app,data);navigation(path)
   switch(path){
    case 'home':await home(rev);break
    case 'new':if(!app.samples.length)clearLibrary();plan();break
-   case 'models':await roles(rev);break
+   case 'models':await roles(rev,id);break
    case 'duplex':await experiment('DUPLEX',id,rev);break
    case 'live':await experiment('MIC',id,rev);break
    case 'hear':await experiment('JUDGE',id,rev);break
    case 'study':await study(id,rev);break
-   case 'targets':systems();break
+   case 'targets':systems(id);break
    case 'calls':await calls(id,section,rev);break
    case 'blind':await blind(id,section,rev);break
    case 'compare':await compare(id?decodeURIComponent(id):id,rev);break
    case 'labels':await labels(id,section,rev);break
    case 'bench':await materials(rev);break
-   case 'library':library(id);break
-   case 'jobs':await jobs();break
+   case 'library':library(id,section);break
+   case 'jobs':await jobs(id);break
    case 'sets':sets();break
    case 'replay':await replay(id,rev);break
    case 'phone':phone();break
@@ -97,7 +110,7 @@ async function route(){
    default:await archive(location.hash.slice(1),rev)
   }
   if(app.revision!==rev)return
-  main.dataset.route=path;main.inert=false;main.focus({preventScroll:true});window.scrollTo(0,0)
+  main.dataset.route=path;main.inert=false;restoreRow(main)
   schedule(path,id,rev)
  }catch(error){
   if(app.revision===rev)main.innerHTML=empty('暂时无法打开页面',error.message,button('retry','重试','repeat')+link('home','回到工作台'))
@@ -106,6 +119,7 @@ async function route(){
 actions.retry=route
 actions.close=()=>modal.close()
 $('#unlock').onclick=()=>actions.unlock()
+document.addEventListener('click',rememberRow)
 document.addEventListener('click',event=>{
  if(event.target.closest('.skip')){event.preventDefault();main.focus();return}
  if(event.target.closest('[data-import]')){event.preventDefault();go('library/import');return}

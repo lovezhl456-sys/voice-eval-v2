@@ -1,10 +1,11 @@
+import {resumePath} from './shared/drafts.js'
 import {toolsFor} from './catalog/sets.js'
 import {pcmFile} from './shared/sound.js'
 import {app,$,main,modal,actions,esc,title,link,button,empty,chip,rows,modes,options,dialog,fail,toast,go,save,reset,draft,api,busy,player} from './ui.js'
 
 let query='',filter='',chosenOnly=false,position=0,quick=null
 export function selected(){return draft.samples.map(id=>app.samples.find(x=>x.id===id)).filter(Boolean)}
-export function library(open){
+export function library(open,back){
  const real=new Set(app.samples.map(x=>x.id))
  draft.samples=draft.samples.filter(id=>real.has(id));save()
  const menu=app.sets.filter(g=>!g.paused&&g.samples.every(id=>real.has(id)))
@@ -17,7 +18,11 @@ export function library(open){
   $('#kind').onchange=e=>{filter=e.target.value;position=0;draw()}
   draw()
  }
- if(open==='import'){history.replaceState(null,'','#library');actions.import()}
+ if(open==='import'){
+  const resume=resumePath(back)
+  if(!resume)history.replaceState(null,'','#library')
+  actions.import(resume)
+ }
 }
 function visible(){
  const term=query.trim().toLowerCase()
@@ -63,13 +68,18 @@ actions.use=id=>{
  reset({samples:[...g.samples],title:g.name});clearLibrary()
  if(location.hash==='#library'){quick=[...g.samples];library()}else go('new')
 }
-actions.import=()=>{
+actions.import=resume=>{
  dialog('导入录音','<form id="file"><label>评测方式<select name="mode">'+options({SINGLE:'单轮录音',MULTI:'多轮对话',BARGE:'中途插话',BACKCHANNEL:'简短附和',HOLD:'应保持沉默'})+'</select></label>'+
  '<label>客户录音<input required autofocus type="file" name="files" accept="audio/*"></label><div id="second"></div><p class="small">WAV、MP3、M4A 等浏览器可解码格式 · 每题最多 120 秒</p>'+
  '<label>标题<input name="title" maxlength="160" required></label><label>预期末轮回答包含（选填）<input name="expected" maxlength="400" placeholder="只用于文本判分，不会发送给被测系统"></label>'+
  '<label>给被测系统的指令（选填）<textarea maxlength="1000" name="instruction" rows="2" placeholder="仅支持指令的连接才会收到"></textarea></label>'+
  '<div class="buttons end"><button class="primary">保存并选中</button></div></form>')
  const form=$('#file')
+ if(resume){
+  form.elements.mode.disabled=true
+  form.querySelector('.primary').textContent='保存并返回对练'
+  modal.addEventListener('close',()=>{if(location.hash.startsWith('#library/import/'))go(resume)},{once:true})
+ }
  form.elements.mode.onchange=()=>{
   const m=form.elements.mode.value
   $('#second').innerHTML=['SINGLE','HOLD'].includes(m)?'':'<label>第二段客户录音<input type="file" required name="files" accept="audio/*"></label><label>助手'+(m==='MULTI'?'结束':'开始')+'后间隔（毫秒）<input type="number" min="0" max="15000" name="afterMs" value="500" required></label>'+(m==='MULTI'?'<label>后续轮次（可多选，按文件顺序）<input type="file" multiple name="extra" accept="audio/*"></label><label>逐轮预期（选填，每段一行）<textarea name="expectations" placeholder="填写后请留空下方末轮预期"></textarea></label>':'')
@@ -79,11 +89,13 @@ actions.import=()=>{
   e.preventDefault()
   busy(e.submitter,async()=>{
    const body=new FormData(form)
+   if(resume)body.set('mode','SINGLE')
    const files=[...body.getAll('files'),...body.getAll('extra')].filter(f=>f.size)
    body.delete('extra');body.delete('files')
    for(const f of files)body.append('files',/\.wav$/i.test(f.name)?f:await pcmFile(f))
    const s=await api('samples',body)
    app.samples=[s,...app.samples.filter(x=>x.id!==s.id)]
+   if(resume){app.opener={route:resume,id:s.id};modal.close();return}
    draft.samples=[...new Set([...draft.samples,s.id])];draft.basis='';delete draft.selection;save()
    modal.close();clearLibrary();library();toast('已选中「'+s.title+'」')
   })

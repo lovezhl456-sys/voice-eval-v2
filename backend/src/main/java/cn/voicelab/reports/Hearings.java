@@ -118,16 +118,18 @@ public class Hearings {
         for(var item:snapshots.get("blind",panel).path("runs"))if(item.asText().equals(id))return;
         throw new Problem("通话不在本次盲评中");
     }
-    private static boolean disputed(List<Map<String,Object>> history,int turn){
-        Set<String> voters=new HashSet<>(),labels=new HashSet<>();
+    private static Map<String,ReviewEvidence.Vote> latest(List<Map<String,Object>> history,int turn){
+        var latest=new LinkedHashMap<String,ReviewEvidence.Vote>();
         for(var h:history){
             if(((Number)h.get("turnNo")).intValue()!=turn)continue;
-            String person=h.get("reviewer").toString();
-            if(!voters.add(person))continue;
-            if(person.equals("裁决"))return !labels.isEmpty() && labels.size()>1;
-            labels.add(h.get("verdict").toString());
+            String name=h.get("reviewer").toString();
+            latest.putIfAbsent(name,new ReviewEvidence.Vote(((Number)h.get("id")).longValue(),name,
+                    h.get("verdict").toString(),false,null));
         }
-        return labels.size()>1;
+        return latest;
+    }
+    private static boolean disputed(List<Map<String,Object>> history,int turn){
+        return ReviewEvidence.resolve(latest(history,turn).values(),true).conflict();
     }
     public Object panelStats(String id){
         var rows=new ArrayList<Object>();
@@ -137,13 +139,13 @@ public class Hearings {
             var all=history(run,id);
             var obs=Json.read(db.queryForObject("SELECT result FROM vl_run WHERE id=?",String.class,run),Observation.class);
             for(int turn=1;turn<=Math.max(1,obs.timings().size());turn++){
-                var latest=new LinkedHashMap<String,String>();
-                for(var v:all)if(((Number)v.get("turnNo")).intValue()==turn)
-                    latest.putIfAbsent(v.get("reviewer").toString(),v.get("verdict").toString());
-                String decision=latest.remove("裁决");
-                boolean conflict=disputed(all,turn);
-                if(latest.size()>=2){total++;if(new HashSet<>(latest.values()).size()==1)agreed++;}
-                String conclusion=conflict?"分歧":decision!=null?decision:latest.size()<2?"待评":latest.values().iterator().next();
+                var latest=latest(all,turn);
+                String conclusion=ReviewEvidence.resolve(latest.values(),true).decision();
+                latest.remove("裁决");
+                if(latest.size()>=2){
+                    total++;
+                    if(latest.values().stream().map(ReviewEvidence.Vote::verdict).distinct().count()==1)agreed++;
+                }
                 if(obs.matched()!=null&&turn==obs.timings().size()&&Set.of("PASS","FAIL").contains(conclusion)){
                     known++;if(obs.matched()==conclusion.equals("PASS"))aligned++;
                 }

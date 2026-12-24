@@ -2,6 +2,8 @@ package cn.voicelab.web;
 
 import cn.voicelab.reports.*;
 import cn.voicelab.library.Suites;
+import cn.voicelab.common.Problem;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,9 +20,13 @@ public class ReviewApi {
     }
     @GetMapping("/batches") public Object batches(){return batches.choices();}
     @PostMapping("/compare") public Object compare(@RequestBody Comparisons.Request body){return comparisons.analyze(body);}
-    public record Freeze(String title,Comparisons.Request request){}
+    public record Freeze(String title,Comparisons.Request request,String revision){}
+    @Transactional
     @PostMapping("/decisions") public Object freeze(@RequestBody Freeze body){
-        return Map.of("id",snapshots.save("acceptance",body.title(),comparisons.analyze(body.request())));
+        var report=comparisons.analyze(body.request());
+        if(!report.get("revision").equals(body.revision()))
+            throw new Problem(409,"报告条件或听评已变化。请重新生成并核对差异后再保存。");
+        return Map.of("id",snapshots.save("acceptance",body.title(),report));
     }
     @GetMapping("/decisions") public Object saved(){return snapshots.list("acceptance");}
     @GetMapping("/decisions/{id}") public Object read(@PathVariable String id){return snapshots.get("acceptance",id);}

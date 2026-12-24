@@ -38,17 +38,17 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.1.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.2.0");
     }
 
-    @GetMapping("/bootstrap") public Object bootstrap(HttpServletRequest request){
+    @GetMapping("/bootstrap") public Object bootstrap(HttpServletRequest request,@RequestParam(defaultValue="false") boolean unified){
         var admin=access.admin(request);
         var list=library.all(bench);
         Map<String,Object> data=new LinkedHashMap<>();
         data.put("csrf",access.token()); data.put("admin",admin);
         data.put("samples",list);data.put("sets",suites.all(list,bench));
         data.put("targets",targets.list().stream().map(t->targets.view(t,admin)).toList());
-        data.put("phone",phones.details());data.put("jobs",jobs.list());
+        data.put("phone",phones.details());data.put("jobs",unified?jobs.summaries("ALL",0,300,admin):jobs.list());
         data.put("archives",db.queryForObject("SELECT COUNT(*) FROM vl_archive",Integer.class));
         return data;
     }
@@ -81,6 +81,18 @@ public class WorkbenchApi {
     public record Demo(String basis,String requestId) {}
     @PostMapping("/demo") @ResponseStatus(HttpStatus.ACCEPTED)
     public Plan.Ticket demo(@RequestBody Demo body){return jobs.demo(body.basis(),body.requestId());}
+    @GetMapping("/tasks") public Object tasks(HttpServletRequest request,@RequestParam(defaultValue="ALL") String scope,
+            @RequestParam(defaultValue="0") int offset,@RequestParam(defaultValue="41") int limit){
+        return jobs.summaries(scope,offset,limit,access.admin(request));
+    }
+    public record Lookup(String requestId,boolean experiment){}
+    @PostMapping("/tasks/lookup") public Object lookup(@RequestBody Lookup lookup,HttpServletRequest request){
+        if(lookup.experiment())access.requireAdmin(request);
+        Problem.require(lookup.requestId()!=null&&lookup.requestId().matches("[a-zA-Z0-9_-]{12,80}"),"无效的提交编号");
+        var found=db.queryForList(lookup.experiment()?"SELECT id FROM vl_lab_job WHERE request_id=?":
+                "SELECT id FROM vl_job WHERE request_id=?",String.class,lookup.requestId());
+        return found.isEmpty()?Map.of():Map.of("id",found.get(0));
+    }
     @GetMapping("/jobs") public Object list(){return jobs.list();}
     @GetMapping("/jobs/page") public Object page(@RequestParam(defaultValue="ALL") String scope,
             @RequestParam(defaultValue="0") int offset){return jobs.page(scope,offset,41);}

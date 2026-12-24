@@ -1,4 +1,5 @@
 import {app,$,main,modal,actions,esc,title,link,button,empty,chip,rows,state,active,options,dialog,toast,go,reset,api,busy,player,millis,routes,outcomes,icon} from './ui.js'
+import {bindDraft} from './shared/drafts.js'
 import {setDialog} from './library.js'
 
 let report,filter='all',focus=0
@@ -92,10 +93,14 @@ actions.listen=idx=>{
  '<p class="small">输入指纹 '+esc(x.fingerprint.slice(0,16))+'…</p>'+
  (t?.result?'<form id="review"><h3>记录'+(x.b?'版本 '+report.candidate+' 的':'')+'复听意见</h3><div class="buttons"><select aria-label="复听意见" name="verdict">'+options(labels,t.review?.verdict||'UNSURE')+'</select><input class="grow" name="note" aria-label="听评备注" maxlength="600" placeholder="例如 客户改口后仍在播旧回复" value="'+esc(t.review?.note||'')+'"><button class="primary">保存意见</button></div></form>':'')+
  '<div class="buttons end">'+(pos>0?button('listen:'+visible[pos-1].i,'上一题','back'):'')+(pos+1<visible.length?button('listen:'+visible[pos+1].i,'下一题','arrow'):'')+'</div>','listen')
- if($('#review'))$('#review').onsubmit=e=>{
+ const review=$('#review')
+ const draft=review?bindDraft(review,['quick',t.id],['verdict','note'],{version:JSON.stringify(t.review||null)}):null
+ if(review)review.onsubmit=e=>{
   e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget))
   busy(e.submitter,async()=>{
    await api('runs/'+t.id+'/review',data);t.review=data
+   draft.clear()
+   if(!review.isConnected)return
    const y=$('.listScroll')?.scrollTop||0
    modal.close();draw();if($('.listScroll'))$('.listScroll').scrollTop=y
    const row=$('[data-row="'+focus+'"] button')||$('#filters button')

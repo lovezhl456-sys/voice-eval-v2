@@ -84,3 +84,10 @@ stateDiagram-v2
 - 前端路由入口为 [main.js](../frontend/src/main.js)。语料、验收与自然对话分别由 catalog、analysis、lab 子目录负责。共用播放器与脱敏导出在 shared。麦克风录音处理器使用独立 AudioWorklet 模块。网页按相对路径访问所有接口。
 
 [工作流与数据口径](workflows.md) · [迁移格式](migration.md)
+
+## V9.2 的查询和提交约定
+
+- GET api/tasks 支持 scope、offset、limit 参数。ALL、ACTIVE、FIXED、LIVE、DEMO、DUPLEX、MIC、JUDGE 分别对应全部、运行中及各任务类型。GET api/bootstrap?unified=true 获取前 300 项与可见的进行中数量。仅授权访问返回实验摘要，不返回实验计划。原 api/jobs 仍单独提供固定任务、来电和示例。
+- POST api/tasks/lookup 用 requestId、experiment 定位已经接收的任务，实验查询需管理授权。查询不启动任务。POST api/materials/preview 与 prepare 使用同一套配对展开逻辑，前者只读返回最终原题范围。
+- POST api/compare 返回 revision。门槛 gate 可增加 assessment（CONTENT 或 TIMING）和 hearingPolicy（STRICT 或 COVERAGE），默认取前者。POST api/decisions 发送 title、原始 request 及返回的 revision。缺失、参数改变或底层意见有更新时返回 409，需重新展示报告并确认。GET api/decisions/{id} 保持旧快照的原始内容。
+- reports.ReviewEvidence 聚合逐轮意见和盲评裁决，快速复听单独保留。BatchSource 在读取时计算本次独立输入，保留 vl_sample.fingerprint 和旧批次原配对键。当前发布不改变录音、评分引擎版本及数据库结构。

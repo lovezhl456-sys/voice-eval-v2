@@ -1,4 +1,5 @@
 import {app,main,$,esc,options,title,button,actions,chip,empty,link,api,busy,dialog,modal,go,toast,rows,fail,apiFile} from '../ui.js'
+import {bindDraft} from '../shared/drafts.js'
 import {waveform,bindWave} from '../shared/sound.js'
 const splits={train:'训练',evaluation:'评测',dev:'开发',holdout:'留出'}
 const states={pending:'待审核',deferred:'待商议',listened:'已听',worded:'已对词',auto:'自动建议',approved:'通过'}
@@ -92,6 +93,9 @@ function drawItem(){
  <label>复核意见与声学说明<textarea name="notes" maxlength="1200">${esc(v.notes)}</textarea></label>
  <label>复核状态<select name="status">${options({pending:'待审核',listened:'已复听',deferred:'待商议',approved:'审核通过'},v.status)}</select></label>
  ${readOnly?'':'<button class="primary">校验并保存新版本</button>'}</fieldset></form>`
+ const position=index
+ const draft=readOnly?null:bindDraft($('#saveLabel'),['label',d.id,position],
+  ['startMs','endMs','text','words','notes','intent','tail','status'],{version:d.version})
  $('#saveLabel').onsubmit=e=>{
   e.preventDefault();const raw=Object.fromEntries(new FormData(e.target))
   busy(e.submitter,async()=>{
@@ -100,8 +104,14 @@ function drawItem(){
     if(!Number.isInteger(+a)||!Number.isInteger(+b)||!rest.length)throw new Error('检查逐词时间格式')
     return {start:+a,end:+b,word:rest.join(' ')}
    })
-   await api('labels/'+d.id,{version:d.version,index,item:{...raw,startMs:+raw.startMs,endMs:+raw.endMs,words}})
-   toast('已保存标注，旧版本可回查');go('labels/'+d.id)
+   const form=e.target
+   form.inert=true
+   try{
+    await api('labels/'+d.id,{version:d.version,index:position,item:{...raw,startMs:+raw.startMs,endMs:+raw.endMs,words}})
+    draft.clear()
+    toast('已保存标注，旧版本可回查')
+    if(current===d&&$('#saveLabel'))go('labels/'+d.id)
+   }finally{form.inert=false}
   })
  }
 }
@@ -111,6 +121,10 @@ function listen(a,b){
  const stop=()=>{if(el.currentTime>=b/1000){el.pause();el.removeEventListener('timeupdate',stop)}}
  el.addEventListener('timeupdate',stop);el.onpause=()=>el.removeEventListener('timeupdate',stop);return el.play()
 }
-actions.takeTime=k=>{$('#saveLabel').elements[k].value=Math.round(audio().currentTime*1000)}
+actions.takeTime=k=>{
+ const input=$('#saveLabel').elements[k]
+ input.value=Math.round(audio().currentTime*1000)
+ input.dispatchEvent(new Event('input',{bubbles:true}))
+}
 actions.clipPlay=()=>listen(+$('#saveLabel').elements.startMs.value,+$('#saveLabel').elements.endMs.value)
 actions.word=k=>listen(...k.split(',').map(Number))

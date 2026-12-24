@@ -1,4 +1,6 @@
 import {app,$,main,modal,actions,esc,title,link,button,empty,chip,modes,options,dialog,go,save,draft,api,busy,connectors,reset,icon,access,toast} from './ui.js'
+import {resumeButton} from './shared/drafts.js'
+import {includeTarget} from './shared/versions.js'
 const descriptions={
  ECHO:'将检测到的一轮语音原样返回。可检查媒体路径、调度和打断，不评判回答内容。',
  STREAM:'通过 voice-eval/1 协议持续发送音频，接收增量声音、文字、打断和替答事件。',
@@ -7,10 +9,11 @@ const descriptions={
  FISH:'通过本机实时网关发送连续语音，选择一个具体策略。',
  SIP:'向部署者允许的测试分机发起 SIP 呼叫，用双向 RTP 采集实际返听。'
 }
-export function systems(){
+export function systems(back){
  const items=app.targets
  main.innerHTML=title('语音系统','每个配置保存为独立版本。停用后仍可以查看历史记录。',
- (draft.samples.length?link('new','返回已选 '+draft.samples.length+' 题','back'):'')+button('addTarget','接入语音系统','add','primary'))+
+ resumeButton(back)+(draft.samples.length&&!back?link('new','返回已选 '+draft.samples.length+' 题','back'):'')+button('addTarget','接入语音系统','add','primary'))+
+ '<p class="railNote">本机回声只检查链路。评测回答可接入内置级联或支持文字事件的实时系统。外部地址和凭据由部署者配置，页面只填写变量名。</p>'+
  (items.length?'<div class="grid">'+items.map(t=>'<section class="panel pad target"><div class="spread"><h2>'+esc(t.name)+' <small>'+esc(t.revision)+'</small></h2>'+chip(t.enabled?'已启用':'停用',t.enabled?'green':'')+'</div><h3>'+connectors[t.kind]+'</h3><p>'+descriptions[t.kind]+'</p><div class="tags">'+t.modes.map(m=>chip(modes[m])).join('')+'</div><div class="buttons">'+
  (t.enabled?button('choose:'+t.id,'用此版本评测','play'):'')+(app.admin?button('addTarget:'+t.id,'复制为新版本',null,'text')+button('toggle:'+t.id,t.enabled?'停用':'启用',null,'text'):'')+'</div></section>').join('')+'</div>':
  '<section class="panel pad"><h2>从已有系统开始</h2><p>先接入一个版本即可保存基线。没有语音服务时，可先用本机回声检查录音和电话链路。</p><div class="stack">'+Object.entries(connectors).map(([k,l])=>
@@ -26,10 +29,10 @@ export function phone(){
 }
 actions.phoneTest=()=>{draft.mode='PHONE';draft.basis='';delete draft.selection;save();go('new')}
 actions.incoming=()=>{reset({mode:'INBOUND',title:'电话接听'});go('new')}
-actions.choose=id=>{draft.targets=[id];if(app.targets.find(t=>t.id===id).kind==='SIP')draft.mode='PHONE';save();go('new')}
+actions.choose=id=>includeTarget(app.targets.find(t=>t.id===id))
 actions.toggle=async id=>{
  const t=app.targets.find(t=>t.id===id)
- await api('targets/'+id+'/state',{enabled:!t.enabled});go('targets')
+ await api('targets/'+id+'/state',{enabled:!t.enabled});go(location.hash.slice(1)||'targets')
 }
 actions.unlock=()=>{
  if(app.admin){access('');go(location.hash.slice(1)||'home');return}
@@ -84,11 +87,8 @@ actions.addTarget=key=>{
   for(const n of ['silenceMs','interruptMs','threshold','latencyMs','reserve'])config[n]=Number(config[n]||0)
   busy(e.submitter,async()=>{
    const target=await api('targets',{name,revision,kind,config})
-   modal.close()
-   if(location.hash==='#new'||draft.samples.length){
-    draft.targets=[...draft.targets.slice(0,draft.basis?0:1),target.id]
-    if(kind==='SIP')draft.mode='PHONE';save();go('new')
-   }else go('targets')
+   if(location.hash==='#new')includeTarget(target)
+   else {modal.close();go(location.hash.slice(1)||'targets')}
    toast('版本已保存')
   })
  }

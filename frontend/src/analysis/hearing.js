@@ -1,5 +1,6 @@
 import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,api,busy,rows,millis,date,state,outcomes,fail} from '../ui.js'
 import {waveform,bindWave} from '../shared/sound.js'
+import {bindDraft} from '../shared/drafts.js'
 import {download} from '../shared/export.js'
 
 let list=[],focus=[],page=0,q='',kind='',job='',reviewer='听评人 1'
@@ -21,13 +22,14 @@ export async function calls(id,part,rev){
  <td><input type="checkbox" data-mark="${esc(r.reused||r.id)}" aria-label="选择通话 ${i+1}" ${marked.has(r.reused||r.id)?'checked':''} ${r.mixed&&r.status==='DONE'?'':'disabled'}></td>
  <td class="name">${esc(r.title)}<p>${esc(r.batch)} · ${date(r.created)}</p></td><td>${esc(r.systemName)}<p>${esc(r.route)} · ${r.slot}</p></td>
  <td>${r.roundNo}</td><td>${state(r.status)}<p>${esc(outcomes[r.verdict]||'')}</p></td><td>${r.firstMs==null||r.firstMs==='null'?'—':millis(+r.firstMs)}</td>
- <td>${r.votes}</td><td>${r.mixed?link('calls/'+(r.reused||r.id),'逐轮听评','ear','text'):link('report/'+r.job,'返回任务')}</td></tr>`).join(''),'labTable'):empty('本页没有通话','清空筛选或先提交一次评测。',link('new','新建评测'))}
+ <td>${r.votes}</td><td>${r.mixed?link('calls/'+(r.reused||r.id),'逐轮听评','ear','text'):link('report/'+r.job,'返回任务')}</td></tr>`).join(''),'labTable'):empty('本页没有通话','清空筛选或先提交一次评测。',button('resetCalls','清空筛选')+link('new','新建评测'))}
  <div class="buttons pad"><span id="markCount">已选 ${marked.size} 通</span>${button('clearCalls','清空所选')+ (page?button('callsPage:prev','上一页'):'')+(data.length>40?button('callsPage:next','下一页'):'')}</div></section>`
  $('#callFilters').onsubmit=e=>{e.preventDefault();q=e.target.querySelector('input').value;kind=e.target.querySelector('select').value;page=0;refresh()}
  main.querySelectorAll('[data-mark]').forEach(t=>t.onchange=()=>{t.checked?marked.add(t.dataset.mark):marked.delete(t.dataset.mark);$('#markCount').textContent='已选 '+marked.size+' 通'})
 }
 const refresh=()=>go(job?'calls/batch/'+job:'calls')
 actions.callsPage=k=>{page=k==='next'?page+1:Math.max(0,page-1);refresh()}
+actions.resetCalls=()=>{page=0;q='';kind='';job='';go('calls')}
 actions.clearCalls=()=>{marked.clear();refresh()}
 actions.exportCalls=()=>download('通话清单',[['序号','录音方式','线路','轮次','状态','首声 ms','复核次数'],...list.map((r,i)=>[i+1,r.mode,r.route,r.roundNo,r.status,r.firstMs,r.votes])],true)
 actions.createBlind=()=>{
@@ -84,14 +86,21 @@ async function detail(id,panel,n,rev){
  if(audio){audio.preload='metadata';audio.currentTime=Math.max(0,((track[n-1]?.endMs||0)-900)/1000)}
  main.querySelectorAll('[data-seek]').forEach(el=>el.onclick=()=>{audio.currentTime=Math.max(0,+el.dataset.seek/1000-.3);audio.play().catch(fail)})
  const form=$('#voteForm')
- let previous=0,loadedName=''
+ let previous=0,loadedName='',draft,loadId=0
  async function load(){
-  const name=form.elements.reviewer.value.trim()
-  const v=panel?await api('calls/'+id+'/votes?'+new URLSearchParams({panel,reviewer:name,turn:n})):prior.find(h=>h.turnNo===n&&h.reviewer===name&&!h.panel)
-  if(form.elements.reviewer.value.trim()!==name)return
-  previous=v?.id||0;loadedName=name
-  for(const k of Object.keys(grades))form.elements[k].value=v?.grades?.[k]||''
-  form.elements.note.value=v?.note||'';form.elements.severe.checked=!!v?.severe;form.elements.verdict.value=v?.verdict||'UNKNOWN'
+  const name=form.elements.reviewer.value.trim(),ticket=++loadId
+  draft?.detach();draft=null
+  loadedName=''
+  form.inert=true
+  try{
+   const v=panel?await api('calls/'+id+'/votes?'+new URLSearchParams({panel,reviewer:name,turn:n})):prior.find(h=>h.turnNo===n&&h.reviewer===name&&!h.panel)
+   if(ticket!==loadId||!form.isConnected||form.elements.reviewer.value.trim()!==name)return
+   previous=v?.id||0;loadedName=name
+   for(const k of Object.keys(grades))form.elements[k].value=v?.grades?.[k]||''
+   form.elements.note.value=v?.note||'';form.elements.severe.checked=!!v?.severe;form.elements.verdict.value=v?.verdict||'UNKNOWN'
+   reviewer=name
+   draft=bindDraft(form,['vote',id,panel,n,name],['verdict','note','severe',...Object.keys(grades)],{version:previous})
+  }finally{if(ticket===loadId)form.inert=false}
  }
  form.elements.reviewer.onchange=()=>busy(null,load)
  await load()
@@ -100,10 +109,14 @@ async function detail(id,panel,n,rev){
   const next=e.submitter.value==='next',data=new FormData(form)
   busy(e.submitter,async()=>{
    reviewer=data.get('reviewer').trim()
-   if(reviewer!==loadedName)throw new Error('请等待该听评人的历史意见载入')
+   if(!draft||reviewer!==loadedName)throw new Error('请等待该听评人的历史意见载入')
    const scores=Object.fromEntries(Object.keys(grades).filter(k=>data.get(k)).map(k=>[k,Number(data.get(k))]))
-   await api('calls/'+c.id+'/votes',{turn:n,reviewer,panel,grades:scores,note:data.get('note'),severe:data.has('severe'),verdict:data.get('verdict'),previous})
-   toast('本轮听评已保存');go(next?path(n+1):panel?'blind/'+panel:path(n))
+   form.inert=true
+   try{
+    await api('calls/'+c.id+'/votes',{turn:n,reviewer,panel,grades:scores,note:data.get('note'),severe:data.has('severe'),verdict:data.get('verdict'),previous})
+    draft.clear()
+    if(rev===app.revision){toast('本轮听评已保存');go(next?path(n+1):panel?'blind/'+panel:path(n))}
+   }finally{form.inert=false}
   })
  }
 }

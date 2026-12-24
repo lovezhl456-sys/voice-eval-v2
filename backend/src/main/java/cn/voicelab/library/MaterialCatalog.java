@@ -53,11 +53,34 @@ public class MaterialCatalog {
         return values;
     }
 
-    @Transactional
-    public Map<String,Object> prepare(Pick pick){
+    private Map<String,JsonNode> expand(Pick pick){
         require(pick.ids()!=null && !pick.ids().isEmpty() && pick.ids().size()<=100,"每次选择 1 至 100 个原题");
         var groups=new LinkedHashMap<String,JsonNode>();
         for(String id:pick.ids())for(var row:group(id,pick.pairs()))groups.put(row.path("id").asText(),row);
+        return groups;
+    }
+
+    public Map<String,Object> preview(Pick pick){
+        var groups=expand(pick);
+        Set<String> manual=new HashSet<>(pick.ids());
+        var rows=new ArrayList<Object>();
+        int missing=0;
+        for(var entry:groups.entrySet()){
+            String id=entry.getKey();
+            boolean needs=entry.getValue().path("clips").isEmpty() &&
+                    (pick.replacements()==null||!pick.replacements().containsKey(id)) &&
+                    db.queryForObject("SELECT count(*) FROM vl_prepared WHERE material_id=?",Integer.class,id)==0;
+            if(needs)missing++;
+            rows.add(Map.of("id",id,"title",entry.getValue().path("title").asText(),
+                    "added",!manual.contains(id),"missing",needs));
+        }
+        return Map.of("selected",manual.size(),"added",groups.size()-manual.size(),"total",groups.size(),
+                "missing",missing,"rows",rows);
+    }
+
+    @Transactional
+    public Map<String,Object> prepare(Pick pick){
+        var groups=expand(pick);
         var frozen=new ArrayList<Object>();
         var ids=new LinkedHashSet<String>();
         for(var entry:groups.entrySet()){

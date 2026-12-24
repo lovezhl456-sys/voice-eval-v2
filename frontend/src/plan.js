@@ -1,5 +1,6 @@
-import {app,$,main,modal,actions,esc,title,link,button,empty,chip,options,dialog,toast,go,save,draft,api,busy,modes,routes,connectors,requestId,reset} from './ui.js'
+import {app,$,main,modal,actions,esc,title,link,button,empty,chip,options,dialog,toast,go,save,draft,api,submitTask,busy,modes,routes,connectors,requestId,reset} from './ui.js'
 import {selected} from './library.js'
+import {changeSummary,includeTarget,updateVersions} from './shared/versions.js'
 
 export function plan(){
  const inbound=draft.mode==='INBOUND'
@@ -7,10 +8,10 @@ export function plan(){
  const locked=!!draft.basis||!!retry
  const samples=selected()
  const sampleCount=inbound?1:samples.length
- const list=app.targets.filter(t=>retry?draft.targets.includes(t.id):t.enabled)
- const enabled=list.map(t=>t.id)
- draft.targets=draft.targets.filter(id=>enabled.includes(id))
- if(!retry&&(inbound||locked))draft.targets=draft.targets.slice(0,1)
+ const list=app.targets.filter(t=>draft.targets.includes(t.id)||(!retry&&t.enabled))
+ const blocked=new Set()
+ const lost=draft.targets.filter(id=>!list.some(t=>t.id===id))
+ if(lost.length){updateVersions(draft.targets.filter(id=>!lost.includes(id)));toast('有版本已不可用，请核对本次计划')}
  if(draft.basis && !samples.length)reset()
  const groups=app.sets.filter(g=>!g.paused&&g.samples.every(id=>app.samples.some(s=>s.id===id)))
  const tags=samples.slice(0,4).map(s=>chip((s.originalNo?'#'+s.originalNo+' ':'')+s.title)).join('')
@@ -26,15 +27,15 @@ export function plan(){
  (!inbound&&!locked&&groups.length?'<div class="preset"><b>快捷选题</b>'+groups.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':'')+
  '<label>评测方式<select id="mode" '+(locked||inbound?'disabled':'')+'>'+options(path,draft.mode)+'</select></label>'+
  (['PHONE','PCMA'].includes(draft.mode)?'<p class="hint">内置系统经本机 SIP 和双向 RTP 回环。选择 SIP 测试分机才会呼叫已登记的对端。</p>':'')+
- '</section><section class="panel pad"><div class="spread"><h2>2　选择被测系统</h2>'+button('addTarget','接入系统','add','text')+'</div>'+
+ '</section><section class="panel pad"><div class="spread"><h2>2　选择被测系统</h2>'+(retry?'':button('addTarget','接入系统','add','text'))+'</div>'+
  (locked?'<p class="hint">对照结果来自已完成任务。'+link('report/'+(retry?draft.selection.job:draft.basis),'查看基线','arrow','text')+'</p>':'')+
  (list.length?'<div class="stack" id="systemChoice">'+list.map(t=>{
-   let reason=inbound&&!t.modes.includes('LIVE')?'不支持实时接听，请选择交互型系统':
+   let reason=!t.enabled?'此版本已停用，请取消勾选或重新启用':inbound&&!t.modes.includes('LIVE')?'不支持实时接听，请选择交互型系统':
     !inbound&&t.kind==='WAV'&&draft.mode!=='DIRECT'?'整段接口需切换到直接回放':
     !inbound&&t.kind==='SIP'&&draft.mode==='DIRECT'?'请切换到 SIP / RTP 回放':
     !inbound&&samples.some(s=>!t.modes.includes(s.mode))?'不支持当前录音方式，请更换为单轮录音或选择交互型系统':''
-   if(reason&&!retry)draft.targets=draft.targets.filter(id=>id!==t.id)
-   return '<label class="pick '+(reason?'disabled':'')+'"><input type="checkbox" value="'+t.id+'" '+(retry?'checked disabled':reason?'disabled':draft.targets.includes(t.id)?'checked':'')+'><span><b>'+esc(t.name)+' · '+esc(t.revision)+'</b><p>'+connectors[t.kind]+' · '+(t.kind==='WAV'?'单轮批量回放':'单轮、多轮、插话与批量回放')+'</p>'+(reason?'<small>'+reason+'</small>':'')+'</span><span data-role="'+t.id+'"></span></label>'
+   if(reason)blocked.add(t.id)
+   return '<label class="pick '+(reason?'disabled':'')+'"><input type="checkbox" value="'+t.id+'" '+(retry?'checked disabled':draft.targets.includes(t.id)?'checked':reason?'disabled':'')+'><span><b>'+esc(t.name)+' · '+esc(t.revision)+'</b><p>'+connectors[t.kind]+' · '+(t.kind==='WAV'?'单轮批量回放':'单轮、多轮、插话与批量回放')+'</p>'+(reason?'<small>'+reason+'</small>':'')+'</span><span data-role="'+t.id+'"></span></label>'
   }).join('')+'</div>':'<p>还没有已启用的语音系统。可用本机回声先验证录音和时序。</p>'+button('addTarget:ECHO','添加本机回声','target'))+
  '</section></div><section class="panel pad summary"><h2>3　提交计划</h2><label>评测名称<input id="jobName" maxlength="150" placeholder="例如 售后打断策略复测" value="'+esc(draft.title)+'"></label>'+
  (!inbound?'<label>每题重复次数<input id="repeats" type="number" min="1" max="10" value="'+draft.repeats+'" '+(locked?'disabled':'')+'></label>':'')+
@@ -50,27 +51,35 @@ export function plan(){
   })
   const total=draft.selection?(n?draft.selection.runs.length:0):sampleCount*n*draft.repeats
   $('#count').innerHTML='<div class="sumline"><span>计划执行</span><strong>'+total+' 通</strong></div><p>'+(draft.selection?'按指定版本、用例和轮次执行':inbound?'自然来电只记录实际对话':sampleCount+' 题 × '+n+' 版本 × '+draft.repeats+' 遍')+'</p>'
-  $('#preview').disabled=!total||!Number.isInteger(draft.repeats)||draft.repeats>10||draft.repeats<1
+  const invalid=draft.targets.some(id=>blocked.has(id))
+  $('#count').insertAdjacentHTML('beforeend',changeSummary()+(invalid?'<p class="warn">当前选择包含不兼容版本，请取消勾选或更改评测方式。</p>':!n?'<p class="small">请选择被测系统后预检。</p>':''))
+  $('#preview').disabled=invalid||!total||!Number.isInteger(draft.repeats)||draft.repeats>10||draft.repeats<1
   save()
  }
  if($('#systemChoice'))$('#systemChoice').onchange=e=>{
   const c=e.target
   if(c.checked && draft.targets.length>=(inbound||locked?1:5)){
-   if(inbound||locked){draft.targets=[];document.querySelectorAll('.pick input').forEach(box=>box.checked=box===c)}
-   else {c.checked=false;toast('每次最多选择五个版本');return}
+   c.checked=false
+   includeTarget(list.find(t=>t.id===c.value));return
   }
-  draft.targets=c.checked?[...draft.targets,c.value]:draft.targets.filter(id=>id!==c.value);update()
+  updateVersions(c.checked?[...draft.targets,c.value]:draft.targets.filter(id=>id!==c.value))
+  if(blocked.has(c.value))c.disabled=true
+  update()
  }
  update()
 }
 actions.clearDraft=()=>{reset();go('new')}
 actions.preview=async()=>{
- const input={...draft,title:draft.title.trim()||routes[draft.mode]+' · '+(draft.mode==='INBOUND'?'接听':draft.samples.length+' 题')}
+ const input={...draft,targets:[...draft.targets],samples:[...draft.samples],title:draft.title.trim()||routes[draft.mode]+' · '+(draft.mode==='INBOUND'?'接听':draft.samples.length+' 题')}
  if(!draft.targets.length)throw new Error('请先选择一个系统')
+ const before=JSON.stringify(draft),rev=app.revision
  const p=await api('preflight',input)
+ if(rev!==app.revision)return
+ if(before!==JSON.stringify(draft))throw new Error('选题或版本已变，请重新预检')
  const request=requestId()
  const labels=draft.targets.map(key=>app.targets.find(t=>t.id===key))
  dialog('确认评测计划','<form id="confirm"><div class="hint"><b>'+esc(p.title)+'</b><p>'+routes[p.mode]+' · '+p.total+' 通 · 引用原记录 '+p.steps.filter(s=>s.reuse).length+' 通</p></div>'+
+ changeSummary()+
  (p.selection?'<details open><summary>本次执行明细</summary><div class="scrollRows">'+p.steps.filter(s=>!s.reuse).map(s=>'<p>'+esc(app.samples.find(x=>x.id===s.sample)?.title)+' · '+s.slot+' · 第 '+s.round+' 遍</p>').join('')+'</div></details>':'')+
  labels.map(t=>'<p><strong>'+esc(t.name+' · '+t.revision)+'</strong>　'+connectors[t.kind]+'</p>').join('')+
  (p.external?'<h3>数据与费用授权</h3>'+p.disclosure.map(d=>'<p>'+esc(d)+'</p>').join('')+
@@ -82,7 +91,7 @@ actions.preview=async()=>{
  $('#confirm').onsubmit=e=>{
   e.preventDefault();const form=new FormData(e.currentTarget)
   busy(e.submitter,async()=>{
-   const r=await api('jobs',{input,signature:p.signature,requestId:request,authorized:form.has('authorized'),budget:Number(form.get('budget')||0)})
+   const r=await submitTask('jobs',{input,signature:p.signature,requestId:request,authorized:form.has('authorized'),budget:Number(form.get('budget')||0)})
    modal.close();reset();go('report/'+r.jobId)
   })
  }

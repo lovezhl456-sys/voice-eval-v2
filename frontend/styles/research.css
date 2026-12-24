@@ -26,3 +26,43 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:375px;overflow:auto;p
 .versionRow{display:grid;align-items:center;grid-template-columns:28px minmax(0,1.6fr) minmax(0,1fr) auto;gap:10px}.versionRow select{min-width:0}.matrix td,.matrix th{min-width:152px;vertical-align:top;white-space:normal}.matrix th:first-child{position:sticky;left:0;background:var(--panel)}
 .waveform{display:grid;gap:7px;margin:14px 0}.soundLane{display:grid;grid-template-columns:58px 1fr;align-items:center;position:relative;background:var(--soft);border-radius:8px;padding:6px 10px;overflow:hidden}.soundLane b{font-size:13px}.soundLane canvas{height:54px;width:100%;min-width:0;cursor:crosshair}.soundLane:after{content:'';position:absolute;top:0;bottom:0;left:calc(68px + (100% - 78px) * var(--progress,0));width:2px;background:var(--accent);pointer-events:none}.playbar{display:grid;grid-template-columns:1fr 100px;gap:12px;align-items:center}.playbar audio{width:100%}
 .labelDesk{display:grid;grid-template-columns:minmax(235px,32%) minmax(0,1fr);gap:14px;align-items:start}.labelDesk .scrollRows{max-height:80vh}.labelDesk .segment{display:grid;gap:4px;text-align:left;justify-content:start}.segment span{overflow-wrap:anywhere}#saveLabel fieldset{border:0;padding:0;min-width:0}
+
+/* 工作台常用入口在前，低频工具可收起。紧凑高度仍保留清晰的键盘焦点。 */
+aside{padding:18px 13px 12px}
+.brand{margin-bottom:18px}
+nav{display:flex;flex-direction:column;gap:1px}
+nav a{padding:5px 12px;min-height:36px}
+nav details summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;padding:9px 12px 4px;font-size:12px;color:var(--sub)}
+nav summary::-webkit-details-marker{display:none}
+nav details summary:after{content:'›';font-size:16px;line-height:1}
+nav details[open] summary:after{transform:rotate(90deg)}
+nav details summary:hover{color:var(--accent)}
+.foot{padding:12px 12px 2px}
+.footName{display:none}
+@media(max-height:960px){
+ aside{padding:12px 12px 8px}
+ .brand{margin-bottom:10px}
+ nav a{font-size:14px;min-height:clamp(28px,3.76vh,35px);padding:3px 12px;line-height:1.35}
+ nav details summary{padding:6px 12px 3px;line-height:1.24}
+ .foot{padding-top:6px}
+}
+@media(max-height:795px){
+ .brand{margin-bottom:5px;padding-block:0}
+ nav{gap:0}
+ nav details summary{padding-block:4px 2px}
+}
+.readiness{margin-bottom:16px}
+.readiness p{margin-top:8px;max-width:78ch}
+.draftHint{margin:0 0 12px;padding:7px 12px;border-radius:9px;background:var(--ice);color:var(--blue);font-size:13px}
+.draftHint:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.draftHint details{width:100%}
+fieldset.draftConflict,fieldset.matrixTools{border:0;margin:0;padding:0;min-width:0}
+.rangeChange{padding:9px 12px;background:var(--soft);border-radius:8px;margin:8px 0;overflow-wrap:anywhere}
+#outdated:not([hidden]){display:block;color:var(--amber);font-weight:600}
+#matrix.outdated .panel:first-child{border-color:var(--amber)}
+#matrix.outdated .chip{color:var(--sub);background:var(--soft)}
+#matrix .matrixTools:disabled button{opacity:.5;cursor:not-allowed}
+#jobTable .name,.table-wrap td.name{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+
+nav details{margin:0}

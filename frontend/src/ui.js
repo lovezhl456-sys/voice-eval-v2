@@ -33,7 +33,7 @@ export const active=s=>['QUEUED','RUNNING','STOPPING'].includes(s)
 export const chip=(label,type='')=>'<span class="chip '+type+'">'+esc(label)+'</span>'
 export const state=s=>chip(statuses[s]??s,active(s)?'blue':['COMPLETED','DONE'].includes(s)?'green':['FAILED','PARTIAL','INTERRUPTED'].includes(s)?'amber':'')
 export const player=(id,name='录音')=>id?'<audio aria-label="'+esc(name)+'" src="./api/audio/'+esc(id)+'" controls preload="none"></audio>':'<span class="small">无可用录音</span>'
-let timer
+let timer,returnFocus,invoker
 export function toast(msg){
  clearTimeout(timer);$('#toast').textContent=msg;$('#toast').hidden=false
  timer=setTimeout(()=>$('#toast').hidden=true,3600)
@@ -41,10 +41,19 @@ export function toast(msg){
 export function dialog(h,content,css=''){
  modal.className=css
  modal.innerHTML='<div class="dhead"><h2 id="dlg-title">'+esc(h)+'</h2>'+button('close','关闭','close','ghost')+'</div>'+content+'<p id="error" role="alert" hidden></p>'
- if(!modal.open)modal.showModal()
+ if(!modal.open){
+  returnFocus=invoker?.isConnected?invoker:document.activeElement
+  modal.showModal()
+ }
  modal.querySelector('[autofocus]')?.focus()
 }
-modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()})
+modal.addEventListener('close',()=>{
+ if(modal.open)return
+ modal.replaceChildren()
+ const control=returnFocus
+ returnFocus=null
+ if(control?.isConnected&&!main.inert&&!control.disabled)control.focus({preventScroll:true})
+})
 export function fail(e){
  const error=$('#error')
  if(modal.open && error){error.textContent=e.message;error.hidden=false;error.scrollIntoView({block:'nearest'})}
@@ -52,14 +61,21 @@ export function fail(e){
 }
 export function busy(control,task){
  if(control?.disabled)return
- if(control)control.disabled=true
- return Promise.resolve().then(task).catch(fail).finally(()=>{if(control)control.disabled=false})
+ if(control){
+  if(!modal.open)invoker=control
+  control.disabled=true
+ }
+ return Promise.resolve().then(task).catch(fail).finally(()=>{
+  if(invoker===control)invoker=null
+  if(control)control.disabled=false
+ })
 }
 export const go=path=>{if(location.hash==='#'+path)window.dispatchEvent(new Event('hashchange'));else location.hash=path}
 export const app={jobs:[],samples:[],targets:[],sets:[],revision:0}
 export const draft=JSON.parse(sessionStorage.getItem('vl-draft')||'null')||{samples:[],targets:[],mode:'DIRECT',title:'',repeats:1}
 export function save(){sessionStorage.setItem('vl-draft',JSON.stringify(draft))}
 export function reset(data={}){
+ app.previousTargets=null
  Object.keys(draft).forEach(k=>delete draft[k])
  Object.assign(draft,{samples:[],targets:[],mode:'DIRECT',title:'',repeats:1},data);save()
 }
@@ -83,10 +99,24 @@ export async function api(url,data){
   if(data instanceof FormData)opts.body=data
   else {headers['Content-Type']='application/json';opts.body=JSON.stringify(data)}
  }
- const response=await fetch('./api/'+url,opts)
+ let response
+ try{response=await fetch('./api/'+url,opts)}
+ catch{throw Object.assign(new Error('连接中断，请检查本机服务后重试。'),{offline:true})}
  const json=await response.json().catch(()=>({}))
- if(!response.ok)throw new Error(json.message||'请求未完成，请刷新后再试（HTTP '+response.status+'）')
+ if(!response.ok)throw Object.assign(new Error(json.message||'请求未完成，请刷新后再试（HTTP '+response.status+'）'),{status:response.status})
  return json
+}
+// 接单后丢失响应时只查询原提交号，避免重复执行或重复授权。
+export async function submitTask(path,data){
+ try{return await api(path,data)}
+ catch(error){
+  if(!error.offline && !(error.status>=500))throw error
+  toast('未收到提交结果，正在查询原任务…')
+  const experiment=path==='lab/jobs'
+  const ticket=await api('tasks/lookup',{experiment,requestId:data.requestId}).catch(()=>null)
+  if(ticket?.id)return experiment?ticket:{jobId:ticket.id}
+  throw new Error('暂时无法确认是否已接单。请先查看评测任务，或在此窗口用原提交号重试。')
+ }
 }
 export function options(obj,v){return Object.entries(obj).map(([key,label])=>'<option value="'+esc(key)+'" '+(key===v?'selected':'')+'>'+esc(label)+'</option>').join('')}
 export function rows(header,html,cls=''){return '<div class="table-wrap '+cls+'"><table><thead><tr>'+header.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+html+'</tbody></table></div>'}

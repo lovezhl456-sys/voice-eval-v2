@@ -1,6 +1,7 @@
 import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,reset,api,busy,player,rows} from '../ui.js'
 
 const names={eot:'EOT · 话轮结束',fdb:'Full-Duplex-Bench',audiomc:'Audio MultiChallenge',audiofc:'AudioFC',seatau:'SEATauBench',entity:'τ-Entity',tauvoice:'τ-Voice',hallufdb:'HalluFDB 中文'}
+let pairs=true
 const picked=new Set()
 const overrides=new Map()
 let current={suite:'',family:'',lang:'',kind:'',q:'',page:0},epoch=0
@@ -26,17 +27,18 @@ export async function materials(rev){
  <button>筛选</button>${button('catalogReset','重置')}</form>
  <div class="panelHead"><b>${data.total} 条 · 已选 <span id="pickCount">${picked.size}</span> 题</b><div class="buttons">
  ${button('catalogPick','选择本页原声')+button('catalogClear','清空')}
- <label class="inline"><input id="pairPick" type="checkbox" checked>同时准备配对题</label>
+ <label class="inline"><input id="pairPick" type="checkbox" ${pairs?'checked':''}>同时准备配对题</label>
  ${button('catalogPrepare','准备已选','add','primary')}</div></div>
- ${rows(['选择','题目','来源与分组','可用材料',''],data.rows.map((r,i)=>`<tr><td><input aria-label="选择第 ${i+1} 题" type="checkbox" data-id="${esc(r.id)}" data-ready="${r.recorded?1:0}" ${picked.has(r.id)?'checked':''}></td>
+ ${!data.rows.length?empty('没有符合条件的题目','试试清空筛选条件，跨页选择的题目仍会保留。',button('catalogReset','清空筛选')):rows(['选择','题目','来源与分组','可用材料',''],data.rows.map((r,i)=>`<tr><td><input aria-label="选择第 ${i+1} 题" type="checkbox" data-id="${esc(r.id)}" data-ready="${r.recorded?1:0}" ${picked.has(r.id)?'checked':''}></td>
  <td class="name">${esc(r.title)}<p>${esc(r.metric)} · ${esc(r.lang)} ${esc(r.pairId)}</p></td>
  <td>${esc(names[r.suite]||r.suite)}<p>${esc(r.family)}</p></td>
  <td>${r.prepared?chip('已准备','green'):r.recorded?chip('可试听'):overrides.has(r.id)?chip('已绑定'):chip('需补录','amber')}</td>
  <td>${button('catalogItem:'+encodeURIComponent(r.id),'查看')}</td></tr>`).join(''),'listScroll')}
- <div class="buttons pad">${current.page?button('catalogPage:prev','上一页'):''} 第 ${current.page+1} 页 ${(current.page+1)*30<data.total?button('catalogPage:next','下一页'):''}</div>
+ <div class="buttons pad" ${data.total?'':'hidden'}>${current.page?button('catalogPage:prev','上一页'):''} 第 ${current.page+1} 页 ${(current.page+1)*30<data.total?button('catalogPage:next','下一页'):''}</div>
  </section>`:empty('尚未启用原始基准库','可直接导入自己的录音。部署者可按资料导入说明安装有权使用的题库。',link('library/import','导入录音','upload')))+
  (snaps.length?`<section class="panel pad gap"><h2>抽样快照</h2>${snaps.map(x=>`<div class="spread"><span>${esc(x.title)} · ${esc(x.created.slice(0,10))}</span>${button('reuseCatalog:'+x.id,'使用原选题')}</div>`).join('')}</section>`:'')
  if(!total)return
+ $('#pairPick').onchange=e=>{pairs=e.target.checked}
  $('#catalogFilter').onsubmit=e=>{e.preventDefault();Object.assign(current,Object.fromEntries(new FormData(e.target)),{page:0});busy(null,next)}
  main.querySelectorAll('[data-id]').forEach(c=>c.onchange=()=>{c.checked?picked.add(c.dataset.id):picked.delete(c.dataset.id);$('#pickCount').textContent=picked.size})
 }
@@ -58,7 +60,24 @@ actions.catalogItem=async key=>{
 actions.catalogChoose=k=>{picked.add(decodeURIComponent(k));modal.close();return next()}
 actions.catalogPrepare=async()=>{
  if(!picked.size)throw new Error('请先选择题目')
- const result=await api('materials/prepare',{ids:[...picked],pairs:$('#pairPick').checked,replacements:Object.fromEntries(overrides),title:(names[current.suite]||'公开基准')+' · '+new Date().toLocaleString('zh-CN')})
- picked.clear();overrides.clear();reset({samples:result.samples});go('new');toast('已保存选题快照，共 '+result.samples.length+' 题')
+ const payload={ids:[...picked],pairs,replacements:Object.fromEntries(overrides),title:(names[current.suite]||'公开基准')+' · '+new Date().toLocaleString('zh-CN')}
+ const rev=app.revision
+ const initial=JSON.stringify(payload)
+ const plan=await api('materials/preview',payload)
+ if(rev!==app.revision)return
+ if(initial!==JSON.stringify({...payload,ids:[...picked],pairs,replacements:Object.fromEntries(overrides)}))throw new Error('选题已变化，请重新核对')
+ dialog('核对选题范围',`<p class="hint">手选 ${plan.selected} 题 · 配对增加 ${plan.added} 题 · 共 ${plan.total} 题</p>
+  ${plan.missing?'<p class="warn">还有 '+plan.missing+' 题需要在详情中绑定录音。</p>':''}
+  <div class="scrollRows">${plan.rows.map(r=>`<p>${chip(r.added?'配对':'手选',r.added?'blue':'')} ${esc(r.title)} ${r.missing?chip('缺录音','amber'):''}</p>`).join('')}</div>
+  <p>仅准备录音和选题快照，去重后带入新建评测，不会发起模型请求。</p>
+  <div class="buttons end">${button('close','返回修改')}<button class="primary" id="prepareSelection" ${plan.missing?'disabled':''}>确认准备</button></div>`)
+ $('#prepareSelection').onclick=e=>busy(e.currentTarget,async()=>{
+  const selected=new Set(plan.rows.map(r=>r.id))
+  payload.replacements=Object.fromEntries(Object.entries(payload.replacements).filter(([id])=>selected.has(id)))
+  const result=await api('materials/prepare',payload)
+  if(rev!==app.revision)return
+  modal.close();picked.clear();overrides.clear()
+  reset({samples:result.samples});go('new');toast('已保存选题快照，共 '+result.samples.length+' 题')
+ })
 }
 actions.reuseCatalog=async id=>{const r=await api('materials/snapshots/'+id);reset({samples:r.samples});go('new')}

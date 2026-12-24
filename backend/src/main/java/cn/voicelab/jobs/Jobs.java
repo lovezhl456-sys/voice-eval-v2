@@ -90,16 +90,32 @@ public class Jobs {
     public List<Map<String,Object>> list() {return page("ALL",0,300);}
 
     public List<Map<String,Object>> page(String scope,int offset,int limit){
+        return summaries(scope,offset,limit,false);
+    }
+
+    // 两类队列共享一条排序和分页规则。仅返回进度，实验计划和结果仍由实验模块鉴权读取。
+    public List<Map<String,Object>> summaries(String scope,int offset,int limit,boolean includeLab){
         require(offset>=0 && limit>0 && limit<=300,"页号或页容量不合法");
         return db.queryForList("""
-            SELECT j.id,j.title,j.status,j.scope,j.mode,j.total,j.notice,
+            SELECT j.id,j.title,j.status,j.scope,j.mode,j.total,j.notice,j.experiment,j.durationMs,j.score,
+              SUM(j.status IN ('RUNNING','STOPPING','QUEUED')) OVER() activeCount,
               DATE_FORMAT(j.created,'%Y-%m-%dT%H:%i:%sZ') created,
-              (SELECT count(*) FROM vl_run r WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status IN ('DONE','FAILED')) done,
-              (SELECT count(*) FROM vl_run r WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status='FAILED') failed,
+              IF(j.experiment,j.status IN ('COMPLETED','FAILED'),(SELECT count(*) FROM vl_run r
+                WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status IN ('DONE','FAILED'))) done,
+              IF(j.experiment,j.status='FAILED',(SELECT count(*) FROM vl_run r
+                WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status='FAILED')) failed,
               (SELECT MAX(ordinal_no) FROM vl_run r WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status='RUNNING') currentNo,
-              j.plan->>'$.basis' basis,JSON_LENGTH(j.plan->'$.targets') variants
-            FROM vl_job j WHERE (?='ALL' OR j.scope=?) ORDER BY (status IN ('RUNNING','STOPPING')) DESC,
-                (status='QUEUED') DESC,created DESC,id DESC LIMIT ? OFFSET ?
-            """,scope,scope,limit,offset);
+              j.basis,j.variants
+            FROM (
+                SELECT id,title,status,scope,mode,total,notice,created,0 experiment,NULL durationMs,NULL score,
+                       plan->>'$.basis' basis,JSON_LENGTH(plan->'$.targets') variants
+                FROM vl_job
+                UNION ALL
+                SELECT id,title,status,kind,kind,1,notice,created,1,
+                       result->>'$.duration',result->>'$.score',NULL,0 FROM vl_lab_job WHERE ?
+            ) j WHERE (?='ALL' OR j.scope=?) AND (?<>'ACTIVE' OR j.status IN ('RUNNING','STOPPING','QUEUED'))
+            ORDER BY (j.status IN ('RUNNING','STOPPING')) DESC,(j.status='QUEUED') DESC,
+                IF(j.status='QUEUED',j.created,NULL),j.created DESC,j.id DESC LIMIT ? OFFSET ?
+            """,includeLab,scope.equals("ACTIVE")?"ALL":scope,scope,scope,limit,offset);
     }
 }

@@ -18,6 +18,7 @@ public class MaterialsApi {
         return catalog.browse(suite,q,family,lang,kind,page);
     }
     @GetMapping("/group") public Object pair(@RequestParam String id){return catalog.group(id,true);}
+    @PostMapping("/preview") public Object preview(@RequestBody MaterialCatalog.Pick pick){return catalog.preview(pick);}
     @PostMapping("/prepare") @Transactional public Object prepare(@RequestBody MaterialCatalog.Pick pick){
         var result=catalog.prepare(pick);
         return Map.of("id",snapshots.save("materials",pick.title(),result),"samples",result.get("samples"));

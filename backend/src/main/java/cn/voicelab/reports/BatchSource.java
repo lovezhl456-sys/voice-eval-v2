@@ -2,6 +2,7 @@ package cn.voicelab.reports;
 
 import cn.voicelab.common.*;
 import cn.voicelab.evaluation.Observation;
+import cn.voicelab.library.Sample;
 import cn.voicelab.jobs.*;
 import cn.voicelab.systems.Targets;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,8 +16,23 @@ public class BatchSource {
     public record Line(String job,String slot) {}
     public record Entry(String id,String sample,String title,String suite,String mode,String fingerprint,int round,
                         String status,String verdict,Boolean hit,Boolean good,List<Integer> waits,Integer stop,
-                        int lag,int duration,boolean reused,boolean severe,int reviews,Double listening,Double cost,Map<String,Integer> metrics){
+                        int lag,int duration,boolean reused,boolean severe,int reviews,Double listening,Double cost,Map<String,Integer> metrics,
+                        String inputKey,ReviewEvidence review){
         public String key(){return fingerprint+"@"+round;}
+
+        Boolean timing(){
+            if("V8".equals(verdict) || !status.equals("DONE") || Set.of("REVIEW","NO_OVERLAP").contains(verdict))return null;
+            return Set.of("PASS","TIMELY","WRONG").contains(verdict);
+        }
+
+        Entry assess(boolean timingOnly){
+            if("V8".equals(verdict))return this;
+            Boolean score=timingOnly?timing():good;
+            if(!timingOnly && Boolean.TRUE.equals(score) && hit==null && !mode.equals("HOLD"))score=null;
+            if(Objects.equals(score,good))return this;
+            return new Entry(id,sample,title,suite,mode,fingerprint,round,status,verdict,hit,score,waits,stop,
+                    lag,duration,reused,severe,reviews,listening,cost,metrics,inputKey,review);
+        }
     }
     public record Batch(Line line,String title,String system,String scope,String mode,String rule,String route,
                         long elapsed,double reserve,Map<String,Entry> items) {}
@@ -60,6 +76,22 @@ public class BatchSource {
         return result;
     }
 
+    // 题目指纹仍用于跨批配对。样本独立性仅由受测系统实际收到的条件决定。
+    static String inputKey(Sample.Spec spec,String mode,String route,String engine){
+        String wire="DIRECT".equals(route)?"pcm":
+                "PCMA".equals(route)||"pcma".equals(spec.wire())?"pcma":"pcmu";
+        String instruction=switch(Objects.toString(engine,"")){
+            case "STREAM","CASCADE","FISH"->Objects.toString(spec.instruction(),"");
+            default->"";
+        };
+        int interval=switch(mode){
+            case "MULTI"->Math.max(320,spec.afterMs());
+            case "BARGE","BACKCHANNEL"->spec.afterMs();
+            default->0;
+        };
+        return Json.digest(List.of(spec.clips(),mode,interval,instruction,wire));
+    }
+
     public Batch load(Line line){
         require(line!=null&&line.job()!=null&&line.slot()!=null,"请选择批次和版本");
         if(line.job().startsWith("benchmark/"))return archive(line);
@@ -72,14 +104,11 @@ public class BatchSource {
         require(!Set.of("QUEUED","RUNNING","STOPPING").contains(info.get("status")),"等待任务结束后再比较");
         var data=new LinkedHashMap<String,Entry>();
         var target=new String[1];
+        var reviews=ReviewEvidence.load(db,line);
         db.query("""
-            SELECT r.*,s.fingerprint,s.title,s.mode,s.source,s.spec->>'$.rule' rule_data,
-            IFNULL(h.severe,0) severe,IFNULL(h.votes,0) votes,h.listening
-            FROM vl_run r JOIN vl_sample s ON s.id=r.sample_id
-            LEFT JOIN (SELECT run_id,MAX(severe) severe,COUNT(*) votes,
-                 AVG((grades->>'$.natural')+0) listening FROM vl_hearing
-                 WHERE id IN (SELECT MAX(id) FROM vl_hearing GROUP BY run_id,turn_no,reviewer,panel_id)
-                 GROUP BY run_id) h ON h.run_id=COALESCE(r.reused_id,r.id)
+            SELECT r.*,s.fingerprint,s.title,s.mode,s.source,s.spec,t.kind engine,v.id quick_id,v.verdict quick_verdict
+            FROM vl_run r JOIN vl_sample s ON s.id=r.sample_id LEFT JOIN vl_target t ON t.id=r.target_id
+            LEFT JOIN vl_review v ON v.id=(SELECT MAX(id) FROM vl_review WHERE run_id=COALESCE(r.reused_id,r.id))
             WHERE r.job_id=? AND r.slot=? ORDER BY r.ordinal_no
             """,rs->{
             target[0]=rs.getString("target_id");
@@ -88,15 +117,19 @@ public class BatchSource {
             String prior=rs.getString("reused_id");
             boolean recorded="DONE".equals(rs.getString("status")) && obs!=null;
             String suite=rs.getString("source");
-            if(suite.equals("BENCH"))suite=Json.parse(rs.getString("rule_data")).path("suite").asText("BENCH");
+            var spec=Json.read(rs.getString("spec"),Sample.Spec.class);
+            if(suite.equals("BENCH"))suite=Json.parse(spec.rule()).path("suite").asText("BENCH");
+            String run=prior==null?rs.getString("id"):prior;
+            var review=reviews.getOrDefault(run,ReviewEvidence.NONE)
+                    .withQuick(rs.getLong("quick_id"),rs.getString("quick_verdict"));
             String verdict=obs==null?"NONE":obs.verdict();
             Boolean good=obs==null||Set.of("REVIEW","NO_OVERLAP").contains(verdict)?null:obs.good();
             var waits=recorded?obs.timings().stream().map(Observation.Timing::waitMs).toList():List.<Integer>of();
-            var item=new Entry(prior==null?rs.getString("id"):prior,rs.getString("sample_id"),rs.getString("title"),suite,
+            var item=new Entry(run,rs.getString("sample_id"),rs.getString("title"),suite,
                 rs.getString("mode"),rs.getString("fingerprint"),rs.getInt("round_no"),rs.getString("status"),verdict,
                 obs==null?null:obs.matched(),good,waits,obs==null?null:obs.stopMs(),obs==null?0:obs.lagMs(),
-                obs==null?0:obs.durationMs(),prior!=null,rs.getBoolean("severe"),rs.getInt("votes"),
-                rs.getObject("listening",Double.class),cost(obs),metrics(obs));
+                obs==null?0:obs.durationMs(),prior!=null,review.severe(),review.count(),review.natural(),
+                cost(obs),metrics(obs),inputKey(spec,rs.getString("mode"),plan.mode(),rs.getString("engine")),review);
             data.put(item.key(),item);
         },line.job(),line.slot());
         require(!data.isEmpty(),"该任务没有此版本");
@@ -147,7 +180,7 @@ public class BatchSource {
             }
             var e=new Entry(lookup.isEmpty()?"":id,sample,recording.path("title").asText("旧版记录"),"V8",
                 recording.path("mode").asText(),fp,result.path("round").asInt(1),state,"V8",hit,null,
-                waits,null,0,(int)(recording.path("duration").asDouble()*1000),false,false,0,null,null,Map.of());
+                waits,null,0,(int)(recording.path("duration").asDouble()*1000),false,false,0,null,null,Map.of(),fp,ReviewEvidence.NONE);
             require(items.put(e.key(),e)==null,"该旧批次存在重复的输入与轮次，不能直接比较");
         }
         require(!items.isEmpty(),"未找到可比较的批次版本");
@@ -172,7 +205,7 @@ public class BatchSource {
             String sample=db.queryForList("SELECT id FROM vl_sample WHERE fingerprint=?",String.class,fp).stream().findFirst().orElse("");
             var item=new Entry(arm.path("id").asText(""),sample,g.path("title").asText(),g.path("suite").asText(),
                 g.path("mode").asText().toUpperCase(Locale.ROOT),fp,g.path("round").asInt(1),state,"V8",hit,
-                null,waits,null,0,0,false,false,0,null,null,Map.of());
+                null,waits,null,0,0,false,false,0,null,null,Map.of(),fp,ReviewEvidence.NONE);
             data.put(item.key(),item);
         }
         require(!data.isEmpty(),"该历史报告没有所选架构");

@@ -151,7 +151,11 @@ class Conversation {
         var result=new LinkedHashMap<String,Object>();
         result.put("customer",a.events());result.put("assistant",b.events());result.put("events",bridge.log.events());
         result.put("duration",caller.millis());result.put("lag",clock.lag());result.put("intentions",updates);
-        result.put("ledger",ledger);result.put("assisted",bridge.log.events().stream().anyMatch(e->e.type().startsWith("human.")));
+        result.put("ledger",ledger);
+        var actions=bridge.log.events().stream().map(e->e.type()).filter(t->t.startsWith("human.")).toList();
+        result.put("assisted",actions.contains("human.prompt"));
+        result.put("mutedByUser",actions.contains("human.mute"));
+        result.put("endedByUser",actions.contains("human.finish"));
         result.put("answered",Audio.level(reply.samples())>=50);
         require(caller.millis()>0,"通话尚未开始");
         return new Experiment.Result(result,caller.samples(),reply.samples());
