@@ -2,7 +2,7 @@
 
 用同一组录音比较语音系统的不同版本。每通保留双方声音和事件。点开退步项复听、标记，再用同一份输入验证修复。
 
-**操作都在浏览器中完成。** 部署后，无需 Codex、对话式 Agent、私人模型网关或本机总导航。前端位于 [frontend](frontend/)，后端是 [Java 17 / Spring Boot](backend/)。任务、用例、模型连接版本、录音和复听意见存入 MySQL。每次部署默认供一个可信使用者操作。
+**操作都在浏览器中完成。** 部署后，无需 Codex、对话式 Agent、私人模型网关或本机总导航。前端位于 [frontend](frontend/)，后端是 [Java 21 / Spring Boot](backend/)。任务、用例、模型连接版本、录音和复听意见存入 MySQL。每次部署默认供一个可信使用者操作。
 
 ## 先试一次
 
@@ -20,7 +20,7 @@
 
 ### 使用现有 MySQL
 
-要求 JDK 17、Maven 3.9 和独立的 MySQL 8.4 数据库。先由管理员创建空库及仅有该库权限的用户，见[安装、升级与回退](docs/deployment.md)。运行环境需提供 `VOICE_DB_PASSWORD`，默认数据库 `voice9`、用户 `voiceapp`、地址 `127.0.0.1:3306`。
+要求 JDK 21、Maven 3.9 和独立的 MySQL 8.4 数据库。先由管理员创建空库及仅有该库权限的用户，见[安装、升级与回退](docs/deployment.md)。运行环境需提供 `VOICE_DB_PASSWORD`，默认数据库 `voice9`、用户 `voiceapp`、地址 `127.0.0.1:3306`。
 
 ```sh
 mvn -f backend/pom.xml clean verify

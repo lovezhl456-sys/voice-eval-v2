@@ -35,9 +35,13 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Select JDK 21 for build and integration tests
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: Compile Java, run unit tests and check the packaged files
         run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mvn -version
           env -u TEST_URL ./deploy/verify.sh
           docker compose config --quiet
         env:
@@ -46,7 +50,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/ui" --no-save --no-audit --no-fund --ignore-scripts playwright@1.66.1
           "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps chromium --only-shell
-          export NODE_PATH="$RUNNER_TEMP/ui/node_modules" JAVA_HOME="$JAVA_HOME_17_X64"
+          export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
           ./deploy/start.sh > "$RUNNER_TEMP/voice.log" 2>&1 &
           service=$!
           trap 'kill "$service" 2>/dev/null || true' EXIT

@@ -1,7 +1,13 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 mvn -B -ntp -f backend/pom.xml clean verify
+# 主类必须生成 Java 21 字节码，避免构建机器升级后无意改变运行要求。
+javap -verbose backend/target/classes/cn/voicelab/VoiceApplication.class | grep -q 'major version: 65$' || {
+  echo '请检查编译目标，工作台主类应为 Java 21 字节码。' >&2
+  exit 1
+}
 node tests/layout.mjs
 for file in frontend/src/*.js frontend/src/*/*.js tests/*.mjs tests/*.cjs tests/support/*.cjs tests/support/*.mjs; do
   node --check "$file"

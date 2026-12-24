@@ -4,7 +4,7 @@
 
 ## 原生部署
 
-准备 MySQL 8.4 和 Java 17。下载源代码时另需 Maven 3.9。先创建专用空库。以下语句假设 MySQL 与应用在同一台机器，数据库连接走 IPv4 回环。管理员需替换口令占位符并为数据库命名，不能直接用于已有业务库。
+准备 MySQL 8.4 和 Java 21。源码构建需要 JDK 21 和 Maven 3.9。多版本环境中，将 `JAVA_HOME` 指向 JDK 21，并用 `mvn -version` 核对实际使用的版本。升级时先切换运行环境，再启动新包。先创建专用空库。以下语句假设 MySQL 与应用在同一台机器，数据库连接走 IPv4 回环。管理员需替换口令占位符并为数据库命名，不能直接用于已有业务库。
 
 ```sql
 CREATE DATABASE voice9 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs;

@@ -3,6 +3,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 umask 077
+java_cmd="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+spec=$("$java_cmd" -XshowSettings:properties -version 2>&1 | awk '$1 == "java.specification.version" {print $3}')
+if ! [ "${spec%%.*}" -ge 21 ] 2>/dev/null; then
+  echo '工作台需要 Java 21 或更高版本，请检查 JAVA_HOME 和 PATH。' >&2
+  exit 1
+fi
 : "${VOICE_DB_PASSWORD:?请提供 VOICE_DB_PASSWORD}"
 run_dir=${VOICE_RUN_DIR:-"$HOME/.local/share/voice-eval-v9/runtime"}
 mkdir -p "$run_dir"
@@ -18,4 +24,4 @@ if [ ! -f "$target" ]; then
   mv "$target.$$.part" "$target"
 fi
 test "$(shasum -a 256 "$target" | cut -d ' ' -f 1)" = "$digest"
-exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -Xmx768m -jar "$target" "$@"
+exec "$java_cmd" -Xmx768m -jar "$target" "$@"

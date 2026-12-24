@@ -1,6 +1,6 @@
 # 开发与验证
 
-- 后端使用 JDK 17、Maven 3.9、独立 MySQL 8.4 库。前端为静态 ES 模块，使用 Node.js 24 做语法和协议检查。运行时不需要 Node。
+- 后端使用 JDK 21、Maven 3.9、独立 MySQL 8.4 库。前端为静态 ES 模块，使用 Node.js 24 做语法和协议检查。运行时不需要 Node。
 - `./deploy/verify.sh` 构建、执行单元测试、检查静态资源和发布包。浏览器脚本使用已有 Playwright 与无头 Chromium。
 - 集成验收请使用新的本机数据库、隔离端口及空实例，测试会创建合成材料和任务。不要对日常数据库运行测试。先启动 JAR，设置指向本机实例的 `TEST_URL`，例如 `http://127.0.0.1:18769/voice-eval/`。
 - 运行 `node tests/browser.cjs` 验证示例、关页、复听、恢复与跨批配对。运行 `node tests/contracts.mjs` 验证外发授权、幂等性、音频、提交、取消及多种协议。独立来电验证见[电话说明](docs/telephony.md)。CI 的运行环境见 完整仓库中的 `.github/workflows/ci.yml`。
