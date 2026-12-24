@@ -68,7 +68,8 @@ public class Library {
     }
 
     public List<Sample> all(boolean bench) {
-        return samples("WHERE source='USER' OR (? AND source='BENCH') ORDER BY original_no,created DESC,id",bench);
+        return samples("WHERE source='USER' OR (? AND source='BENCH') ORDER BY original_no,created DESC,id",bench)
+                .stream().map(ChineseBench::listed).toList();
     }
 
     public Sample incoming() {

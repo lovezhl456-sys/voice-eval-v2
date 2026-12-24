@@ -14,8 +14,10 @@ public class MaterialsApi {
     public MaterialsApi(MaterialCatalog catalog,Snapshots snapshots){this.catalog=catalog;this.snapshots=snapshots;}
     @GetMapping public Object list(@RequestParam(defaultValue="")String suite,@RequestParam(defaultValue="")String q,
             @RequestParam(defaultValue="")String family,@RequestParam(defaultValue="")String lang,
-            @RequestParam(defaultValue="")String kind,@RequestParam(defaultValue="0")int page){
-        return catalog.browse(suite,q,family,lang,kind,page);
+            @RequestParam(defaultValue="")String kind,@RequestParam(defaultValue="0")int page,
+            @RequestParam(defaultValue="")String scope,@RequestParam(defaultValue="")String recording,
+            @RequestParam(defaultValue="")String mode){
+        return catalog.browse(suite,q,family,lang,kind,page,scope,recording,mode);
     }
     @GetMapping("/group") public Object pair(@RequestParam String id){return catalog.group(id,true);}
     @PostMapping("/preview") public Object preview(@RequestBody MaterialCatalog.Pick pick){return catalog.preview(pick);}

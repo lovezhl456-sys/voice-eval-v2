@@ -84,7 +84,7 @@ final class Realtime implements Session,WebSocket.Listener {
             case "response.created" -> answering=true;
             case "response.output_audio.delta","response.audio.delta" -> {
                 if(cancelled.contains(id)) return;
-                downlink.audio(e.path("delta").asText());
+                downlink.audio(e.path("delta").asText(),id);
                 answering=true;
             }
             case "response.output_audio_transcript.done","response.audio_transcript.done" -> log.add("answer",e.path("transcript").asText());
@@ -104,7 +104,7 @@ final class Realtime implements Session,WebSocket.Listener {
         log.check();
         send(Map.of("type","input_audio_buffer.append","audio",Base64.getEncoder().encodeToString(
                 Audio.raw(Audio.convert(pcm,16000,24000)))));
-        return downlink.frame();
+        return downlink.frame(log);
     }
     @Override public synchronized boolean busy(){return answering || downlink.available();}
     @Override public synchronized void close(){closed=true;if(socket!=null)socket.abort();}

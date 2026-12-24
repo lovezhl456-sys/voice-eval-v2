@@ -109,7 +109,7 @@ final class StreamSession implements Session {
                 text.append(event.path("text").asText());
                 require(text.length()<=4000,"回复过长");
             }
-            case "audio.delta" -> downlink.audio(event.path("pcm").asText());
+            case "audio.delta" -> downlink.audio(event.path("pcm").asText(),id);
             case "release" -> log.add("play.release","被测端放行播放");
             case "cancel","replace" -> {
                 downlink.clear();active="";
@@ -127,7 +127,7 @@ final class StreamSession implements Session {
         log.check();
         String audio=Base64.getEncoder().encodeToString(Audio.raw(Audio.convert(pcm,16000,24000)));
         require(outbound.offer(Json.write(Map.of("type","input.audio","index",index++,"pcm",audio))),"流式上行积压");
-        return downlink.frame();
+        return downlink.frame(log);
     }
     @Override public boolean busy(){return !active.isEmpty() || downlink.available();}
     private void finish(){

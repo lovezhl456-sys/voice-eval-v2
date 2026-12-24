@@ -11,6 +11,7 @@ final class Measurements {
     private final Sample sample;
     private final Timeline log;
     private final JsonNode metadata;
+    private final OriginalWindow window;
     private final int[] ends, voices;
     private int index;
     int first=-1, last=-1, second=-1, oldEnd=-1, after=-1;
@@ -19,14 +20,21 @@ final class Measurements {
     Measurements(Sample sample,Timeline log){
         this.sample=sample;this.log=log;
         metadata=Json.parse(sample.spec().rule().isBlank()?"{}":sample.spec().rule());
+        window=sample.source().equals("BENCH") && metadata.path("audio_window").isObject()
+                ? new OriginalWindow(metadata.get("audio_window"),log) : null;
         int n=sample.mode().equals("BACKCHANNEL")?1:Math.max(1,sample.spec().clips().size());
         ends=new int[n]; voices=new int[n];
         Arrays.fill(ends,-1);Arrays.fill(voices,-1);
     }
 
     int observationEnd(){
+        if(window!=null)return window.endMs;
         var h=metadata.path("hallufdb");
         return h.isObject()?(int)Math.ceil((h.path("duration_s").asDouble()+h.path("tail_s").asDouble())*1000):-1;
+    }
+
+    boolean observedThrough(int frameStart){
+        return window==null?frameStart>=observationEnd():frameStart+FRAME_MS>=window.endMs;
     }
 
     void input(short[] x,int clip,int at){
@@ -43,6 +51,7 @@ final class Measurements {
 
     void output(short[] y,int at){
         if(level(y)<100) return;
+        if(window!=null)window.voiced(at);
         if(first<0){first=at;log.record(new Timeline.Event(at,"output.first","收到首个有效声音"));}
         boolean previous=second>=0 && overlap && at-last<=60 && after<0;
         if(previous)oldEnd=at+FRAME_MS;
@@ -58,6 +67,8 @@ final class Measurements {
     }
 
     Observation result(int duration,int lag,String error) {
+        if(window!=null)return window.finish(duration,lag,error,String.join(" / ",texts("asr.final")),
+                String.join(" / ",texts("answer")));
         if(metadata.path("eot").isNumber())ends[0]=(int)Math.round(metadata.path("eot").asDouble()*1000);
         var turns=new ArrayList<Observation.Timing>();
         boolean early=false,late=false,missing=false;

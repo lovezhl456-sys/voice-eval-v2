@@ -93,7 +93,7 @@ public class Playback {
             log.check();
             if(ended<0 || index+1<clips.size())continue;
             if(metric.observationEnd()>0){
-                if(ms>=metric.observationEnd())return clock.lag();
+                if(metric.observedThrough(ms))return clock.lag();
                 continue;
             }
             if(hold && ms-lastEnd>=3200) return clock.lag();

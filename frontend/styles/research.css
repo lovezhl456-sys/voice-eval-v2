@@ -66,3 +66,13 @@ fieldset.draftConflict,fieldset.matrixTools{border:0;margin:0;padding:0;min-widt
 [hidden]{display:none!important}
 
 nav details{margin:0}
+
+/* 中文公开基准的数量按题目统计，多段录音仍算一题。 */
+.cnHead{margin-top:18px}
+.cnHint{margin:0 0 16px;color:var(--sub)}
+.cnCards .sourceCard{min-width:0;padding:14px;gap:5px}
+.cnCards .sourceCard span{white-space:normal;text-align:left}
+.cnCards small{font-weight:400;font-size:12px;color:var(--sub);white-space:normal;text-align:left}
+.cnCards .selected :is(span,small){color:inherit}
+#catalogFilter select{min-width:0;max-width:min(260px,100%)}
+@media(min-width:1320px){.catalogGrid.cnCards{grid-template-columns:repeat(5,minmax(0,1fr))}}

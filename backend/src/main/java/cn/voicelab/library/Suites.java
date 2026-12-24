@@ -101,6 +101,7 @@ public class Suites {
             preset(groups,order,"daily","日常开发",4,24,34,62,72,86,104,109);
             preset(groups,order,"important","重要修改",4,64,89,114,52,111,62,99,34,97,108,73,113,10,104,30);
             preset(groups,order,"full","全量评测",IntStream.rangeClosed(1,120).toArray());
+            ChineseBench.preset(samples).ifPresent(groups::add);
         }
         groups.addAll(db.query("SELECT * FROM vl_suite ORDER BY created DESC",(r,i)->new Group(
                 r.getString("id"),r.getString("name"),Arrays.asList(Json.read(r.getString("samples"),String[].class)),

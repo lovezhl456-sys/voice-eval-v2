@@ -20,26 +20,54 @@ public class MaterialCatalog {
     public MaterialCatalog(JdbcTemplate db,AudioStore audio,Library library,@Value("${voice.benchmarks}") boolean enabled){
         this.db=db;this.audio=audio;this.library=library;this.enabled=enabled;
     }
-    public Object browse(String suite,String q,String family,String lang,String kind,int page){
+    // 目录在离线启动时写入，服务期间只读。缓存分组统计，不缓存选题和准备状态。
+    private volatile List<Map<String,Object>> categories;
+
+    public Object browse(String suite,String q,String family,String lang,String kind,int page,
+                         String scope,String recording,String mode){
         if(!enabled)return Map.of("enabled",false,"facets",List.of(),"rows",List.of(),"total",0);
         require(page>=0 && page<100000 && q.length()<=200,"请检查页码和搜索词");
-        var facets=db.queryForList("""
-            SELECT suite,family,lang,COUNT(*) n,SUM(recorded) audio,MAX(revision) revision
+        if(categories==null)categories=db.queryForList("""
+            SELECT suite,family,lang,COUNT(*) n,SUM(recorded) audio,MAX(revision) revision,
+                   SUM(IF(payload->>'$.cn.review'='true',1,0)) review
             FROM vl_material GROUP BY suite,family,lang ORDER BY suite,family,lang
             """);
-        String condition="""
-             FROM vl_material m WHERE (?='' OR m.suite=?) AND (?='' OR family=?) AND (?='' OR lang=?)
-             AND (?='' OR recorded=?) AND (?='' OR LOCATE(?,CONCAT_WS(' ',m.id,m.title,pair_key,
-                m.payload->>'$.preview',m.payload->>'$.source'))>0)
-             """;
-        Object[] args={suite,suite,family,family,lang,lang,kind,"audio".equals(kind),q,q};
+        var clauses=new ArrayList<String>();
+        var parameters=new ArrayList<Object>();
+        if(suite.equals("cn5"))clauses.add("m.suite IN ('easyturn','humdial','fdbzh','vcb','speechfc')");
+        else if(!suite.isBlank()){clauses.add("m.suite=?");parameters.add(suite);}
+        if(!family.isBlank()){clauses.add("m.family=?");parameters.add(family);}
+        if(!lang.isBlank()){clauses.add("m.lang=?");parameters.add(lang);}
+        if(!kind.isBlank()){clauses.add("m.recorded=?");parameters.add(kind.equals("audio"));}
+        if(!scope.isBlank()){
+            require(Set.of("candidate","review","sample").contains(scope),"中文初筛分组不正确");
+            clauses.add(switch(scope){
+                case "candidate" -> "m.payload->>'$.cn.review'='false'";
+                case "review" -> "m.payload->>'$.cn.review'='true'";
+                default -> "m.payload->>'$.cn.sample'='true'";
+            });
+        }
+        if(!recording.isBlank()){clauses.add("m.payload->>'$.cn.recording'=?");parameters.add(recording);}
+        if(!mode.isBlank()){clauses.add("m.payload->>'$.mode'=?");parameters.add(mode);}
+        if(!q.isBlank()){
+            clauses.add("""
+                LOCATE(?,CONCAT_WS(' ',m.id,m.title,m.pair_key,m.payload->>'$.preview',
+                    m.payload->>'$.source',m.payload->>'$.cn.number'))>0
+                """);
+            parameters.add(q.strip());
+        }
+        String condition=" FROM vl_material m "+(clauses.isEmpty()?"":" WHERE "+String.join(" AND ",clauses));
+        Object[] args=parameters.toArray();
         var total=db.queryForObject("SELECT count(*)"+condition,Integer.class,args);
         var rows=db.queryForList("""
             SELECT m.id,m.title,m.suite,m.family,lang,pair_key pairId,recorded,m.revision,
+            m.payload->>'$.cn.number' cnNumber,m.payload->>'$.cn.recording' recording,
+            m.payload->>'$.cn.review' needsReview,m.payload->>'$.cn.reason' reviewReason,
+            JSON_LENGTH(m.payload,'$.clips') clipCount,
             m.payload->>'$.preview' preview,m.payload->>'$.mode' mode,m.payload->>'$.rule.metric' metric,
             (SELECT min(sample_id) FROM vl_prepared p WHERE p.material_id=m.id) prepared
             """+condition+" ORDER BY m.suite,pair_key,m.id LIMIT 30 OFFSET "+(page*30),args);
-        return Map.of("enabled",true,"facets",facets,"rows",rows,"total",total);
+        return Map.of("enabled",true,"facets",categories,"rows",rows,"total",total);
     }
 
     public List<JsonNode> group(String id,boolean includePair){
@@ -64,17 +92,18 @@ public class MaterialCatalog {
         var groups=expand(pick);
         Set<String> manual=new HashSet<>(pick.ids());
         var rows=new ArrayList<Object>();
-        int missing=0;
+        int missing=0,clips=0;
         for(var entry:groups.entrySet()){
             String id=entry.getKey();
             boolean needs=entry.getValue().path("clips").isEmpty() &&
                     (pick.replacements()==null||!pick.replacements().containsKey(id)) &&
                     db.queryForObject("SELECT count(*) FROM vl_prepared WHERE material_id=?",Integer.class,id)==0;
             if(needs)missing++;
+            clips+=entry.getValue().path("clips").size();
             rows.add(Map.of("id",id,"title",entry.getValue().path("title").asText(),
                     "added",!manual.contains(id),"missing",needs));
         }
-        return Map.of("selected",manual.size(),"added",groups.size()-manual.size(),"total",groups.size(),
+        return Map.of("selected",manual.size(),"added",groups.size()-manual.size(),"total",groups.size(),"originalClips",clips,
                 "missing",missing,"rows",rows);
     }
 

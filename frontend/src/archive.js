@@ -1,3 +1,4 @@
+import {chineseNames} from './catalog/chinese.js'
 import {app,$,main,esc,title,link,empty,button,api,chip,rows,player,options,actions,go} from './ui.js'
 
 const ms=v=>Number.isFinite(v)?Math.round(v*1000)+' ms':'—'
@@ -35,8 +36,26 @@ async function catalog(rev,kind){
  index()
 }
 
+function assessment(review){
+ if(review?.kind!=='chinese')return ''
+ const yes=review.result==='ok',different=review.result==='different'
+ return chip(yes?'复核符合':different?'复核有差异':'待复核',yes?'green':different?'amber':'')
+}
+function originalChecks(d){
+ const review=d.archiveReview, a=d.bench_metrics?.acoustic
+ if(!review&&!a)return ''
+ const timing=a?'<p>观察'+(a.complete?'完整':'未完成')+' · '+(a.waits.length?'各次首声等待 '+a.waits.map(ms).join(' / '):'未设置回答时点')+
+   (a.overlap==null?'':a.overlap?' · 提示后原答尾音 '+ms(a.tail):' · 没有实播重叠')+'</p>':''
+ return panel(heading('原声观察与复核')+timing+(review?'<p>'+assessment(review)+' '+esc(review.rule)+'</p><p>'+esc(review.note)+'</p>':''))
+}
+function originalNotes(d){
+ if(!d.groups?.some(g=>g.cn_number)||!d.findings?.length)return ''
+ return panel(heading('原批次复核')+d.findings.map(note=>'<div class="gap"><strong>'+esc(note.title)+'</strong><p>'+esc(note.body)+'</p><div class="buttons">'+
+   note.examples.map(x=>takeLink(x.id,x.label)).join('')+'</div></div>').join(''))
+}
 function detail(d){
  return panel('<div class="spread"><h2>'+esc(family[d.engine]||d.engine)+' · '+esc(status(d.status))+'</h2>'+chip((d.duration||0).toFixed(1)+' s')+'</div><p>'+esc((d.flags||[]).join(' · ')||d.error||'')+'</p>')+
+ originalChecks(d)+
  (d.turns?.length?panel(heading('原话轮判分')+rows(['话轮','首声等待','回答','判定'],d.turns.map(t=>'<tr><td>'+esc(t.turn)+'</td><td>'+ms(t.voice_wait_s)+'</td><td>'+esc(t.text)+'</td><td>'+show(t.content_match)+'</td></tr>').join(''))):'')+
  panel(heading('原始录音')+(d.audio||[]).map((c,i)=>'<div class="archive-audio"><b>'+(c.side==='user'?'客户':'助手')+' · '+(i+1)+'</b><span>'+ms(c.at)+' – '+ms(c.to)+'</span>'+player(c.hash,'原始录音 '+(i+1))+'</div>').join(''))
 }
@@ -44,12 +63,13 @@ function benchmark(d,section){
  const summary=d.sections?.[section]||d.sections?.overall||d.summary
  const s=summary?.scores||{}
  const groups=(d.groups||[]).filter(g=>!d.sections?.[section]||section==='overall'||g.suite===section)
- const nav=d.sections?'<div class="buttons gap">'+Object.keys(d.sections).map(k=>link('benchmark/'+d.id+'/'+k,k==='overall'?'全部':k)).join('')+'</div>':''
+ const nav=d.sections?'<div class="buttons gap">'+Object.keys(d.sections).map(k=>link('benchmark/'+d.id+'/'+k,k==='overall'?'全部':chineseNames[k]||k)).join('')+'</div>':''
  return nav+panel(heading('历史计分 · '+summary.n+' 组，完整配对 '+summary.paired+' 组')+
  rows(['配置','完成 / 计划','内容命中 / 可判','首声 P95','时延轮数','抢答','失败'],Object.entries(s).map(([key,v])=>
  '<tr><td>'+esc(family[key]||key)+'</td><td>'+v.complete+' / '+v.planned+'</td><td>'+v.matched+' / '+v.checked+'</td><td>'+ms(v.p95)+'</td><td>'+v.waits+'</td><td>'+v.early+'</td><td>'+v.failed+'</td></tr>').join('')))+
+ (!section||section==='overall'?originalNotes(d):'')+
  panel(heading('逐题复听')+rows(['题目','配置','时延','内容','原声'],groups.flatMap(g=>Object.entries(g.arms).map(([key,t])=>
- '<tr><td class="name">'+(g.number?chip('#'+g.number):'')+esc(g.title)+'</td><td>'+esc(family[key]||key)+'</td><td>'+esc((t.waits||[]).map(ms).join(' / '))+'</td><td>'+show(t.match)+'</td><td>'+takeLink(t.id)+'</td></tr>')).join(''),'listScroll'))
+ '<tr><td class="name">'+(g.cn_number?chip(g.cn_number):g.number?chip('#'+g.number):'')+esc(g.title)+'</td><td>'+esc(family[key]||key)+'</td><td>'+esc((t.waits||[]).map(ms).join(' / '))+'</td><td>'+show(t.match)+(t.review?.kind==='chinese'?'<p>'+assessment(t.review)+'</p>':'')+'</td><td>'+takeLink(t.id)+'</td></tr>')).join(''),'listScroll'))
 }
 function comparison(d,parts){
  const sel=parts[3]==='extra'?Number(parts[4]||'1'):0
