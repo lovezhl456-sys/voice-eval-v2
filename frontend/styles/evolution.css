@@ -1,0 +1,51 @@
+/* 先看候选差异，再沿用原题次处理。 */
+.candidateList {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:12px;margin:18px 0}
+.candidate {background:var(--soft);border:1px solid var(--line);border-radius:13px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.candidate .buttons {margin-top:10px}
+.candidate p {color:var(--sub);font-size:14px;margin-top:6px}
+.findingLink {padding:5px 10px;font-size:13px;min-height:32px;border-radius:8px;white-space:nowrap}
+#rowPanel {margin-top:20px;scroll-margin-top:18px}
+#rowPanel .buttons select {max-width:300px}
+#rowPanel .labTable small {display:block;margin-top:5px;color:var(--sub)}
+#retryContext {margin-top:8px}
+#rowCount {font-variant-numeric:tabular-nums;color:var(--sub)}
+#matrix .matrix th:first-child {min-width:155px}
+#matrix fieldset.buttons {flex-wrap:wrap}
+#taskQuery input[type=search]{flex:1 1 225px;max-width:520px}
+#jobCount {margin-left:auto}
+.jobNo{padding-left:8px}
+.jobNo,.matrixNo {font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+td.num progress{display:block;margin:4px 0 0;width:80px;max-width:100%;height:6px}
+#jobTable td:first-child{min-width:180px}
+#jobTable td:last-child{min-width:124px}
+#jobTable .buttons{gap:2px}
+.tabs.taskTabs {flex-wrap:wrap}
+.recipeList,.batchList{max-height:48vh;overflow:auto;margin-top:12px;overscroll-behavior:contain}
+.recipeList article,.batchList section{border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+.recipeList article .buttons{margin-top:10px}
+#searchRecipes{width:min(320px,70%)}
+#bulkFields{padding:0;border:0;margin:12px 0;min-width:0}
+.dropArea{position:relative;padding:14px 20px;border-radius:12px;border:1px dashed var(--mint);background:var(--tint);color:var(--accent);cursor:pointer;text-align:center}
+.dropArea:focus-within{outline:2px solid var(--blue);outline-offset:3px}
+.dropArea input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.dropArea.sheetFile{padding:9px 14px;overflow-wrap:anywhere;max-width:75%}
+.batchList{max-height:clamp(190px,87dvh - 380px,53dvh);scroll-padding:6px}
+.batchList section{padding:8px 0}
+.bulkActions{position:sticky;bottom:0;background:var(--panel);padding:6px 0 2px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;justify-content:space-between}
+.bulkActions .hint{margin:4px 0;overflow-wrap:anywhere;flex:1}
+.bulkActions .buttons{max-width:54%}
+#retryContext:empty{display:none}
+#matrixRows>.buttons{padding:14px 20px}
+#matrixRows .labTable td{padding-block:10px}
+#matrixRows .labTable .text{padding:2px 0;min-height:28px}
+.batchFields{display:grid;grid-template-columns:1fr 1.5fr minmax(128px,1fr);align-items:center;gap:15px}
+.batchFields label{margin:4px 0}
+.batchFields textarea{min-height:40px;max-height:145px}
+#bulkInfo.warn{background:var(--rose);color:var(--red)}
+#bulkUpload audio{width:100%}
+.versionOrder{margin:12px 0;border-block:1px solid var(--line);padding:6px 0}
+.versionOrder>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;font-size:13px;overflow-wrap:anywhere}
+.versionOrder b{color:var(--accent);white-space:nowrap}
+.versionOrder .text{flex-shrink:0;min-height:32px;padding:4px 0;font-size:13px}
+#found{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--sub)}
+#found button{min-height:30px;padding:5px}

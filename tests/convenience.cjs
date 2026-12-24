@@ -53,7 +53,7 @@ async function check(){
   await btn('返回修改').click()
   console.log('跨页不重置配对，准备前显示最终原题数量。')
   // 分数像素恰好落在视口边缘时，返回不应触发页面二次滚动。
-  await p.route('**/api/bootstrap?unified=true',async r=>{
+  await p.route('**/api/bootstrap?unified=true*',async r=>{
    const response=await r.fetch()
    await r.fulfill({response,json:{...await response.json(),archives:120}})
   })
@@ -75,7 +75,7 @@ async function check(){
   await p.goBack()
   await last.waitFor()
   assert.deepEqual(await locationOf(),start)
-  await p.unroute('**/api/bootstrap?unified=true')
+  await p.unroute('**/api/bootstrap?unified=true*')
   console.log('历史通话末行返回后页面、局部列表及焦点保持。')
   await route('library')
   for(const s of [a,b])await q('tr[data-sample="'+s.id+'"] input').check()

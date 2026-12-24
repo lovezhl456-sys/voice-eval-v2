@@ -40,6 +40,13 @@ stateDiagram-v2
   [*] --> QUEUED
   QUEUED --> RUNNING
   QUEUED --> CANCELLED
+  QUEUED --> PAUSED
+  RUNNING --> PAUSING
+  PAUSING --> PAUSED
+  PAUSING --> STOPPING
+  PAUSING --> INTERRUPTED
+  PAUSED --> QUEUED
+  PAUSED --> CANCELLED
   RUNNING --> STOPPING
   STOPPING --> CANCELLED
   RUNNING --> COMPLETED
@@ -48,7 +55,7 @@ stateDiagram-v2
   RUNNING --> INTERRUPTED
 ```
 
-服务重启后，队列中未领取项继续。正在运行的批次一旦失去执行器，恢复时标记中断。未完成的通话不会静默重拨。复测会新建任务，需要重新预检并核对所有将执行的版本和遍数。旧记录可继续查看。
+服务重启后，队列中未领取项继续，已暂停的任务保留暂停状态。正在运行的批次一旦失去执行器，恢复时标记中断。未完成的通话不会静默重拨。复测会新建任务，需要重新预检并核对所有将执行的版本和遍数。旧记录可继续查看。
 
 ## 指标口径
 
@@ -91,3 +98,25 @@ stateDiagram-v2
 - POST api/tasks/lookup 用 requestId、experiment 定位已经接收的任务，实验查询需管理授权。查询不启动任务。POST api/materials/preview 与 prepare 使用同一套配对展开逻辑，前者只读返回最终原题范围。
 - POST api/compare 返回 revision。门槛 gate 可增加 assessment（CONTENT 或 TIMING）和 hearingPolicy（STRICT 或 COVERAGE），默认取前者。POST api/decisions 发送 title、原始 request 及返回的 revision。缺失、参数改变或底层意见有更新时返回 409，需重新展示报告并确认。GET api/decisions/{id} 保持旧快照的原始内容。
 - reports.ReviewEvidence 聚合逐轮意见和盲评裁决，快速复听单独保留。BatchSource 在读取时计算本次独立输入，保留 vl_sample.fingerprint 和旧批次原配对键。当前发布不改变录音、评分引擎版本及数据库结构。
+
+## V9.3 批量准备和续测
+
+| 请求 | 行为与边界 |
+| --- | --- |
+| GET api/bootstrap?unified=true&compact=true | 浏览器取得 20 个近期任务和用于选题的录音引用、时长，不下载预期、指令、题目指纹。省略 compact 保留完整响应 |
+| GET api/tasks | 可叠加 `q` 匹配任务名、编号、目标或版本，以及 `state` 匹配具体状态或 `ISSUE`。每行带筛选后的合计 matched |
+| GET api/activity?job={id} | 按访问权限计算进行中、暂停数量与进度摘要。job 可省略。浏览器只在摘要变化时更新当前列表或报告 |
+| POST api/jobs/{id}/pause | 固定回放排队时直接暂停。执行时先进入 PAUSING，到下一通领取边界转为 PAUSED |
+| POST api/jobs/{id}/remaining | 检查原任务和当前版本、线路、授权，按未执行的通话返回数量、预留金额、披露和 revision |
+| POST api/jobs/{id}/resume | 接收 revision 与 authorized，核对后按原提交时间排队。外发计划需管理授权与重新确认，过期修订返回 409 |
+| GET、POST api/recipes | 读取活跃方案、按 `archived=true` 查归档或以 `{name,input}` 保存普通固定评测。写入需要管理授权 |
+| GET api/recipes/{id}、POST api/recipes/{id}/state | 读回草稿和版本变化提示。管理员使用 `{archived:true}` 归档或 `false` 恢复 |
+| POST api/compare、POST api/decisions | 对比请求可设置 `range=FOLLOWUP` 或默认 `ALL`。仅原批次指定版本和直接复测子任务可使用 FOLLOWUP，且每个输入指纹与遍次必须出现在来源中 |
+
+[BatchControl](../backend/src/main/java/cn/voicelab/jobs/BatchControl.java) 与 [Dispatcher](../backend/src/main/java/cn/voicelab/jobs/Dispatcher.java) 在领取下一通、请求暂停和恢复时锁定同一任务行。每次只在短事务内决定能否执行。音频处理在锁外进行。恢复不修改原任务号、原通话、预算或授权，不重做已完成或已失败的通话。按原执行顺序保留连续失败保护。停掉已暂停任务会取消剩余行。
+
+[Recipes](../backend/src/main/java/cn/voicelab/jobs/Recipes.java) 使用 vl_snapshot 的 recipe 与 recipe_hidden 类型，只存固定选择、版本展示名和核对所需的规则及线路摘要。方案没有连接配置、预算、请求号或外发同意。复用只生成草稿。没有新增数据库表，也未更改音频采集规则。回退到旧程序前需先处理仍在暂停中的任务。
+
+[TaskFeed](../backend/src/main/java/cn/voicelab/jobs/TaskFeed.java) 负责统一任务的只读投影，包含实验摘要的请求仍检查管理权限。前端 [tasks](../frontend/src/tasks/) 负责检索、续测和方案。批量导入由 [catalog](../frontend/src/catalog/) 解析清单并逐条调用已有录音接口，单文件失败不会撤销其他成功项。
+
+[ArchivedBatches](../backend/src/main/java/cn/voicelab/reports/ArchivedBatches.java) 只在当前比较请求内复用原题映射和报告解析结果。旧版录音按批读取。进程中仅缓存启动导入后只读的历史批次选项。若在服务外另行导入归档，需要重启服务刷新选项。验收修订绑定比较范围、行和听评。脱敏报告在浏览器内生成，不调用目标系统。

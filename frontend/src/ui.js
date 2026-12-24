@@ -28,10 +28,10 @@ export const modes={SINGLE:'单轮',MULTI:'多轮',BARGE:'中途插话',BACKCHAN
 export const routes={DIRECT:'直接回放',PHONE:'SIP · PCMU',PCMA:'SIP · PCMA',INBOUND:'电话呼入',DEMO:'离线示例'}
 export const connectors={ECHO:'本机回声',WAV:'整段 WAV 接口',STREAM:'流式语音接口',CASCADE:'识别、回答、合成',FISH:'Fish / AmphionLive',SIP:'SIP 测试分机'}
 export const outcomes={PASS:'规则通过',TIMELY:'时序通过',LATE:'首声过慢',ERROR:'执行失败',WRONG:'内容不符',SILENT:'缺少回应',MISSED:'停声过慢',EARLY:'抢答',MISSTOP:'附和误停',REVIEW:'需复听',NO_OVERLAP:'未形成重叠'}
-export const statuses={QUEUED:'排队中',RUNNING:'执行中',COMPLETED:'已完成',PARTIAL:'部分失败',FAILED:'执行失败',CANCELLED:'已停止',INTERRUPTED:'已中断',STOPPING:'停止中',DONE:'完成'}
-export const active=s=>['QUEUED','RUNNING','STOPPING'].includes(s)
+export const statuses={QUEUED:'排队中',RUNNING:'执行中',COMPLETED:'已完成',PARTIAL:'部分失败',FAILED:'执行失败',CANCELLED:'已停止',INTERRUPTED:'已中断',STOPPING:'停止中',PAUSING:'本通后暂停',PAUSED:'已暂停',DONE:'完成'}
+export const active=s=>['QUEUED','RUNNING','STOPPING','PAUSING'].includes(s)
 export const chip=(label,type='')=>'<span class="chip '+type+'">'+esc(label)+'</span>'
-export const state=s=>chip(statuses[s]??s,active(s)?'blue':['COMPLETED','DONE'].includes(s)?'green':['FAILED','PARTIAL','INTERRUPTED'].includes(s)?'amber':'')
+export const state=s=>chip(statuses[s]??s,active(s)?'blue':['COMPLETED','DONE'].includes(s)?'green':['FAILED','PARTIAL','INTERRUPTED','PAUSED'].includes(s)?'amber':'')
 export const player=(id,name='录音')=>id?'<audio aria-label="'+esc(name)+'" src="./api/audio/'+esc(id)+'" controls preload="none"></audio>':'<span class="small">无可用录音</span>'
 let timer,returnFocus,invoker
 export function toast(msg){

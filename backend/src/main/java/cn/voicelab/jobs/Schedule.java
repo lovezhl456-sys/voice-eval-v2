@@ -25,6 +25,15 @@ final class Schedule {
         return steps;
     }
 
+    // 继续比较一次局部复测时，沿用它实际拥有的题次，不能把第 2 遍扩成第 1、2 遍。
+    static List<Plan.Step> follow(List<Plan.Step> source,String slot,List<String> samples,String target){
+        Set<String> wanted=new HashSet<>(samples);
+        var steps=source.stream().filter(s->s.slot().equals(slot)&&wanted.contains(s.sample()))
+                .map(s->new Plan.Step(s.sample(),target,"B",s.round(),"",false)).toList();
+        require(steps.stream().map(Plan.Step::sample).distinct().count()==wanted.size(),"基线中不存在选定的题目");
+        return steps;
+    }
+
     // 补跑完全由已结束任务的明细推导。浏览器只能选择原执行编号，不能修改目标和轮次。
     List<Plan.Step> select(Plan.Input input,Plan previous,String basis,String slot,String routeHash){
         var selection=input.selection();

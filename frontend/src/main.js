@@ -5,7 +5,8 @@ import {roles} from './lab/roles.js'
 import {study} from './lab/study.js'
 import {experiment} from './lab/experiment.js'
 import {detach,leaveMonitor} from './lab/monitor.js'
-import {home,jobs,jobsRefresh} from './home.js'
+import {home} from './home.js'
+import {jobs,jobsRefresh} from './tasks/feed.js'
 import {library,sets,clearLibrary} from './library.js'
 import {systems,phone} from './systems.js'
 import {plan} from './plan.js'
@@ -22,8 +23,8 @@ theme.value=localStorage.getItem('voice-appearance')||'system'
 const pref=matchMedia('(prefers-color-scheme: dark)')
 function appearance(){document.documentElement.dataset.theme=theme.value==='system'?(pref.matches?'dark':'light'):theme.value;localStorage.setItem('voice-appearance',theme.value)}
 theme.onchange=appearance;pref.addEventListener('change',appearance);appearance()
-function activity(){
- const count=Number(app.jobs[0]?.activeCount||0)
+function activity(count=Number(app.jobs[0]?.activeCount||0)){
+ app.running=count
  $('#active').textContent=count?count+' 个任务进行中':''
  $('#active').hidden=!count
 }
@@ -53,25 +54,33 @@ function navigation(current){
  activity()
 }
 let poll
-function schedule(current,id,rev){
+function schedule(current,id,rev,prior=null){
  clearTimeout(poll)
  poll=setTimeout(async()=>{
   if(rev!==app.revision)return
   try{
-   const list=await api('tasks?limit=300')
-   if(rev!==app.revision)return
-   if(modal.open)return
-   const old=app.jobs
-   const changed=JSON.stringify(list)!==JSON.stringify(old)
-   app.jobs=list
-   activity()
-   if(!changed)return
-   if(current==='report'&&JSON.stringify(list.find(x=>x.id===id))!==JSON.stringify(old.find(x=>x.id===id)))await loadReport(id,null,rev,true)
-   if(current==='jobs')await jobsRefresh()
-   if(current==='home')await home(rev)
-  }catch{if(rev===app.revision)$('#active').textContent='重新连接中'}
-  finally{if(rev===app.revision)schedule(current,id,rev)}
- },app.jobs.some(j=>active(j.status))?750:6500)
+   if(modal.open||document.hidden)return
+   const pulse=await api('activity'+(current==='report'?'?job='+encodeURIComponent(id):''))
+   if(rev!==app.revision||modal.open)return
+   const previous=prior
+   activity(+pulse.active)
+   if(pulse.revision===previous?.revision)return
+   if(current==='report'){
+    const reference=previous?.current||(app.reportState?.id===id?app.reportState:null)
+    const job=pulse.current
+    if(job?.id&&(!reference||reference.status!==job.status||reference.done!==job.done))
+     await loadReport(id,null,rev,true)
+   }else if(current==='jobs'){
+    await jobsRefresh()
+   }else if(current==='home'){
+    const list=await api('tasks?limit=20')
+    if(rev!==app.revision)return
+    if(JSON.stringify(list)!==JSON.stringify(app.jobs)){app.jobs=list;await home(rev)}
+   }
+   prior=pulse
+  }catch{if(rev===app.revision){$('#active').hidden=false;$('#active').textContent='重新连接中'}}
+  finally{if(rev===app.revision)schedule(current,id,rev,prior)}
+ },app.running?950:5500)
 }
 async function route(){
  const rev=++app.revision
@@ -84,7 +93,7 @@ async function route(){
  const [key,id,section]=location.hash.slice(1).split('/')
  const path=key||'home'
  try{
-  const data=await api('bootstrap?unified=true')
+  const data=await api('bootstrap?unified=true&compact=true')
   if(app.revision!==rev)return
   Object.assign(app,data);navigation(path)
   switch(path){

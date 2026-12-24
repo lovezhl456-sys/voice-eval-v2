@@ -18,6 +18,13 @@ export function changeSummary(){
   <br>按当前选题，${runs*before.length} → ${runs*now.length} 通 · 预留 ${cost(before,runs)} → ${cost(now,runs)}</div>`
 }
 
+export function versionOrder(){
+ if(draft.basis||draft.selection||draft.targets.length<2)return ''
+ return '<div class="versionOrder">'+draft.targets.map((id,i)=>'<div><span><b>'+
+  (i?'候选 '+String.fromCharCode(65+i):'基线 A')+'</b>　'+esc(label(id))+'</span>'+
+  (i?'<button class="text" type="button" data-first="'+i+'" aria-label="把 '+esc(label(id))+' 设为基线">设为基线</button>':'')+'</div>').join('')+'</div>'
+}
+
 export function updateVersions(ids){
  app.previousTargets=[...draft.targets]
  draft.targets=ids

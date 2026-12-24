@@ -5,8 +5,11 @@ export function download(name,data,csv=false){
   return '"'+(/^[\s]*[=+@-]/.test(text)?"'":'')+text+'"'
  }
  const content=csv?'\ufeff'+data.map(row=>row.map(quote).join(',')).join('\r\n'):JSON.stringify(data,null,2)
- const url=URL.createObjectURL(new Blob([content],{type:csv?'text/csv;charset=utf-8':'application/json'}))
+ saveBlob(name+(csv?'.csv':'.json'),new Blob([content],{type:csv?'text/csv;charset=utf-8':'application/json'}))
+}
+export function saveBlob(name,blob){
+ const url=URL.createObjectURL(blob)
  const a=document.createElement('a')
- a.href=url;a.download=name+(csv?'.csv':'.json');a.click()
+ a.href=url;a.download=name;a.click()
  setTimeout(()=>URL.revokeObjectURL(url),1000)
 }

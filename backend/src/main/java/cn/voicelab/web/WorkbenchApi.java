@@ -25,30 +25,40 @@ public class WorkbenchApi {
     private final Targets targets;
     private final Planner planner;
     private final Jobs jobs;
+    private final TaskFeed feed;
+    private final BatchControl control;
     private final Reports reports;
     private final Phones phones;
     private final AudioStore audio;
     private final Access access;
     private final boolean bench;
     private final JdbcTemplate db;
-    public WorkbenchApi(Library library,Suites suites,Targets targets,Planner planner,Jobs jobs,Reports reports,
+    public WorkbenchApi(Library library,Suites suites,Targets targets,Planner planner,Jobs jobs,TaskFeed feed,BatchControl control,Reports reports,
                         Phones phones,AudioStore audio,Access access,JdbcTemplate db,@Value("${voice.benchmarks}") boolean bench){
-        this.library=library;this.suites=suites;this.targets=targets;this.planner=planner;this.jobs=jobs;
+        this.library=library;this.suites=suites;this.targets=targets;this.planner=planner;this.jobs=jobs;this.feed=feed;this.control=control;
         this.reports=reports;this.phones=phones;this.audio=audio;this.access=access;this.db=db;this.bench=bench;
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.2.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.3.0");
     }
 
-    @GetMapping("/bootstrap") public Object bootstrap(HttpServletRequest request,@RequestParam(defaultValue="false") boolean unified){
+    private record AudioRefs(List<String> clips,int durationMs) {}
+    private record SampleRef(String id,String title,String mode,String source,Integer originalNo,AudioRefs spec){
+        SampleRef(Sample s){this(s.id(),s.title(),s.mode(),s.source(),s.originalNo(),
+                new AudioRefs(s.spec().clips(),s.spec().durationMs()));}
+    }
+
+    @GetMapping("/bootstrap") public Object bootstrap(HttpServletRequest request,@RequestParam(defaultValue="false") boolean unified,
+            @RequestParam(defaultValue="false") boolean compact){
         var admin=access.admin(request);
         var list=library.all(bench);
         Map<String,Object> data=new LinkedHashMap<>();
         data.put("csrf",access.token()); data.put("admin",admin);
-        data.put("samples",list);data.put("sets",suites.all(list,bench));
+        data.put("samples",compact?list.stream().map(SampleRef::new).toList():list);
+        data.put("sets",suites.all(list,bench));
         data.put("targets",targets.list().stream().map(t->targets.view(t,admin)).toList());
-        data.put("phone",phones.details());data.put("jobs",unified?jobs.summaries("ALL",0,300,admin):jobs.list());
+        data.put("phone",phones.details());data.put("jobs",unified?feed.summaries("ALL",0,compact?20:300,admin):feed.list());
         data.put("archives",db.queryForObject("SELECT COUNT(*) FROM vl_archive",Integer.class));
         return data;
     }
@@ -82,8 +92,12 @@ public class WorkbenchApi {
     @PostMapping("/demo") @ResponseStatus(HttpStatus.ACCEPTED)
     public Plan.Ticket demo(@RequestBody Demo body){return jobs.demo(body.basis(),body.requestId());}
     @GetMapping("/tasks") public Object tasks(HttpServletRequest request,@RequestParam(defaultValue="ALL") String scope,
-            @RequestParam(defaultValue="0") int offset,@RequestParam(defaultValue="41") int limit){
-        return jobs.summaries(scope,offset,limit,access.admin(request));
+            @RequestParam(defaultValue="0") int offset,@RequestParam(defaultValue="41") int limit,
+            @RequestParam(defaultValue="") String q,@RequestParam(defaultValue="") String state){
+        return feed.summaries(scope,offset,limit,access.admin(request),q,state);
+    }
+    @GetMapping("/activity") public Object activity(HttpServletRequest request,@RequestParam(defaultValue="") String job){
+        return feed.activity(access.admin(request),job);
     }
     public record Lookup(String requestId,boolean experiment){}
     @PostMapping("/tasks/lookup") public Object lookup(@RequestBody Lookup lookup,HttpServletRequest request){
@@ -93,11 +107,20 @@ public class WorkbenchApi {
                 "SELECT id FROM vl_job WHERE request_id=?",String.class,lookup.requestId());
         return found.isEmpty()?Map.of():Map.of("id",found.get(0));
     }
-    @GetMapping("/jobs") public Object list(){return jobs.list();}
+    @GetMapping("/jobs") public Object list(){return feed.list();}
     @GetMapping("/jobs/page") public Object page(@RequestParam(defaultValue="ALL") String scope,
-            @RequestParam(defaultValue="0") int offset){return jobs.page(scope,offset,41);}
+            @RequestParam(defaultValue="0") int offset){return feed.page(scope,offset,41);}
     @GetMapping("/jobs/{id}") public Object report(@PathVariable String id,
             @RequestParam(defaultValue="B") String candidate){return reports.report(id,candidate);}
+    @PostMapping("/jobs/{id}/pause") public Object pause(@PathVariable String id,HttpServletRequest request){
+        return control.pause(id,access.admin(request));
+    }
+    @PostMapping("/jobs/{id}/remaining") public Object remaining(@PathVariable String id,HttpServletRequest request){
+        return control.preview(id,access.admin(request));
+    }
+    @PostMapping("/jobs/{id}/resume") public Object resume(@PathVariable String id,@RequestBody BatchControl.Resume resume,HttpServletRequest request){
+        return control.resume(id,resume,access.admin(request));
+    }
     @PostMapping("/jobs/{id}/cancel") public Object cancel(@PathVariable String id){jobs.cancel(id);return Map.of("stopped",true);}
     @PostMapping("/runs/{id}/review") public Object review(@PathVariable String id,@RequestBody Reports.Review review){
         reports.review(id,review);return Map.of("saved",true);

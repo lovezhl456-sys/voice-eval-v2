@@ -1,23 +1,37 @@
+import {openBatch} from './catalog/bulk.js'
 import {resumePath} from './shared/drafts.js'
 import {toolsFor} from './catalog/sets.js'
 import {pcmFile} from './shared/sound.js'
 import {app,$,main,modal,actions,esc,title,link,button,empty,chip,rows,modes,options,dialog,fail,toast,go,save,reset,draft,api,busy,player} from './ui.js'
 
-let query='',filter='',chosenOnly=false,position=0,quick=null
-export function selected(){return draft.samples.map(id=>app.samples.find(x=>x.id===id)).filter(Boolean)}
+const pageSize=40
+let query='',filter='',chosenOnly=false,position=0,quick=null,page=0
+function lookup(ids){
+ const index=new Map(app.samples.map(s=>[s.id,s]))
+ return ids.map(id=>index.get(id)).filter(Boolean)
+}
+export function selected(){return lookup(draft.samples)}
+function firstPage(){page=0;position=0}
+function releasePlan(){
+ if(!draft.basis&&!draft.selection)return
+ draft.basis='';draft.basisSlot='';delete draft.selection
+ draft.targets=[];app.previousTargets=null
+ toast('已改为新的选题，请重新选择系统')
+}
 export function library(open,back){
  const real=new Set(app.samples.map(x=>x.id))
  draft.samples=draft.samples.filter(id=>real.has(id));save()
  const menu=app.sets.filter(g=>!g.paused&&g.samples.every(id=>real.has(id)))
- main.innerHTML=title('用例库','同一录音和评测条件会复用同一条用例。',button('import','导入录音','upload','primary'))+
+ main.innerHTML=title('用例库','同一录音和评测条件会复用同一条用例。',button('batchImport','批量导入','library')+button('import','导入录音','upload','primary'))+
  (menu.length?'<div class="preset"><b>快捷选题</b>'+menu.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':'')+
  (app.samples.length?'<section class="panel"><div class="panelHead"><div class="buttons"><input type="search" id="search" aria-label="搜索录音" placeholder="搜索录音标题或原题号" value="'+esc(query)+'"><select id="kind" aria-label="筛选方式">'+options({'':'所有方式',...Object.fromEntries(Object.entries(modes).filter(([k])=>!['LIVE','DEMO'].includes(k)))},filter)+'</select>'+button('picked',chosenOnly||quick?'显示全部':'只看已选',null,chosenOnly?'selected':'ghost')+'</div><span id="found"></span></div><div id="samples"></div></section><div class="sticky" id="selection"></div>':
  empty('用一段客户录音开始','支持单轮、多轮、插话、附和和静默观察。导入后即可选择系统。',button('import','导入 WAV','upload','primary')))
  if(app.samples.length){
-  $('#search').oninput=e=>{query=e.target.value;position=0;draw()}
-  $('#kind').onchange=e=>{filter=e.target.value;position=0;draw()}
+  $('#search').oninput=e=>{query=e.target.value;firstPage();draw()}
+  $('#kind').onchange=e=>{filter=e.target.value;firstPage();draw()}
   draw()
  }
+ if(open==='batch'){history.replaceState(null,'','#library');openBatch()}
  if(open==='import'){
   const resume=resumePath(back)
   if(!resume)history.replaceState(null,'','#library')
@@ -26,27 +40,35 @@ export function library(open,back){
 }
 function visible(){
  const term=query.trim().toLowerCase()
- const list=quick?quick.map(id=>app.samples.find(s=>s.id===id)).filter(Boolean):app.samples
+ const list=quick?lookup(quick):app.samples
  return list.filter(s=>(!filter||s.mode===filter)&&(!chosenOnly||draft.samples.includes(s.id))&&
- (s.title.toLowerCase().includes(term)||String(s.originalNo??'')===term.replace('#','')))
+ (/^#\d+$/.test(term)?String(s.originalNo)===term.slice(1):s.title.toLowerCase().includes(term)||String(s.originalNo??'')===term))
 }
 function draw(){
  const list=visible()
- $('#found').textContent='共 '+list.length+' 题'
- $('#samples').innerHTML=list.length?rows(['选择','录音与原题号','方式','时长','原声'],list.map(s=>'<tr data-sample="'+s.id+'"><td><input aria-label="选择 '+esc(s.title)+'" type="checkbox" value="'+s.id+'" '+(draft.samples.includes(s.id)?'checked':'')+'></td><td class="name">'+(s.originalNo?chip('#'+s.originalNo):'')+esc(s.title)+'</td><td>'+modes[s.mode]+'</td><td class="num">'+(s.spec.durationMs/1000).toFixed(2)+' s</td><td>'+s.spec.clips.map((h,i)=>player(h,s.title+' 第'+(i+1)+'段')).join('')+'</td></tr>').join(''),'listScroll'):
+ const pages=Math.ceil(list.length/pageSize)
+ page=Math.min(page,Math.max(0,pages-1))
+ const start=page*pageSize
+ const chunk=list.slice(start,start+pageSize)
+ const picked=new Set(draft.samples)
+ $('#found').innerHTML='<span role="status">共 '+list.length+' 题'+(pages>1?' · 第 '+(page+1)+' / '+pages+' 页':'')+'</span>'+
+  (pages>1?'<div class="buttons">'+(page?button('samplePage:prev','上一页',null,'text'):'')+
+    (page+1<pages?button('samplePage:next','下一页',null,'text'):'')+'</div>':'')
+ $('#samples').innerHTML=list.length?rows(['选择','录音与原题号','方式','时长','原声'],chunk.map(s=>'<tr data-sample="'+s.id+'"><td><input aria-label="选择 '+esc(s.title)+'" type="checkbox" value="'+s.id+'" '+(picked.has(s.id)?'checked':'')+'></td><td class="name">'+(s.originalNo?chip('#'+s.originalNo):'')+esc(s.title)+'</td><td>'+modes[s.mode]+'</td><td class="num">'+(s.spec.durationMs/1000).toFixed(2)+' s</td><td>'+s.spec.clips.map((h,i)=>player(h,s.title+' 第'+(i+1)+'段')).join('')+'</td></tr>').join(''),'listScroll'):
  empty('没有找到匹配录音','可清空筛选，已选录音不会丢失。',button('clearSearch','清空筛选'))
  const scroller=$('.listScroll')
  if(scroller){scroller.scrollTop=position;scroller.onscroll=()=>position=scroller.scrollTop}
  $('#samples').onchange=e=>{
   if(e.target.type!=='checkbox')return
   const {value,checked}=e.target
+  if(checked&&draft.samples.length>=400){e.target.checked=false;toast('一次最多 400 题，请分批选择');return}
   if(checked)draft.samples.push(value);else draft.samples=draft.samples.filter(x=>x!==value)
-  if(draft.basis){draft.basis='';delete draft.selection;draft.basisSlot='';toast('手动更换选题后，请重新选择系统')}
+  releasePlan()
   save()
   if(chosenOnly){
-   const i=list.findIndex(s=>s.id===value)
+   const i=chunk.findIndex(s=>s.id===value)
    draw()
-   const boxes=document.querySelectorAll('tbody input')
+   const boxes=document.querySelectorAll('#samples tbody input')
    const next=boxes[Math.min(i,boxes.length-1)]||$('button[data-act="picked"]')
    next?.focus({preventScroll:true})
   }else selection()
@@ -57,11 +79,22 @@ function selection(){
  const n=draft.samples.length
  $('#selection').innerHTML='<div class="buttons"><strong>已选 '+n+' 题</strong>'+button('pickAll','全选筛选结果',null,'text')+button('clearPick','清空',null,'text')+'</div><div class="buttons">'+(n?button('saveSet','保存为题集','sets')+button('evaluate','评测已选','arrow','primary'):'<button class="primary" disabled>评测已选</button>')+'</div>'
 }
-export function clearLibrary(){ query='';filter='';chosenOnly=false;quick=null;position=0}
+actions.samplePage=direction=>{
+ page=Math.max(0,page+(direction==='next'?1:-1))
+ position=0;draw()
+ const first=$('#samples tbody input')
+ if(first){first.focus({preventScroll:true});$('#found').scrollIntoView({block:'nearest'})}
+}
+export function clearLibrary(){query='';filter='';chosenOnly=false;quick=null;firstPage()}
 actions.clearSearch=()=>{clearLibrary();library();$('#search')?.focus()}
-actions.picked=()=>{chosenOnly=quick?false:!chosenOnly;quick=null;position=0;library()}
-actions.pickAll=()=>{draft.samples=[...new Set([...draft.samples,...visible().map(s=>s.id)])];draft.basis='';delete draft.selection;save();draw()}
-actions.clearPick=()=>{draft.samples=[];draft.basis='';delete draft.selection;chosenOnly=false;quick=null;save();library()}
+actions.picked=()=>{chosenOnly=quick?false:!chosenOnly;quick=null;firstPage();library()}
+actions.pickAll=()=>{
+ const ids=[...new Set([...draft.samples,...visible().map(s=>s.id)])]
+ if(ids.length>400){toast('合计 '+ids.length+' 题，一次最多 400 题。请缩小筛选范围。');return}
+ if(ids.length!==draft.samples.length)releasePlan()
+ draft.samples=ids;save();draw()
+}
+actions.clearPick=()=>{releasePlan();draft.samples=[];chosenOnly=false;quick=null;firstPage();save();library()}
 actions.evaluate=()=>{if(draft.mode==='INBOUND')draft.mode='DIRECT';save();go('new')}
 actions.use=id=>{
  const g=app.sets.find(s=>s.id===id)
@@ -96,7 +129,11 @@ actions.import=resume=>{
    const s=await api('samples',body)
    app.samples=[s,...app.samples.filter(x=>x.id!==s.id)]
    if(resume){app.opener={route:resume,id:s.id};modal.close();return}
-   draft.samples=[...new Set([...draft.samples,s.id])];draft.basis='';delete draft.selection;save()
+   if(!draft.samples.includes(s.id)&&draft.samples.length>=400){
+    modal.close();clearLibrary();library();toast('已入库。本次已选满 400 题，未追加到评测。');return
+   }
+   releasePlan()
+   draft.samples=[...new Set([...draft.samples,s.id])];save()
    modal.close();clearLibrary();library();toast('已选中「'+s.title+'」')
   })
  }

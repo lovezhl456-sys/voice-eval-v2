@@ -61,3 +61,5 @@ jobs:
           node tests/microphone.cjs
           node tests/decisions.mjs
           node tests/convenience.cjs
+          node tests/operations.mjs
+          node tests/evolution.cjs

@@ -5,6 +5,7 @@ const {randomUUID}=require('node:crypto')
 const tone=require('./support/tone.cjs')
 const root=process.env.TEST_URL
 assert.ok(/^http:\/\/127\.0\.0\.1:\d+\/[a-z0-9-]+\/$/.test(root),'请显式指定 TEST_URL')
+assert.ok(!['8761','8769','8080'].includes(new URL(root).port),'请使用隔离测试实例')
 const key=randomUUID().slice(0,8)
 
 async function verify(browser){
@@ -73,7 +74,11 @@ async function verify(browser){
  await next.locator('dialog input[name=name]').fill('本机回声 '+key)
  await next.locator('dialog input[name=revision]').fill('v2')
  await command('保存版本').click()
- await next.getByText('新版本',{exact:true}).waitFor()
+ const checked=next.locator('#systemChoice label:has(input:checked)')
+ await checked.getByText('候选 B',{exact:true}).waitFor()
+ assert.equal(await checked.count(),1)
+ assert.match(await checked.innerText(),/v2/)
+ assert.equal(await next.locator('a[href="#report/'+baseline.split('/').at(-1)+'"]').count(),1)
  await command('预检并确认').click()
  await command('提交到后端').click()
  await next.getByText('1 组同题',{exact:true}).waitFor()

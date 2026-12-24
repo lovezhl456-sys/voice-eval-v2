@@ -1,4 +1,6 @@
 import {app,$,main,modal,actions,esc,title,link,button,empty,chip,rows,state,active,options,dialog,toast,go,reset,api,busy,player,millis,routes,outcomes,icon} from './ui.js'
+import {saveRecipe} from './tasks/recipes.js'
+import {controls} from './tasks/controls.js'
 import {bindDraft} from './shared/drafts.js'
 import {setDialog} from './library.js'
 
@@ -22,8 +24,8 @@ function showProgress(r){
  const demo=r.scope==='DEMO'
  const done=r.finished
  return '<section class="panel pad"><div class="spread"><h2>'+state(r.status)+' '+done+' / '+r.total+' 通</h2>'+
- (r.status==='STOPPING'?'':button('stop','停止任务',null,'danger'))+'</div><progress max="'+r.total+'" value="'+done+'"></progress><p>'+
- (r.mode==='INBOUND'&&r.status==='RUNNING'?'正在等待或处理来电。请在任务开始的 60 秒内拨入分机 '+app.phone.extension+'。':
+ '<div class="buttons">'+controls(r)+'</div>'+'</div><progress max="'+r.total+'" value="'+done+'"></progress><p>'+
+ (['PAUSED','PAUSING'].includes(r.status)?esc(r.notice):r.mode==='INBOUND'&&r.status==='RUNNING'?'正在等待或处理来电。请在任务开始的 60 秒内拨入分机 '+app.phone.extension+'。':
  r.status==='QUEUED'?'任务已经保存在队列中，轮到时自动开始。':'后台正在执行，你可以离开页面，稍后从评测任务返回。')+'</p></section>'
 }
 export async function loadReport(id,initial,rev,refresh=false){
@@ -31,13 +33,15 @@ export async function loadReport(id,initial,rev,refresh=false){
  const r=await api('jobs/'+encodeURIComponent(id)+'?candidate='+encodeURIComponent(choice))
  if(app.revision!==rev)return
  const updating=report?.id===id && refresh
+ app.reportState={id:r.id,status:r.status,done:r.finished}
  report=r;filter=updating?filter:(initial||'all').split('?')[0]
- const demo=r.scope==='DEMO',live=r.scope==='LIVE',two=r.paired,running=active(r.status)
+ const demo=r.scope==='DEMO',live=r.scope==='LIVE',two=r.paired,running=active(r.status)||r.status==='PAUSED'
  const reg=r.rows.filter(regression),fixed=r.rows.filter(x=>x.change==='FIXED')
  const canReuse=['COMPLETED','PARTIAL'].includes(r.status)
  const first=r.rows[0]
  let actionsHtml=demo?button('own','换成我的录音','upload','primary'):live?link('phone','电话接入','phone'):button('repeat','再次评测','repeat')
  if(!demo&&!live&&canReuse)actionsHtml+=button('compare','用此结果做基线','add','primary')
+ if(app.admin&&r.scope==='FIXED'&&!r.plan.basis&&!r.plan.selection&&!running)actionsHtml+=button('saveFromReport','保存为方案','sets')
  const tips=demo?'<div class="hint demo">'+chip('离线示例','blue')+' 合成提示音与时序仅用于演示，不代表真实模型成绩。'+(r.plan.basis?'本次只复测上一版的退步项。':'候选版有意模拟一次超时、一次答错和两次迟答。')+'</div>':''
  const variants=r.plan.targets.length>2?'<div class="tabs">'+r.plan.targets.slice(1).map((id,i)=>{
   const letter=String.fromCharCode(66+i)
@@ -113,14 +117,23 @@ actions.seek=(ms,el)=>{
  if(a){a.currentTime=Math.max(0,ms/1000-.6);return a.play()}
 }
 actions.filter=k=>{filter=k;history.replaceState(null,'','#report/'+report.id+'/'+k+'?vs='+report.candidate);draw();$('#filters .selected')?.focus({preventScroll:true})}
-actions.stop=()=>dialog('停止当前任务？','<p>已完成的记录会保留。停止后不会自动重拨。</p><div class="buttons end">'+button('close','继续执行')+button('stopNow','确认停止',null,'danger')+'</div>')
-actions.stopNow=async()=>{await api('jobs/'+report.id+'/cancel',{});modal.close();go('report/'+report.id)}
 actions.regSet=()=>setDialog(unique(report.rows.filter(regression)),report.id,report.title.slice(0,80)+' · 退步项')
 function rerun(items,basis,keep){
  const p=report.plan
- reset({title:p.title.slice(0,124)+' · 复测',samples:unique(items),mode:p.mode,repeats:p.repeats,
-   targets:keep?p.targets:[],basis:basis?report.id:'',basisSlot:basis?(report.paired?report.candidate:'A'):''})
+ const samples=unique(items)
+ const partial=items.length<samples.length*p.repeats
+ const slot=report.paired?report.candidate:'A'
+ const target=items[0]&&side(items[0])?.target
+ const follow=basis||partial
+ if(partial&&!['COMPLETED','PARTIAL'].includes(report.status))throw new Error('请先从原报告复测未完成项')
+ reset({title:p.title.slice(0,124)+' · 复测',samples,mode:p.mode,repeats:p.repeats,
+   targets:keep?(partial?[target]:p.targets):[],basis:follow?report.id:'',basisSlot:follow?slot:'',
+   ...(partial?{selection:{job:report.id,runs:items.map(x=>side(x).id)}}:{})})
  go('new')
+}
+actions.saveFromReport=()=>{
+ const {title,mode,samples,targets,repeats}=report.plan
+ saveRecipe({title,mode,samples,targets,repeats})
 }
 actions.repeat=()=>rerun(report.rows,false,true)
 actions.compare=()=>rerun(report.rows,true,false)

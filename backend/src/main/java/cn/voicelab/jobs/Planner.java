@@ -53,9 +53,10 @@ public class Planner {
         String basis=input.basis()==null?"":input.basis();
         String slot=input.basisSlot()==null?"":input.basisSlot();
         if(incoming)require(total==1 && basis.isEmpty(),"自然来电单独记录，不能作为同题对比");
+        Plan base=null;
         if(!basis.isEmpty()){
             require(systemIds.size()==1 && slot.matches("[A-E]"),"请选择一个有效的基线版本");
-            Plan base=get(basis);
+            base=get(basis);
             require(base.mode().equals(mode) && base.scope().equals(scope) && base.samples().containsAll(ids)
                     && base.repeats()==repeats,"请沿用基线的录音、线路和重复次数");
             Integer available=db.queryForObject("""
@@ -68,8 +69,11 @@ public class Planner {
         String routeHash=Json.digest(new TreeMap<>(phones.route(mode)));
         require(input.selection()==null || (scope.equals("FIXED") && input.selection().job()!=null),
                 "示例与自然来电不能按项补跑");
-        List<Plan.Step> steps=input.selection()==null ? Schedule.all(ids,systemIds,repeats,!basis.isBlank()) :
-                schedule.select(input,get(input.selection().job()),basis,slot,routeHash);
+        List<Plan.Step> steps;
+        if(input.selection()!=null)steps=schedule.select(input,get(input.selection().job()),basis,slot,routeHash);
+        else if(base!=null && base.steps()!=null && base.steps().stream().filter(s->s.slot().equals(input.basisSlot())).count()<base.samples().size()*repeats)
+            steps=Schedule.follow(base.steps(),slot,ids,systemIds.get(0));
+        else steps=Schedule.all(ids,systemIds,repeats,!basis.isBlank());
         total=(int)steps.stream().filter(s->!s.reuse()).count();
         List<Sample> samples=ids.stream().map(library::get).toList();
         for(var s:samples) {

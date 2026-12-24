@@ -12,8 +12,8 @@ if jar tf backend/target/voice-eval.jar | grep -Eq '(legacy/|[.]py$|[.]sqlite|[.
   echo '发现不应进入运行包的历史或本地文件' >&2; exit 1
 fi
 if [ -n "${TEST_URL:-}" ]; then
-  node tests/contracts.mjs
   node tests/browser.cjs
+  node tests/contracts.mjs
   node tests/retry.mjs
   node tests/acceptance.mjs
   node tests/experiments.mjs
@@ -22,4 +22,6 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/microphone.cjs
   node tests/decisions.mjs
   node tests/convenience.cjs
+  node tests/operations.mjs
+  node tests/evolution.cjs
 fi

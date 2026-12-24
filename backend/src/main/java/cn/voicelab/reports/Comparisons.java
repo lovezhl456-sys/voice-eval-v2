@@ -18,7 +18,7 @@ public class Comparisons {
         boolean timingOnly(){return "TIMING".equals(assessment);}
         boolean strict(){return "STRICT".equals(hearingPolicy);}
     }
-    public record Request(List<Line> lines,Gate gate,String suite) {}
+    public record Request(List<Line> lines,Gate gate,String suite,String range) {}
     public record Cell(String key,String title,String suite,String mode,int round,List<Entry> calls,List<String> changes) {}
     private final BatchSource source;
     public Comparisons(BatchSource source){this.source=source;}
@@ -27,20 +27,33 @@ public class Comparisons {
     public Map<String,Object> analyze(Request q){
         require(q!=null && q.lines()!=null && q.lines().size()>=2 && q.lines().size()<=5 &&
                 new HashSet<>(q.lines()).size()==q.lines().size(),"请选 2 至 5 个不同的批次和版本组合");
-        var batches=q.lines().stream().map(source::load).toList();
+        var batches=source.loadAll(q.lines());
         var gate=q.gate()==null?new Gate(20,80,0,5,0,300,null,null,null,null):q.gate();
         require(Set.of("CONTENT","TIMING").contains(gate.assessment()) &&
                 Set.of("STRICT","COVERAGE").contains(gate.hearingPolicy()),"请选择验收范围和听评规则");
         require(gate.minInputs()>0 && gate.regressions()>=0 && gate.latencyDeltaMs()>=0 &&
                 (gate.maxCost()==null||gate.maxCost()>=0) && (gate.minHearing()==null||gate.minHearing()>=0) &&
                 List.of(gate.passPct(),gate.failurePct(),gate.unknownPct()).stream().allMatch(x->x>=0&&x<=100),"验收门槛超出范围");
-        return compare(batches,gate,Objects.toString(q.suite(),""));
+        String range=Objects.toString(q.range(),"ALL");
+        require(Set.of("ALL","FOLLOWUP").contains(range),"不支持的对比范围");
+        return compare(batches,gate,Objects.toString(q.suite(),""),range);
     }
 
     static Map<String,Object> compare(List<Batch> batches,Gate gate,String suite){
+        return compare(batches,gate,suite,"ALL");
+    }
+
+    static Map<String,Object> compare(List<Batch> batches,Gate gate,String suite,String range){
+        Batch firstBatch=batches.get(0),second=batches.get(1);
+        boolean linked=batches.size()==2 && firstBatch.line().equals(second.basis());
+        boolean follow="FOLLOWUP".equals(range);
+        require(!follow||linked,"复测必须选择原任务中指定的对照版本与复测版本");
+        if(follow)require(firstBatch.items().keySet().containsAll(second.items().keySet()),
+                "原始输入和轮次不一致，请改用完整范围核对");
         var keys=new LinkedHashSet<String>();
         var suites=new TreeSet<String>();
         for(var b:batches)b.items().forEach((k,e)->{
+            if(follow && !second.items().containsKey(k))return;
             suites.add(e.suite());
             if(suite.isBlank()||suite.equals(e.suite()))keys.add(k);
         });
@@ -69,9 +82,16 @@ public class Comparisons {
         boolean compatible=batches.stream().allMatch(b->b.scope().equals("FIXED") &&
                 b.mode().equals(batches.get(0).mode()) && b.rule().equals(batches.get(0).rule()) &&
                 b.route().equals(batches.get(0).route()) && !"未知".equals(b.route()));
+        int excluded=linked?firstBatch.items().size()-second.items().size():0;
+        boolean local=follow&&excluded>0;
         var columns=new ArrayList<Map<String,Object>>();
         for(int i=0;i<batches.size();i++){
             var summary=column(i,batches.get(i),rows,waits.get(i),waits.get(0),gate,compatible,demo);
+            if(i>0&&compatible&&(local||!suite.isBlank())){
+                var decision=summary.get("decision").toString();
+                if(decision.equals("通过")||decision.equals("时序通过"))
+                    summary.put("decision",(local?"复测范围":"题组")+decision);
+            }
             columns.add(summary);
         }
         var result=new LinkedHashMap<String,Object>();
@@ -79,6 +99,9 @@ public class Comparisons {
         result.put("commonTurns",waits.get(0).size());result.put("gate",gate);
         result.put("demo",demo);result.put("compatible",compatible);result.put("suites",suites);result.put("suite",suite);
         // 绑定已生效参数、所有对比行和最新听评修订。备注改动即使不改变分数也会使旧确认失效。
+        result.put("range",range);result.put("linked",linked);
+        result.put("baselineCount",firstBatch.items().size());result.put("followUpCount",linked?second.items().size():null);
+        result.put("excluded",Math.max(0,excluded));result.put("local",local);
         result.put("revision",Json.digest(result));
         return result;
     }
@@ -140,7 +163,7 @@ public class Comparisons {
             if(rejections>0)blocks.add(rulings>0?"人工裁决不通过":"人工听评不通过");
         }
         if(missing>0 || entries.stream().anyMatch(e->e.status().equals("CANCELLED")))pending.add("存在缺测或取消");
-        if(waits.isEmpty())pending.add("无共同有效话轮");
+        if(waits.isEmpty()&&needsAnswer>0)pending.add("无共同有效话轮");
         if(100d*Math.max(ambiguous,unknown)>gate.unknownPct()*n)pending.add("待核比例超限");
         if(gate.minHearing()!=null&&reviewed<gate.minHearing())pending.add("听评覆盖不足");
         if(gate.maxCost()!=null){

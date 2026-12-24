@@ -28,16 +28,16 @@ public class Dispatcher {
     private final Library library;
     private final Targets targets;
     private final AudioStore audio;
-    private final Planner planner;
+    private final BatchControl batches;
     private final Playback playback;
     private final LabQueue lab;
     private volatile boolean closing;
 
     public Dispatcher(JdbcTemplate db,TransactionTemplate tx,Library library,Targets targets,AudioStore audio,
-                      Planner planner,Playback playback,LabQueue lab){
+                      BatchControl batches,Playback playback,LabQueue lab){
         this.lab=lab;
         this.db=db;this.tx=tx;this.library=library;this.targets=targets;this.audio=audio;
-        this.planner=planner;this.playback=playback;
+        this.batches=batches;this.playback=playback;
     }
 
     @EventListener(ContextClosedEvent.class) void close() {closing=true;}
@@ -67,7 +67,7 @@ public class Dispatcher {
                         """,String.class);
                     if(waiting.isEmpty()) return null;
                     String next=waiting.get(0);
-                    db.update("UPDATE vl_job SET status='RUNNING',started=NOW(3),notice='' WHERE id=?",next);
+                    db.update("UPDATE vl_job SET status='RUNNING',started=COALESCE(started,NOW(3)),notice='' WHERE id=?",next);
                     return next;
                 });
                 if(id!=null) execute(id,c);
@@ -84,12 +84,12 @@ public class Dispatcher {
     }
 
     private void recover(){
-        var ids=db.queryForList("SELECT id FROM vl_job WHERE status IN ('RUNNING','STOPPING')",String.class);
+        var ids=db.queryForList("SELECT id FROM vl_job WHERE status IN ('RUNNING','STOPPING','PAUSING')",String.class);
         for(String id:ids)finish(id,"INTERRUPTED","服务中断，已保存完成项。请核对后再复测未完成项");
     }
 
     private boolean stopping(String id) {
-        return closing || !"RUNNING".equals(db.queryForObject("SELECT status FROM vl_job WHERE id=?",String.class,id));
+        return closing || !Set.of("RUNNING","PAUSING").contains(db.queryForObject("SELECT status FROM vl_job WHERE id=?",String.class,id));
     }
 
     private BooleanSupplier stopSignal(String id,Connection lock){
@@ -113,40 +113,34 @@ public class Dispatcher {
     private void execute(String id,Connection lock){
         var stop=stopSignal(id,lock);
         try {
-            Plan plan=planner.get(id);
-            var checked=planner.preview(plan.input(),plan.scope().equals("DEMO"),false);
-            Problem.require(checked.signature().equals(plan.signature()),"系统或线路配置发生变化，请重新预检");
-            if(plan.external()) {
-                Integer confirmed=db.queryForObject("""
-                    SELECT COUNT(*) FROM vl_authorization
-                    WHERE job_id=? AND signature=? AND reserved=? AND budget>=reserved
-                    """,Integer.class,id,plan.signature(),plan.estimate());
-                Problem.require(confirmed!=null && confirmed==1,"未找到匹配的材料外发与费用授权");
-            }
+            Plan plan=batches.validated(id);
             var rows=db.query("""
                 SELECT id,sample_id,target_id FROM vl_run WHERE job_id=? AND status='QUEUED' ORDER BY ordinal_no
                 """,(r,n)->new Item(r.getString(1),r.getString(2),r.getString(3)),id);
-            int failures=0, consecutive=0;
+            // 重新排队不能绕过连续两通失败的保护。
+            var last=db.queryForList("""
+                SELECT status FROM vl_run WHERE job_id=? AND reused_id IS NULL AND status IN ('DONE','FAILED')
+                ORDER BY ordinal_no DESC LIMIT 1
+                """,String.class,id);
+            int consecutive=last.contains("FAILED")?1:0;
             for(var row:rows) {
-                if(stopping(id) || stop.getAsBoolean())throw new CancellationException();
-                if(db.update("UPDATE vl_run SET started_at=NOW(3),status='RUNNING' WHERE id=? AND status='QUEUED'",row.id())!=1)
-                    throw new CancellationException();
+                if(stop.getAsBoolean())throw new CancellationException();
+                if(!claimCall(id,row.id()))return;
                 var target=targets.get(row.target());
                 targets.check(target);
                 Recording run=playback.run(library.get(row.sample()),target,plan.mode(),stop);
                 if(stop.getAsBoolean() || stopping(id))throw new CancellationException();
                 save(row.id(),run);
                 if(run.observation().verdict().equals("ERROR")) {
-                    failures++;consecutive++;
+                    consecutive++;
                     if(target.external() && consecutive>=2 && row!=rows.get(rows.size()-1)){
                         finish(id,"INTERRUPTED","连续两通失败，已停止新增请求。请检查线路后再继续");
                         return;
                     }
                 }else consecutive=0;
             }
-            int other=db.queryForObject("SELECT COUNT(*) FROM vl_run WHERE job_id=? AND reused_id IS NOT NULL AND status<>'DONE'",
+            int missing=db.queryForObject("SELECT COUNT(*) FROM vl_run WHERE job_id=? AND status<>'DONE'",
                     Integer.class,id);
-            int missing=failures+other;
             finish(id,missing==0?"COMPLETED":missing==plan.steps().size()?"FAILED":"PARTIAL",
                     missing==0?"":missing+" 通未完成，包括未选择补跑的记录");
         }catch(CancellationException ex){
@@ -155,6 +149,21 @@ public class Dispatcher {
             LOG.warn("评测中断，异常类型 {}", e.getClass().getSimpleName());
             finish(id,"INTERRUPTED",Problem.reason(e));
         }
+    }
+
+    // 领下一通和请求暂停按同一个任务行加锁。媒体执行不持有事务。
+    private boolean claimCall(String job,String run){
+        return Boolean.TRUE.equals(tx.execute(s->{
+            String state=db.queryForObject("SELECT status FROM vl_job WHERE id=? FOR UPDATE",String.class,job);
+            if("PAUSING".equals(state)){
+                db.update("UPDATE vl_job SET status='PAUSED',notice='已暂停，继续时将从下一通开始' WHERE id=?",job);
+                return false;
+            }
+            if(!"RUNNING".equals(state)||closing||
+                    db.update("UPDATE vl_run SET started_at=NOW(3),status='RUNNING' WHERE id=? AND status='QUEUED'",run)!=1)
+                throw new CancellationException();
+            return true;
+        }));
     }
 
     private void save(String id,Recording run){
@@ -174,7 +183,7 @@ public class Dispatcher {
             db.update("""
                 UPDATE vl_job SET notice=IF(status='STOPPING','已停止，完成的通话仍可查看',?),
                 ended=NOW(3),status=IF(status='STOPPING','CANCELLED',?)
-                WHERE id=? AND status IN ('RUNNING','STOPPING')
+                WHERE id=? AND status IN ('RUNNING','STOPPING','PAUSING')
                 """,notice,state,id);
             db.update("""
                 UPDATE vl_run SET status='CANCELLED' WHERE job_id=? AND status IN ('QUEUED','RUNNING')
