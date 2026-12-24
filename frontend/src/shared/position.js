@@ -19,7 +19,8 @@ export function restoreRow(main){
  box.scrollTop+=link.getBoundingClientRect().top-box.getBoundingClientRect().top-mark.offset
  window.scrollTo(0,mark.y)
  link.focus({preventScroll:true})
- const rect=link.getBoundingClientRect()
- if(rect.bottom>innerHeight||rect.top<0||rect.bottom>box.getBoundingClientRect().bottom||rect.top<box.getBoundingClientRect().top)
-  link.scrollIntoView({block:'center',inline:'nearest'})
+ // scrollTop 按像素取整，行坐标可含小数。边缘舍入不足一像素时保留原位置。
+ const rect=link.getBoundingClientRect(),bounds=box.getBoundingClientRect()
+ if(rect.bottom>Math.min(innerHeight,bounds.bottom)+1||rect.top<Math.max(0,bounds.top)-1)
+  link.scrollIntoView({block:'nearest',inline:'nearest'})
 }
