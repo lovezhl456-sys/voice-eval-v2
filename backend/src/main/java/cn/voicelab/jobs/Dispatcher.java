@@ -2,6 +2,7 @@ package cn.voicelab.jobs;
 
 import cn.voicelab.audio.*;
 import cn.voicelab.lab.LabQueue;
+import cn.voicelab.labeling.LabelRunner;
 import cn.voicelab.common.*;
 import cn.voicelab.evaluation.*;
 import cn.voicelab.library.Library;
@@ -32,10 +33,12 @@ public class Dispatcher {
     private final Playback playback;
     private final RunPermission permission;
     private final LabQueue lab;
+    private final LabelRunner labeling;
     private volatile boolean closing;
 
     public Dispatcher(JdbcTemplate db,TransactionTemplate tx,Library library,Targets targets,AudioStore audio,
-                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission){
+                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission,LabelRunner labeling){
+        this.labeling=labeling;
         this.permission=permission;
         this.lab=lab;
         this.db=db;this.tx=tx;this.library=library;this.targets=targets;this.audio=audio;
@@ -53,6 +56,7 @@ public class Dispatcher {
             if(!lock(c,"SELECT GET_LOCK(?,0)",name))return null;
             try {
                 recover();
+                labeling.recover();
                 if(lab.dispatch(new BooleanSupplier(){
                     long check;
                     public boolean getAsBoolean(){
@@ -73,6 +77,7 @@ public class Dispatcher {
                     return next;
                 });
                 if(id!=null) execute(id,c);
+                else if(!closing)labeling.dispatch(()->closing);
             } finally {lock(c,"SELECT RELEASE_LOCK(?)",name);}
             return null;
         });

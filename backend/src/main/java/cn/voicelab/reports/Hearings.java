@@ -36,7 +36,7 @@ public class Hearings {
         if(blind)checkPanel(panel,id);
         var list=db.queryForList("""
              SELECT r.id,r.reused_id,r.caller,r.assistant,r.mixed,r.result,r.status,s.spec->>'$.expected' expected,s.spec->>'$.rule' ruleInfo,
-             s.mode,s.title,r.round_no roundNo,j.title batch,r.slot,r.job_id job,s.id sample
+             s.mode,s.title,s.source,r.round_no roundNo,j.title batch,r.slot,r.job_id job,s.id sample
              FROM vl_run r JOIN vl_sample s ON s.id=r.sample_id JOIN vl_job j ON j.id=r.job_id WHERE r.id=?
              """,id);
         if(list.isEmpty())throw new Problem(404,"找不到这通录音");

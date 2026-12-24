@@ -1,5 +1,6 @@
 import {app,$,main,modal,actions,esc,icon,empty,button,link,api,go,busy,active,requestId,toast} from './ui.js'
 import {labels} from './catalog/labels.js'
+import {releaseListen} from './labeling/listen.js'
 import {replay} from './analysis/replay.js'
 import {roles} from './lab/roles.js'
 import {study} from './lab/study.js'
@@ -89,6 +90,7 @@ function schedule(current,id,rev,prior=null){
 }
 async function route(){
  const rev=++app.revision
+ releaseListen()
  main.setAttribute('aria-busy','true')
  main.inert=true
  clearTimeout(poll)

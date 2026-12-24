@@ -42,13 +42,14 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.5.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.6.0");
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}
-    private record SampleRef(String id,String title,String mode,String source,Integer originalNo,AudioRefs spec){
+    private record SampleRef(String id,String title,String mode,String source,Integer originalNo,AudioRefs spec,boolean fromLabel){
         SampleRef(Sample s){this(s.id(),s.title(),s.mode(),s.source(),s.originalNo(),
-                new AudioRefs(s.spec().clips(),s.spec().durationMs()));}
+                new AudioRefs(s.spec().clips(),s.spec().durationMs()),
+                "USER".equals(s.source())&&s.spec().rule()!=null&&s.spec().rule().contains("\"labelEvent\""));}
     }
 
     @GetMapping("/bootstrap") public Object bootstrap(HttpServletRequest request,@RequestParam(defaultValue="false") boolean unified,

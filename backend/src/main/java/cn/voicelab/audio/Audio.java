@@ -13,7 +13,12 @@ public final class Audio {
     public static short[] decode(byte[] file) {return decode(file,MAX_SEC);}
 
     public static short[] annotationTrack(byte[] file){return decode(file,1500);}
-    static short[] decode(byte[] file,int maxSeconds) {
+    public static short[] labelInput(byte[] file){
+        require(file!=null&&file.length>0,"请选择主音轨");
+        return decode(file,480,true);
+    }
+    static short[] decode(byte[] file,int maxSeconds) {return decode(file,maxSeconds,false);}
+    private static short[] decode(byte[] file,int maxSeconds,boolean requireMono) {
         require(file.length >= 44 && file.length <= (maxSeconds>480?48:16) * 1024 * 1024, "WAV 录音为空、过短或超过 16 MB");
         ByteBuffer b = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN);
         require(b.getInt() == 0x46464952 && b.getInt() == file.length - 8 && b.getInt() == 0x45564157,
@@ -26,6 +31,7 @@ public final class Audio {
             if (chunk == 0x20746d66) {
                 require(length >= 16 && b.getShort() == 1, "仅支持 PCM 16 位 WAV 录音");
                 channels = b.getShort();
+                require(!requireMono || channels==1,"请先按客户和对侧拆成独立单声道，不要将两个声道混在一起");
                 rate = b.getInt();
                 b.getInt();
                 require((channels == 1 || channels == 2) && rate >= 8000 && rate <= 48000

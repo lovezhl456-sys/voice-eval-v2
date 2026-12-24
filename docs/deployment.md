@@ -1,6 +1,6 @@
 # V9 的安装、升级与回退
 
-推荐一个使用者独立部署一个实例。用户只通过浏览器操作，服务进程不会启动 Codex、Python 后端、原中控、系统代理或语音模型。
+推荐一个使用者独立部署一个实例。用户通过浏览器操作。基础部署只需 Java 与 MySQL。需要离线语音预标时，可让启动脚本同时管理一个独立的本机计算进程。
 
 ## 原生部署
 
@@ -59,6 +59,18 @@ WHERE s.schema_name=DATABASE() AND c.table_name='vl_job' AND c.column_name='id';
 ```
 
 若两列不同，先在隔离库按原表的排序规则恢复和检查迁移。不要在正式库试改历史迁移文件。关闭开关无需删除计划、任务和结果。回退程序前还需处理待确认、暂停及已排队的回归任务，防止旧版执行器跳过新的逐通授权检查。
+
+## 本机预标
+
+默认不启用语音模型，手工、基础分段、人工复核和转用例可直接使用。可选处理器适用于已有 MLX 环境的 Apple 芯片 Mac，仓库和 JAR 不含权重、环境或音频。常规容器也不自带此环境。
+
+1. 准备本机 Python 3.11 或更高版本，已有可用的 NumPy、PyTorch、silero-vad、onnxruntime、transformers、mlx、mlx-audio。SenseVoice 定位还需 sherpa-onnx。准备已获授权的离线模型，不在服务启动时下载。
+2. 在版本库以外准备本账户所有、无组或其他用户写权限的 JSON 配置，建议权限 `600`。填写真实绝对路径。`asr` 为 MLX Qwen3-ASR 目录，`endpoint` 为 Smart Turn v3.2 CPU ONNX 文件。可省略 `sense` 和 `indonesian`，分别对应有 model.int8.onnx 与 tokens.txt 的 SenseVoice 目录、带 config.json、vocab.json 和 pytorch_model.bin 的印尼语 Wav2Vec2 CTC 目录。只选用可信权重。
+3. 运行前设置 `VOICE_LABEL_PYTHON` 为环境中 Python 可执行文件的绝对路径，`VOICE_LABEL_CONFIG` 为上述配置路径。默认处理器入口为 `label-worker/server.py`。使用分版本应用副本时，将 server.py、predict.py、alignment.py 一同复制到同一私有目录，并将 `VOICE_LABEL_SERVER` 指向对应的 server.py。用 `./deploy/start.sh` 启动。
+4. 启动器创建专属的本机套接字目录，计算进程不继承数据库凭据。进入语料标注查看连接状态。连接状态只说明本机套接字已就绪，首次预标才加载权重。用一段有权使用的录音验证分段、转写和试听位置。模型出错时检查服务日志，已保存的片段保留。CPU、内存和首次加载时间会影响排队。
+5. 停止服务后处理器随主进程关闭。取消 `VOICE_LABEL_CONFIG` 后重新启动即回到基础部署。请勿对外转发套接字。预标只在本机计算，后续将用例送至外部系统仍需评测授权。
+
+V9.6 的 Flyway V7 新增三张表。升级前保存现有数据库、配置及可运行包，先在隔离实例核对原标注载入和旧业务数据。回退时使用配套的库版本，先保存切换后新增的任务及审核内容。
 
 ## 升级与回退
 

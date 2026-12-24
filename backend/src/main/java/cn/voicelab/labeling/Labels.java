@@ -19,7 +19,7 @@ public class Labels {
     public record Import(String name,String lang,String split,String rights,boolean allowed,String assignee,List<String> samples){}
     public record Word(String word,int start,int end){}
     public record Segment(int startMs,int endMs,String text,String intent,String tail,String notes,String status,List<Word> words){}
-    public record Edit(int version,int index,Segment item,String assignee){}
+    public record Edit(int version,int index,Segment item,String assignee,String action,Integer untilMs,String task,Integer suggestion){}
     private final JdbcTemplate db;
     private final AudioStore audio;
     private final Library library;
@@ -28,7 +28,10 @@ public class Labels {
         return db.queryForList("""
             SELECT a.id,a.title,a.version,a.created,a.payload->>'$.batch' batch,a.payload->>'$.lang' lang,
              a.payload->>'$.split' splitName,a.payload->>'$.assignee' assignee,a.payload->>'$.source' sourceId,
-             JSON_LENGTH(a.payload->'$.items') total,
+             JSON_LENGTH(a.payload->'$.items') total,LENGTH(a.payload->>'$.other')>0 paired,
+             (SELECT count(*) FROM vl_label_case x WHERE x.annotation_id=a.id) caseCount,
+             (SELECT COUNT(*) FROM JSON_TABLE(a.payload,'$.items[*]' COLUMNS(st VARCHAR(25) PATH '$.status')) e
+                WHERE st IN ('timing','approved','transcribed','excluded')) reviewed,
              (SELECT COUNT(*) FROM JSON_TABLE(a.payload,'$.items[*]' COLUMNS(st VARCHAR(25) PATH '$.status')) e
                 WHERE st='approved') complete
             FROM vl_annotation a JOIN (SELECT id,MAX(version) v FROM vl_annotation WHERE kind='annotation' GROUP BY id) b
@@ -39,7 +42,7 @@ public class Labels {
         ObjectNode payload=get(id,version,false);
         return Map.of("data",payload,"versions",db.queryForList("SELECT version,created FROM vl_annotation WHERE id=? ORDER BY version DESC",id));
     }
-    private ObjectNode get(String id,int version,boolean lock){
+    ObjectNode get(String id,int version,boolean lock){
         var list=db.queryForList("SELECT version,payload FROM vl_annotation WHERE kind='annotation' AND id=? AND (?=0 OR version=?) ORDER BY version DESC LIMIT 1"+
                 (lock?" FOR UPDATE":""),id,version,version);
         if(list.isEmpty())throw new Problem(404,"未找到标注版本");
@@ -48,7 +51,7 @@ public class Labels {
         payload.put("version",((Number)row.get("version")).intValue());
         return payload;
     }
-    private void append(ObjectNode r,int version){
+    void append(ObjectNode r,int version){
         db.update("INSERT INTO vl_annotation(id,kind,title,version,payload) VALUES(?,'annotation',?,?,?)",
             r.path("id").asText(),r.path("title").asText(),version,Json.write(r));
     }
@@ -62,34 +65,44 @@ public class Labels {
             var s=library.get(key);
             require(s.source().equals("USER"),"标注只接受有权使用的自有录音");
             for(var clip:s.spec().clips()){
-                if(request.allowed()){
-                    require(db.queryForObject("""
-                     SELECT COUNT(*) FROM vl_annotation WHERE (payload->>'$.track'=? OR payload->>'$.other'=?)
-                     AND payload->>'$.allowed'<>'true'
-                     """,Integer.class,clip,clip)==0,"已限制用途的音轨不能重新标为可训练");
-                    require(db.queryForObject("""
-                     SELECT COUNT(*) FROM vl_family_member f JOIN vl_holdout h ON h.family=f.family
-                     JOIN vl_sample s ON f.sample_id=s.id WHERE JSON_CONTAINS(s.spec->'$.clips',JSON_QUOTE(?))
-                     """,Integer.class,clip)==0,"已登记的评测同源组不能作为训练录音");
-                }
-                var d=Json.MAPPER.createObjectNode();
-                var id=UUID.randomUUID().toString();ids.add(id);
-                d.put("id",id).put("batch",Problem.label(request.name(),110,"批次名")).put("title",s.title())
-                 .put("lang",Problem.label(request.lang(),30,"语言")).put("source",s.id()).put("split",request.split())
-                 .put("rights",Problem.label(request.rights(),250,"授权说明")).put("allowed",request.allowed())
-                 .put("track",clip).put("other","").put("assignee",Problem.label(request.assignee(),60,"负责人"))
-                 .put("durationMs",audio.clip(clip).length/16);
-                d.putArray("items");append(d,1);
+                ids.add(createTrack(request,s.title(),s.id(),clip,"",audio.clip(clip).length/16,"sample"));
             }
         }
         return Map.of("ids",ids);
+    }
+    void trainingRights(String clip){
+        if(clip.isEmpty())return;
+        require(db.queryForObject("""
+           SELECT COUNT(*) FROM vl_annotation WHERE (payload->>'$.track'=? OR payload->>'$.other'=?)
+           AND (payload->>'$.allowed'<>'true' OR payload->>'$.split'<>'train')
+           """,Integer.class,clip,clip)==0,"已限制用途的音轨不能重新标为可训练");
+        require(db.queryForObject("""
+           SELECT COUNT(*) FROM vl_sample s WHERE JSON_CONTAINS(s.spec->'$.clips',JSON_QUOTE(?))
+           AND (s.source='BENCH' OR EXISTS(SELECT 1 FROM vl_family_member f WHERE f.sample_id=s.id)
+           OR EXISTS(SELECT 1 FROM vl_label_case c WHERE c.sample_id=s.id))
+           """,Integer.class,clip)==0,"已登记的评测材料不能作为训练录音");
+    }
+    String createTrack(Import r,String title,String source,String track,String other,int duration,String sourceType){
+        require(List.of("train","evaluation","dev","holdout").contains(r.split()),"请核对标注用途");
+        require(!r.allowed()||r.split().equals("train"),"仅训练组可以开启训练导出");
+        if(r.allowed()){trainingRights(track);trainingRights(other);}
+        String id=UUID.randomUUID().toString();
+        var d=Json.MAPPER.createObjectNode();
+        d.put("id",id).put("batch",Problem.label(r.name(),110,"批次名")).put("title",Problem.label(title,180,"录音名称"))
+         .put("lang",Problem.label(r.lang(),30,"语言")).put("source",source).put("split",r.split())
+         .put("rights",Problem.label(r.rights(),250,"授权说明")).put("allowed",r.allowed())
+         .put("track",track).put("other",other).put("assignee",Problem.label(r.assignee(),60,"负责人"))
+         .put("durationMs",duration).put("sourceType",sourceType);
+        d.putArray("items");append(d,1);
+        return id;
     }
     public static void validate(Segment v,int duration){
         require(v.startMs()>=0 && v.startMs()<v.endMs() && v.endMs()<=duration,"片段时间超出音轨");
         require(Set.of("turn","backchannel","noise","unknown").contains(v.intent()) &&
                 Set.of("hold","complete","unknown","none").contains(v.tail()),"请核对话轮与句尾标签");
         require(v.text()!=null&&v.text().length()<=4000&&v.notes()!=null&&v.notes().length()<=1200,"标注文本过长");
-        require(Set.of("pending","listened","deferred","approved").contains(v.status()),"请选择审核状态");
+        require(Set.of("pending","listened","deferred","approved","timing","transcribed","excluded").contains(v.status()),"请选择审核状态");
+        if(v.status().equals("transcribed"))require(!v.text().isBlank(),"请先补齐原话再确认转写");
         require(v.words()!=null&&v.words().size()<=600,"逐词记录过多");
         int last=v.startMs();
         for(Word w:v.words()){
@@ -105,7 +118,7 @@ public class Labels {
             }
         }
     }
-    private static String normal(String text){
+    static String normal(String text){
         return java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]","");
     }
     @Transactional
@@ -118,12 +131,9 @@ public class Labels {
             int index=request.index();
             require(index>=0&&index<=items.size(),"片段编号不合法");
             validate(request.item(),d.path("durationMs").asInt());
-            ObjectNode value=Json.MAPPER.valueToTree(request.item());
-            if(index==items.size())items.add(value);
-            else{
-                var original=(ObjectNode)items.get(index);
-                original.setAll(value);
-            }
+            var previous=index==items.size()?null:(ObjectNode)items.get(index);
+            ObjectNode value=LabelReview.apply(db,d,request,previous);
+            if(previous==null)items.add(value);else items.set(index,value);
         }else require(request.assignee()!=null,"没有提交标注或分配变更");
         append(d,request.version()+1);
         return Map.of("version",request.version()+1);
@@ -131,6 +141,7 @@ public class Labels {
     public byte[] export(String id,int version)throws IOException{
         var d=get(id,version,false);
         require(d.path("allowed").asBoolean() && "train".equals(d.path("split").asText()),"该来源仅供评测，禁止训练导出");
+        trainingRights(d.path("track").asText());trainingRights(d.path("other").asText());
         var clips=new ArrayList<Segment>();
         for(var item:d.path("items"))if(item.path("status").asText().equals("approved")){
             var v=new Segment(item.path("startMs").asInt(),item.path("endMs").asInt(),item.path("text").asText(),

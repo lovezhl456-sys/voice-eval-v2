@@ -1,3 +1,4 @@
+import {showSources} from './labeling/cases.js'
 import {openBatch} from './catalog/bulk.js'
 import {resumePath} from './shared/drafts.js'
 import {toolsFor} from './catalog/sets.js'
@@ -54,7 +55,7 @@ function draw(){
  $('#found').innerHTML='<span role="status">共 '+list.length+' 题'+(pages>1?' · 第 '+(page+1)+' / '+pages+' 页':'')+'</span>'+
   (pages>1?'<div class="buttons">'+(page?button('samplePage:prev','上一页',null,'text'):'')+
     (page+1<pages?button('samplePage:next','下一页',null,'text'):'')+'</div>':'')
- $('#samples').innerHTML=list.length?rows(['选择','录音与原题号','方式','时长','原声'],chunk.map(s=>'<tr data-sample="'+s.id+'"><td><input aria-label="选择 '+esc(s.title)+'" type="checkbox" value="'+s.id+'" '+(picked.has(s.id)?'checked':'')+'></td><td class="name">'+(s.originalNo?chip('#'+s.originalNo):'')+esc(s.title)+'</td><td>'+modes[s.mode]+'</td><td class="num">'+(s.spec.durationMs/1000).toFixed(2)+' s</td><td>'+s.spec.clips.map((h,i)=>player(h,s.title+' 第'+(i+1)+'段')).join('')+'</td></tr>').join(''),'listScroll'):
+ $('#samples').innerHTML=list.length?rows(['选择','录音与原题号','方式','时长','原声'],chunk.map(s=>'<tr data-sample="'+s.id+'"><td><input aria-label="选择 '+esc(s.title)+'" type="checkbox" value="'+s.id+'" '+(picked.has(s.id)?'checked':'')+'></td><td class="name">'+(s.originalNo?chip('#'+s.originalNo):'')+esc(s.title)+(s.fromLabel&&app.admin?button('labelSource:'+s.id,'回查标注','ear','text'):'')+'</td><td>'+modes[s.mode]+'</td><td class="num">'+(s.spec.durationMs/1000).toFixed(2)+' s</td><td>'+s.spec.clips.map((h,i)=>player(h,s.title+' 第'+(i+1)+'段')).join('')+'</td></tr>').join(''),'listScroll'):
  empty('没有找到匹配录音','可清空筛选，已选录音不会丢失。',button('clearSearch','清空筛选'))
  const scroller=$('.listScroll')
  if(scroller){scroller.scrollTop=position;scroller.onscroll=()=>position=scroller.scrollTop}
@@ -94,6 +95,7 @@ actions.pickAll=()=>{
  if(ids.length!==draft.samples.length)releasePlan()
  draft.samples=ids;save();draw()
 }
+actions.labelSource=id=>showSources(id)
 actions.clearPick=()=>{releasePlan();draft.samples=[];chosenOnly=false;quick=null;firstPage();save();library()}
 actions.evaluate=()=>{if(draft.mode==='INBOUND')draft.mode='DIRECT';save();go('new')}
 actions.use=id=>{

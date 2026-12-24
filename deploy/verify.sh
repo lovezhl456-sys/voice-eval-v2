@@ -9,11 +9,17 @@ javap -verbose backend/target/classes/cn/voicelab/VoiceApplication.class | grep 
   exit 1
 }
 node tests/layout.mjs
+sh -n deploy/start.sh
+if command -v python3 >/dev/null 2>&1; then
+  (cd label-worker && python3 -B -m unittest discover -s tests)
+fi
 for file in frontend/src/*.js frontend/src/*/*.js tests/*.mjs tests/*.cjs tests/support/*.cjs tests/support/*.mjs; do
   node --check "$file"
 done
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/index.html'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/presets/sample.json'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/labeling/editor.js'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/labeling.css'
 if jar tf backend/target/voice-eval.jar | grep -Eq '(legacy/|[.]py$|[.]sqlite|[.]wav$|[.]env$)'; then
   echo '发现不应进入运行包的历史或本地文件' >&2; exit 1
 fi
@@ -24,6 +30,8 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/acceptance.mjs
   node tests/experiments.mjs
   node tests/materials.mjs
+  node tests/labels.mjs
+  node tests/label-ui.cjs
   node tests/workspace.cjs
   node tests/microphone.cjs
   node tests/decisions.mjs

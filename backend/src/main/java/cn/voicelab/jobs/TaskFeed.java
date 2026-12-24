@@ -28,37 +28,42 @@ public class TaskFeed {
         String term=q.strip();
         require(offset>=0 && limit>0 && limit<=300,"页号或页容量不合法");
         return db.queryForList("""
-            SELECT j.id,j.title,j.status,j.scope,j.mode,j.total,j.notice,j.experiment,j.durationMs,j.score,
+            SELECT j.id,j.title,j.status,j.scope,j.mode,j.total,j.notice,j.experiment,j.durationMs,j.score,j.annotation,
               SUM(j.status IN ('RUNNING','STOPPING','QUEUED','PAUSING')) OVER() activeCount,
               SUM(j.status='PAUSED') OVER() pausedCount,COUNT(*) OVER() matched,
               DATE_FORMAT(j.created,'%Y-%m-%dT%H:%i:%sZ') created,
-              IF(j.experiment,j.status IN ('COMPLETED','FAILED'),(SELECT count(*) FROM vl_run r
-                WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status IN ('DONE','FAILED'))) done,
+              COALESCE(j.segments,IF(j.experiment,j.status IN ('COMPLETED','FAILED'),(SELECT count(*) FROM vl_run r
+                WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status IN ('DONE','FAILED')))) done,
               IF(j.experiment,j.status='FAILED',(SELECT count(*) FROM vl_run r
                 WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status='FAILED')) failed,
               (SELECT MAX(ordinal_no) FROM vl_run r WHERE r.job_id=j.id AND r.reused_id IS NULL AND r.status='RUNNING') currentNo,
               j.basis,j.variants
             FROM (
                 SELECT id,title,status,scope,mode,total,notice,created,0 experiment,NULL durationMs,NULL score,
-                       plan->>'$.basis' basis,JSON_LENGTH(plan->'$.targets') variants
+                       plan->>'$.basis' basis,JSON_LENGTH(plan->'$.targets') variants,NULL annotation,NULL segments
                 FROM vl_job f WHERE (?='' OR LOCATE(?,CONCAT_WS(' ',f.id,f.title))>0 OR EXISTS (
                     SELECT 1 FROM vl_run r JOIN vl_target t ON t.id=r.target_id
                     WHERE r.job_id=f.id AND LOCATE(?,CONCAT_WS(' ',t.name,t.revision))>0))
                 UNION ALL
                 SELECT id,title,status,kind,kind,1,notice,created,1,
-                       result->>'$.duration',result->>'$.score',NULL,0 FROM vl_lab_job l WHERE ?
+                       result->>'$.duration',result->>'$.score',NULL,0,NULL,NULL FROM vl_lab_job l WHERE ?
                     AND (?='' OR LOCATE(?,CONCAT_WS(' ',l.id,l.title))>0 OR EXISTS (
                     SELECT 1 FROM vl_target t WHERE t.id IN (l.plan->>'$.input.customer',l.plan->>'$.input.assistant')
                     AND LOCATE(?,CONCAT_WS(' ',t.name,t.revision))>0) OR EXISTS (
                     SELECT 1 FROM vl_role r WHERE r.id IN (l.plan->>'$.input.policy',l.plan->>'$.input.judge')
                     AND LOCATE(?,CONCAT_WS(' ',r.name,r.revision))>0))
+                UNION ALL
+                SELECT t.id,a.title,t.state,'LABEL','LABEL',t.total,t.notice,t.created,1,
+                       NULL,NULL,NULL,0,t.annotation_id,t.done
+                  FROM vl_label_task t JOIN vl_annotation a ON a.id=t.annotation_id AND a.version=t.base_version
+                 WHERE ? AND (?='' OR LOCATE(?,CONCAT_WS(' ',t.id,a.title,a.payload->>'$.batch'))>0)
             ) j WHERE (?='ALL' OR j.scope=?) AND (?<>'ACTIVE' OR j.status IN ('RUNNING','STOPPING','PAUSING','QUEUED'))
               AND (?='' OR j.status=? OR (?='ISSUE' AND j.status IN ('FAILED','PARTIAL','CANCELLED','INTERRUPTED')
                     AND NOT(j.scope='DEMO' AND j.status='PARTIAL')))
             ORDER BY (j.status IN ('RUNNING','STOPPING','PAUSING')) DESC,(j.status='QUEUED') DESC,
                 (j.status='PAUSED') DESC,
                 IF(j.status='QUEUED',j.created,NULL),j.created DESC,j.id DESC LIMIT ? OFFSET ?
-            """,term,term,term,includeLab,term,term,term,term,
+            """,term,term,term,includeLab,term,term,term,term,includeLab,term,term,
                 scope.equals("ACTIVE")?"ALL":scope,scope,scope,state,state,state,limit,offset);
     }
 
@@ -73,8 +78,9 @@ public class TaskFeed {
             FROM (
                  SELECT id,status,created,ended FROM vl_job
                  UNION ALL SELECT id,status,created,ended FROM vl_lab_job WHERE ?
+                 UNION ALL SELECT id,state,created,updated FROM vl_label_task WHERE ?
             ) visible_tasks
-            """,admin);
+            """,admin,admin);
         var progress=db.queryForList("""
             SELECT j.id,j.status,COUNT(IF(r.status IN ('DONE','FAILED'),1,NULL)) done,
                 COUNT(IF(r.status='RUNNING',1,NULL)) currentCount

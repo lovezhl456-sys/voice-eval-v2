@@ -41,6 +41,14 @@ for(const name of modules){
 }
 visit(join(ui,'main.js'))
 for(const f of modules)assert.ok(seen.has(join(ui,f)),'前端入口未引用 '+f)
+// 可选处理器只能走私有的本机套接字，不能依赖旧工作台、数据库或调用外部服务。
+const start=readFileSync('deploy/start.sh','utf8')
+assert.ok(start.includes('"$VOICE_LABEL_SOCKET" "$VOICE_LABEL_CONFIG" "$$"'),'预标进程须跟随 Java 启动器的 PID')
+for(const file of ['server','predict','alignment']){
+ const code=readFileSync('label-worker/'+file+'.py','utf8')
+ assert.doesNotMatch(code,/https?:\/\/|sqlite|mysql|voice-eval-workbench|\.AF_INET|\brequests\.|shell=True|\/Users\//)
+ if(file!=='server')assert.doesNotMatch(code,/subprocess|\bsocket\.|\bos\.system/)
+}
 const list=JSON.parse(readFileSync('benchmarks/five-way/sample.json','utf8')).cases
 assert.equal(createHash('sha256').update(list.map(x=>x.id).join('\n')).digest('hex'),'30367d3ac39e9974ef9d0c479f571574de839d570c4115f66d8c546d79093dc8')
-console.log('通过：Java 依赖方向、前端入口与模块、原始 120 题顺序。')
+console.log('通过：Java 依赖方向、前端入口与模块、本机标注边界、原始 120 题顺序。')

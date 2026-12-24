@@ -61,6 +61,8 @@ jobs:
           node tests/acceptance.mjs
           node tests/experiments.mjs
           node tests/materials.mjs
+          node tests/labels.mjs
+          node tests/label-ui.cjs
           node tests/workspace.cjs
           node tests/microphone.cjs
           node tests/decisions.mjs

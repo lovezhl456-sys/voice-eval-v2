@@ -65,7 +65,7 @@ async function detail(id,panel,n,rev){
  const place=focus.indexOf(id)
  const prior=c.history||[]
  main.innerHTML=title(panel?'匿名听评':c.title,panel?'请先按原声独立判断。':c.batch+' · '+c.slot+' · 第 '+c.roundNo+' 遍',
- panel?link('blind/'+panel,'返回盲评组'):link('hear/'+c.id,'独立裁判','ear')+link('report/'+c.job,'任务报告')+link('calls','通话列表'))+
+ panel?link('blind/'+panel,'返回盲评组'):(app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?link('labels/from/'+c.id,'转语料标注','add'):'')+link('hear/'+c.id,'独立裁判','ear')+link('report/'+c.job,'任务报告')+link('calls','通话列表'))+
  `<section class="panel pad">${waveform([{id:c.mixed,name:'合听'},{id:c.caller,name:'客户'},{id:c.assistant,name:'助手'}])}
  <div class="buttons gap">${track.map(t=>link(path(t.turn),'话轮 '+t.turn,null,t.turn===n?'selected':'ghost')).join('')}
  ${!panel&&place>0?link('calls/'+focus[place-1],'上一通'):''}${!panel&&place>=0&&place<focus.length-1?link('calls/'+focus[place+1],'下一通'):''}</div></section>

@@ -3,18 +3,18 @@ import {openRecipes} from './recipes.js'
 import {controls} from './controls.js'
 import {regTabs} from '../regression/shared.js'
 
-const types={DUPLEX:'双 AI 对练',MIC:'实时对话',JUDGE:'录音裁判'}
+const types={LABEL:'语料预标',DUPLEX:'双 AI 对练',MIC:'实时对话',JUDGE:'录音裁判'}
 const scopes={ALL:'全部',ACTIVE:'进行中',FIXED:'固定回放',LIVE:'自然来电',DEMO:'离线示例',...types}
-const target=j=>(j.experiment?'study/':'report/')+j.id
+const target=j=>j.scope==='LABEL'?'labels/'+j.annotation:(j.experiment?'study/':'report/')+j.id
 export function jobTable(jobs){
  return rows(['任务名称','评测方式','状态','进度','提交时间','操作'],jobs.map(j=>{
   const running=active(j.status)||j.status==='PAUSED'
-  const progress=!j.experiment?j.done+' / '+j.total:j.status==='RUNNING'?(j.mode==='JUDGE'?'评审中':'会话中'):
+  const progress=j.scope==='LABEL'?(j.total?j.done+' / '+j.total+' 段':'—'):!j.experiment?j.done+' / '+j.total:j.status==='RUNNING'?(j.mode==='JUDGE'?'评审中':'会话中'):
    j.durationMs!=null?(Number(j.durationMs)/1000).toFixed(1)+' 秒':j.score!=null&&j.score!=='null'?esc(j.score)+' 分':'—'
   return `<tr><td class="name"><a href="#${target(j)}">${esc(j.title)}</a><small class="jobNo">${esc(j.id.slice(-8))}</small>${j.scope==='DEMO'?chip('示例'):''}</td>
    <td>${types[j.mode]||routes[j.mode]}</td><td>${j.scope==='DEMO'&&j.status==='PARTIAL'?chip('示例已完成','green'):state(j.status)}</td>
    <td class="num">${progress}${!j.experiment&&running?`<progress value="${j.done}" max="${j.total}"></progress>`:''}</td><td>${date(j.created)}</td>
-   <td><div class="buttons">${link(target(j),running?'看进度':'查看报告',null,'text')}${controls(j)}</div></td></tr>`
+   <td><div class="buttons">${link(target(j),running?'看进度':j.scope==='LABEL'?'查看标注':'查看报告',null,'text')}${j.scope==='LABEL'?'':controls(j)}</div></td></tr>`
  }).join(''))
 }
 const states={'':'全部状态',ISSUE:'需要处理',PAUSED:'已暂停',PAUSING:'本通后暂停',QUEUED:'排队中',RUNNING:'执行中',

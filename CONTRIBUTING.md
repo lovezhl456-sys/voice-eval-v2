@@ -29,3 +29,9 @@
 - 在空白隔离库运行 `node tests/regression.mjs`、`node tests/regression-ui.cjs`、`node tests/trends.mjs` 和 `node tests/trend-ui.cjs`。统一脚本及 CI 已包含这四组。验证首版采集、复用与重采、双击去重、断网找回、指定版本、停止和重算，再查看受控回答在七条记录中的首次退步、持续、修复和复发。浏览器测试覆盖键盘返回、顺序、乱序请求、脱敏下载、同题对比及精确复测。
 - 定时专项单独运行。仅在回环隔离实例为服务端和测试端同时设置 `VOICE_REGRESSION_GRANTS=true`，然后执行 `node tests/regression-schedule.mjs`。自动等待下一可用分钟，回环 WAV 首通挂起后撤销授权。确认只收到第一通，再检查待确认、已过期、暂停、预算与重复确认。不要在含真实目标、录音或定时执行计划的实例开启测试。
 - 升级演练需保持原 MySQL 排序规则，见[部署](docs/deployment.md)。核实历史录音只读、计划开关和趋势开关相互独立。重要变更按 [AGENTS.md](AGENTS.md) 选用固定样本。分别对照手动报告、自动修订和趋势窗口的共同分母。
+
+## V9.6 语料标注和时序用例
+
+- `deploy/verify.sh` 和 CI 包含 `tests/labels.mjs`、`tests/label-ui.cjs`。在全新隔离服务上检查分轨、无声、重复请求、重跑、旧版、用途限制、草稿冲突、回查、筛选和真实回声的区间抢答。共用的录音夹具在 `tests/support/label-fixture.mjs`，不使用个人录音。
+- 如有 Python 3，验证入口还执行 `cd label-worker && python3 -B -m unittest discover -s tests`。缺少 NumPy 时跳过 CTC 路径用例，实际推理须另备本机环境。验证可选引擎时用获准的样本分别测试空记录、人先保存、暂停、跨进程重启续跑和对齐缺口。核对既有建议未重写、完整版本仍需人审。检查未配置时可手工或基础分段。
+- 改动时钟或投递时，按项目规定的档位检查固定样本。标注题单独检查确认区间内、外及旧回答未在播时的判定，不把回声结果当作模型能力。

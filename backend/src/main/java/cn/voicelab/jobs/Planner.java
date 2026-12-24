@@ -94,6 +94,9 @@ public class Planner {
             require(!t.kind().equals("WAV") || mode.equals("DIRECT"),"整段 WAV 接口只支持直接回放，请改选其他系统进行电话评测");
             require(!t.kind().equals("SIP") || mode.equals("PHONE") || mode.equals("PCMA"),"SIP 测试分机需选择电话回放");
             require(samples.stream().allMatch(s->t.supports(s.mode())),t.name()+" 不支持所选输入，请改用单轮录音或交互型系统");
+            if(t.kind().equals("WAV"))require(samples.stream().noneMatch(s->s.source().equals("USER")&&
+                    !s.spec().rule().isBlank()&&Json.parse(s.spec().rule()).has("labelEvent")),
+                    "标注时序题需要边听边答的系统，整段 WAV 无法证明何时起声或停播");
             if(probe) connections.probe(t);
             if(t.external()){
                 external=true;

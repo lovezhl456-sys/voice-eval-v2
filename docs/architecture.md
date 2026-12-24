@@ -162,3 +162,11 @@ flowchart LR
 | `GET api/regression-runs/{id}/reports/{version}` | 读取指定修订 |
 | `GET api/trends/options`、`POST api/trends` | 获取可选范围、只读重算趋势 |
 | `POST api/trends/series`、`GET api/trends/series/{id}` | 保存或重开指定顺序、范围和参照 |
+
+## V9.6 标注与时序题
+
+1. [LabelApi](../backend/src/main/java/cn/voicelab/web/LabelApi.java) 复用管理授权。[LabelSources](../backend/src/main/java/cn/voicelab/labeling/LabelSources.java) 处理新分轨和自有通话，[Labels](../backend/src/main/java/cn/voicelab/labeling/Labels.java) 持有追加式标注版本及训练导出校验。网页从 catalog/labels 进入 [labeling](../frontend/src/labeling/)。
+2. [V7](../backend/src/main/resources/db/migration/V7__label_assistance.sql) 将预标请求、每段建议及来源关联分别写入 vl_label_task、vl_label_chunk 和 vl_label_case。请求号和录音唯一。Dispatcher 取得媒体锁后优先处理评测。没有评测可领取时才处理下一份预标。计算期间不持有标注事务，逐个片段与进度原子提交。中断后由人继续相同任务，校验配置和分段指纹。
+3. [LabelEngine](../backend/src/main/java/cn/voicelab/labeling/LabelEngine.java) 在 Java 内处理能量分段，或通过私有 Unix 套接字给[本机处理器](../label-worker/server.py)发送语种、已处理数和 PCM。后者只返回模型与分段信息、对侧发声区间及候选片段。Java 校验时间、数量和文字后生成待审建议。只在基版未变且无任何片段的记录上首次填充，否则保存在对照记录中。页面以定时查询同步进度，未保存表单不会自动刷新。
+4. [LabelCases](../backend/src/main/java/cn/voicelab/labeling/LabelCases.java) 核对用途、版本、人工动作与原声，生成预览摘要。保存时加锁重算，调用 Library 按原有指纹去重，冻结回放判据、同源组和标注出处。来源及备注不进入题目配对键。用例复用已有评测预检与授权。
+5. [LabelWindow](../backend/src/main/java/cn/voicelab/evaluation/LabelWindow.java) 在测量侧读取 labelEvent v1 和实际播报帧，回放侧仍按原速发送选定的客户音频。原有非标注题不启用此判据。判定区间、实播证据与不确定结果见[标注操作](labeling.md)。
