@@ -3,10 +3,21 @@ package cn.voicelab.evaluation;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import cn.voicelab.control.Timeline;
+import cn.voicelab.common.TranscriptScore;
 import cn.voicelab.library.Sample;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TranscriptScoreTest {
+    @Test void digitNotationExplainsButDoesNotChangeTheScore(){
+        assertEquals(1,TranscriptScore.compare("PS5","PS五").edits());
+        assertTrue(TranscriptScore.digitNotation("ＰＳ５，三零二","ps五302"));
+        assertFalse(TranscriptScore.digitNotation("PS5","PS５"));
+        assertFalse(TranscriptScore.digitNotation("三十","30"));
+        assertFalse(TranscriptScore.digitNotation("十五","25"));
+        assertFalse(TranscriptScore.digitNotation("三点可以","3点不可以"));
+        assertFalse(TranscriptScore.digitNotation("不可以","可以"));
+        assertFalse(TranscriptScore.digitNotation("5",null));
+    }
     @Test void doNotScoreAnEmptyTranscript(){
         assertNull(TranscriptScore.compare("你好",""));
         assertNull(TranscriptScore.compare("。","你好"));

@@ -1,4 +1,4 @@
-"""仅监听本机私有 Unix 套接字。每份录音使用一个进程，用完释放内存。"""
+"""仅监听本机私有 Unix 套接字。同批串行复用模型，取消或空闲时释放子进程。"""
 import json
 import os
 from pathlib import Path
@@ -7,6 +7,7 @@ import socket
 import struct
 import subprocess
 import sys
+import time
 
 
 def settings(file):
@@ -24,24 +25,145 @@ def settings(file):
     return cfg
 
 
-def process(conn, cfg):
+class Batch:
+    """只保存当前批次使用的推理器，不保存原声、文字或上一份录音的状态。"""
+    def __init__(self):
+        self.identity = self.model = None
+        self.profile_identity = self.versions = self.stamp = None
+
+    def profiles(self, config):
+        from predict import model_identity, fingerprint
+        from recognition import profiles
+        cfg = settings(config)
+        identity = model_identity(cfg)
+        if identity != self.profile_identity:
+            self.stamp = fingerprint(cfg)
+            self.versions = profiles(cfg, self.stamp)
+            self.profile_identity = identity
+        return self.versions
+
+    def obtain(self, config, group, language, recognition_only=False):
+        from predict import Predictor, Transcriber, model_identity
+        cfg = settings(config)
+        files = model_identity(cfg)
+        identity = (group, language, recognition_only, files)
+        if not group or self.identity != identity:
+            self.model = None
+            # 同一子进程内仅当配置、程序、模型文件身份均未变化，才能复用刚刚探测的摘要。
+            stamp = self.stamp if self.profile_identity == files else None
+            self.model = Transcriber(cfg, stamp) if recognition_only else Predictor(cfg)
+            self.identity = identity
+        return self.model
+
+
+def process(conn, config, batch):
     import numpy as np
-    from predict import Predictor
+    def send(value):
+        msg = json.dumps(value, separators=(",", ":"), allow_nan=False).encode()
+        conn.sendall(struct.pack(">I", len(msg)) + msg)
+
     with conn.makefile("rb") as stream:
         head, a, b = struct.unpack(">III", stream.read(12))
-        if not 0 < head < 4096 or not 640 <= a <= 48000000 or a % 2 or b not in (0, a):
+        if not 0 < head < 4096:
             raise ValueError
         req = json.loads(stream.read(head))
+        if req == {"op": "profiles"} and a == b == 0:
+            send(batch.profiles(config))
+            return True
+        asr = req.get("op") == "recognize"
+        if asr:
+            from recognition import validate, recognize
+            validate(req, a, b)
+        elif "op" in req or not 640 <= a <= 48000000 or a % 2 or b not in (0, a):
+            raise ValueError
+        group = req.get("group", "")
+        if not isinstance(group, str) or len(group) > 80 or not isinstance(req["lang"], str):
+            raise ValueError
         def take(n):
             data = stream.read(n)
             if len(data) != n:
                 raise EOFError
             return np.frombuffer(data, "<i2").astype("float32") / 32768
         main = take(a)
+        if asr:
+            engine = batch.obtain(config, group, req["lang"], recognition_only=True)
+            result = recognize(engine, req, main)
+            send(result)
+            return req["more"] and result["revision"] == req["revision"]
         other = take(b) if b else None
-        for part in Predictor(cfg).parts(main, other, req["lang"], req["skip"]):
-            msg = json.dumps(part, separators=(",", ":"), allow_nan=False).encode()
-            conn.sendall(struct.pack(">I", len(msg)) + msg)
+        model = batch.obtain(config, group, req["lang"])
+        for part in model.parts(main, other, req["lang"], req["skip"]):
+            send(part)
+        return bool(group) and req.get("more") is True
+
+
+def run_batch(control, config):
+    batch = Batch()
+    # 限制常驻时间与规模。大批次轮换时仍逐条回传，续跑位置由服务端管理。
+    for i in range(48):
+        data, descriptors, _, _ = socket.recv_fds(control, 1, 1)
+        if not data:
+            return
+        if data != b"P" or len(descriptors) != 1:
+            raise ValueError
+        with socket.socket(fileno=descriptors[0]) as conn:
+            keep = process(conn, config, batch) and i < 47
+        control.sendall(b"K" if keep else b"D")
+        if not keep:
+            return
+
+
+class Worker:
+    """父进程监管取消与回收。只向固定子进程传已接受的连接，不反序列化命令。"""
+    def __init__(self, config):
+        self.config = config
+        self.child = self.control = None
+        self.touched = 0
+
+    def close(self):
+        if self.child is None:
+            return
+        self.control.close()
+        try:
+            self.child.wait(.45)
+        except subprocess.TimeoutExpired:
+            self.child.terminate()
+            try:
+                self.child.wait(2)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+        self.control = self.child = None
+
+    def dispatch(self, client, parent):
+        if self.child is not None and self.child.poll() is not None:
+            self.close()
+        if self.child is None:
+            self.control, end = socket.socketpair()
+            with end:
+                fd = end.fileno()
+                self.child = subprocess.Popen([sys.executable, "-B", "-s", "-E", str(Path(__file__).resolve()),
+                                               "batch", self.config, str(fd)], pass_fds=(fd,))
+        try:
+            socket.send_fds(self.control, [b"P"], [client.fileno()])
+            while os.getppid() == parent:
+                if select.select([self.control], [], [], .12)[0]:
+                    if self.control.recv(1) == b"K":
+                        self.touched = time.monotonic()
+                        return
+                    break
+                try:
+                    if not client.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT):
+                        # 最后一段发完时，Java 有可能较回执早一步关闭连接。
+                        if select.select([self.control], [], [], .18)[0] and self.control.recv(1) == b"K":
+                            self.touched = time.monotonic()
+                            return
+                        break
+                except BlockingIOError:
+                    continue
+        except (ConnectionError, OSError):
+            pass
+        self.close()
 
 
 def serve(path, config, parent):
@@ -52,42 +174,20 @@ def serve(path, config, parent):
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(path)
         server.listen(1)
-        server.settimeout(1.0)
+        server.settimeout(.5)
+        worker = Worker(config)
         try:
             while os.getppid() == parent:
                 try:
                     client, _ = server.accept()
                 except socket.timeout:
+                    if worker.child is not None and time.monotonic() - worker.touched > 3:
+                        worker.close()
                     continue
                 with client:
-                    fd = client.fileno()
-                    # 不读取命令或路径参数。子进程只会运行本目录的固定入口。
-                    with subprocess.Popen([sys.executable, "-B", "-s", "-E", str(Path(__file__).resolve()),
-                                           "predict", config, str(fd)], pass_fds=(fd,)) as child:
-                        while child.poll() is None:
-                            try:
-                                closed = (select.select([client], [], [], .3)[0] and
-                                          not client.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT))
-                            except BlockingIOError:
-                                closed = False
-                            except ConnectionError:
-                                closed = True
-                            if os.getppid() != parent or closed:
-                                try:
-                                    child.wait(1.5)
-                                    break
-                                except subprocess.TimeoutExpired:
-                                    child.terminate()
-                                try:
-                                    child.wait(3)
-                                except subprocess.TimeoutExpired:
-                                    child.kill()
-                                break
-                            try:
-                                child.wait(.2)
-                            except subprocess.TimeoutExpired:
-                                pass
+                    worker.dispatch(client, parent)
         finally:
+            worker.close()
             sock.unlink(missing_ok=True)
             try:
                 sock.parent.rmdir()
@@ -101,9 +201,9 @@ if __name__ == "__main__":
                       TOKENIZERS_PARALLELISM="false", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
     try:
         _, mode, config, arg = sys.argv
-        if mode == "predict":
+        if mode == "batch":
             with socket.socket(fileno=int(arg)) as connection:
-                process(connection, settings(config))
+                run_batch(connection, config)
         else:
             serve(mode, config, int(arg))
     except Exception as error:

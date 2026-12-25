@@ -32,9 +32,13 @@ public class LabelReview {
             require(!item.intent().equals("unknown")&&!item.tail().equals("unknown"),"请核对发言含义和句尾后确认时序");
         }
         value.put("uid",old==null?UUID.randomUUID().toString():old.path("uid").asText(UUID.randomUUID().toString()));
-        value.put("origin","human").put("machine",false);
+        String reviewer=Objects.toString(req.reviewBy(),"unspecified");
+        require(Set.of("manual","assisted","reference","unspecified").contains(reviewer),"请选择有效的复核来源");
+        require(!"approved".equals(item.status())||!Set.of("assisted","reference").contains(reviewer),
+                "完整审核需由本人逐项核对。AI 辅助或原集依据可分别记录时序、转写");
+        value.put("origin","revision").put("reviewBy",reviewer).put("machine",false);
         if(old!=null){
-            for(String key:List.of("suggestion","suggestionIndex","original","prior","risks","pauses","endScore","overlapMs","alignment","legacyEvidence"))
+            for(String key:List.of("suggestion","suggestionIndex","original","prior","risks","pauses","endScore","overlapMs","alignment","legacyEvidence","textFromMs","leadMs","cue","boundsChanged","recovered","textCheck","alternative"))
                 if(old.has(key))value.set(key,old.get(key));
             if(!old.has("origin")&&!old.has("legacyEvidence")){
                 var evidence=value.putObject("legacyEvidence");
@@ -42,9 +46,11 @@ public class LabelReview {
                     if(old.has(key))evidence.set(key,old.get(key));
             }
             if(old.path("startMs").asInt()!=item.startMs()||old.path("endMs").asInt()!=item.endMs()){
-                value.remove(List.of("overlapMs","endScore","pauses","risks"));
+                value.remove(List.of("overlapMs","endScore","pauses","risks","textFromMs","leadMs","cue","textCheck","alternative"));
                 value.put("boundsChanged",true);
             }
+            if(!old.path("text").asText().equals(item.text()))value.remove(List.of("risks","cue","textCheck","alternative"));
+            if(!old.path("words").equals(value.path("words")))value.remove("alignment");
         }
         if(req.task()!=null&&!req.task().isBlank()){
             require(req.suggestion()!=null&&db.queryForObject("""

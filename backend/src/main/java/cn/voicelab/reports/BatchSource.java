@@ -140,7 +140,7 @@ public class BatchSource {
                 rs.getString("mode"),rs.getString("fingerprint"),rs.getInt("round_no"),rs.getString("status"),verdict,
                 obs==null?null:obs.matched(),good,waits,obs==null?null:obs.stopMs(),obs==null?0:obs.lagMs(),
                 obs==null?0:obs.durationMs(),prior!=null,review.severe(),review.count(),review.natural(),
-                cost(obs),metrics(obs),inputKey(spec,rs.getString("mode"),plan.mode(),rs.getString("engine")),review);
+                cost(obs),metrics(obs,rs.getString("source"),spec,recorded),inputKey(spec,rs.getString("mode"),plan.mode(),rs.getString("engine")),review);
             data.put(item.key(),item);
         },line.job(),line.slot());
         require(!data.isEmpty(),"该任务没有此版本");
@@ -151,15 +151,13 @@ public class BatchSource {
                 plan.basis().isBlank()?null:new Line(plan.basis(),plan.basisSlot()));
     }
 
-    private static Map<String,Integer> metrics(Observation obs){
-        if(obs==null)return Map.of();
+    private static Map<String,Integer> metrics(Observation obs,String source,Sample.Spec spec,boolean recorded){
         Map<String,IntSummaryStatistics> groups=new TreeMap<>();
-        for(var e:obs.events())if(e.type().startsWith("metric.") && e.text().matches("[0-9]{1,8}"))
+        if(obs!=null)for(var e:obs.events())if(e.type().startsWith("metric.") && e.text().matches("[0-9]{1,8}"))
             groups.computeIfAbsent(e.type().substring(7),s->new IntSummaryStatistics()).accept(Integer.parseInt(e.text()));
         Map<String,Integer> summary=new TreeMap<>();
-        if(obs.events().stream().anyMatch(e->e.type().equals("label.recognition")||e.type().equals("label.noTranscript")))
-            summary.put("transcriptOnly",1);
         groups.forEach((key,values)->summary.put(key,key.equals("heap")?values.getMax():(int)Math.round(values.getAverage())));
+        RecognitionMetrics.record(summary,source,spec,obs,recorded);
         return summary;
     }
 

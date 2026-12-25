@@ -26,7 +26,7 @@ export const millis=n=>n==null?'—':Math.round(n)+' ms'
 export const date=s=>new Date(s).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
 export const modes={SINGLE:'单轮',MULTI:'多轮',BARGE:'中途插话',BACKCHANNEL:'附和',HOLD:'应保持沉默',DEMO:'离线示例',LIVE:'自然来电'}
 export const routes={DIRECT:'直接回放',PHONE:'SIP · PCMU',PCMA:'SIP · PCMA',INBOUND:'电话呼入',DEMO:'离线示例'}
-export const connectors={ECHO:'本机回声',WAV:'整段 WAV 接口',STREAM:'流式语音接口',CASCADE:'识别、回答、合成',FISH:'Fish / AmphionLive',SIP:'SIP 测试分机'}
+export const connectors={LOCAL_ASR:'本机原话识别',ECHO:'本机回声',WAV:'整段 WAV 接口',STREAM:'流式语音接口',CASCADE:'识别、回答、合成',FISH:'Fish / AmphionLive',SIP:'SIP 测试分机'}
 export const outcomes={PASS:'规则通过',TIMELY:'时序通过',LATE:'首声过慢',ERROR:'执行失败',WRONG:'内容不符',SILENT:'缺少回应',MISSED:'停声过慢',EARLY:'抢答',MISSTOP:'附和误停',REVIEW:'需复听',NO_OVERLAP:'未形成重叠'}
 export const statuses={QUEUED:'排队中',RUNNING:'执行中',COMPLETED:'已完成',PARTIAL:'部分失败',FAILED:'执行失败',CANCELLED:'已停止',INTERRUPTED:'已中断',STOPPING:'停止中',PAUSING:'本通后暂停',PAUSED:'已暂停',DONE:'完成'}
 export const active=s=>['QUEUED','RUNNING','STOPPING','PAUSING'].includes(s)

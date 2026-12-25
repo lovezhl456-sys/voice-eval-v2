@@ -3,6 +3,8 @@ import {plansPath,runsPath,money,stamp,badge,planFacts,planName,origin,runName,r
 import {regTable} from './dashboard.js'
 import {bindPlan,bindRound,permitView} from './commands.js'
 import {controls} from '../tasks/controls.js'
+import {labelScopes} from '../shared/label-rules.js'
+import {errorRate,recognitionOnly,reportColumns,timingCount} from '../shared/asr-metrics.js'
 
 const statusNote=(d)=>d.settings.baseline?'原始基线与本轮候选分别保留。':'本轮只采集一版，完成后请指定基线。'
 export async function planDetail(id,rev){
@@ -95,7 +97,7 @@ function watchPlan(id,rev,rows,open,due){
 }
 
 function perPair(pair,i,id,version,taskIndex){
- const {report:r}=pair,c=r.columns[1]
+ const {report:r}=pair,[baseline,c]=reportColumns(r)
  const href=reportsUrl(id,version,i)
  const issues=[['退步',c.regressed],['修复',c.fixed],['仍失败',r.rows.filter(x=>x.changes[1]==='仍失败').length],['failed',c.failed],['manual',r.rows.filter(x=>{
   const v=x.calls[1];return v?.severe||v?.review?.rejected||v?.review?.pending||['ISSUE','UNSURE'].includes(v?.review?.quick)
@@ -105,7 +107,8 @@ function perPair(pair,i,id,version,taskIndex){
  const baselineHits=shared.filter(x=>x.calls[0].hit).length,candidateHits=shared.filter(x=>x.calls[1].hit).length
  return `<article class="panel pad regPair"><div class="spread"><h3>${esc(c.system)}</h3>
  ${badge(r.rows.length<20&&c.decision.endsWith('通过')&&c.decision!=='不通过'?'小样检查':c.decision)}</div>
- <p>完成 ${c.completed} / ${c.planned} · 共同有效首声 ${r.commonTurns} 个话轮 · 时序达标 ${c.timely} / ${c.planned}</p>
+ <p>完成 ${c.completed} / ${c.planned} · ${recognitionOnly(c)?'原话识别，不计时序':`共同有效首声 ${r.commonTurns} 个话轮 · 时序达标 ${timingCount(c)}`}</p>
+ ${c.asrPlanned?`<p>${c.commonAsr==null?'此版报告未记录字符统计，可到识别结果查看':c.commonAsr?`共同可判识别题 ${c.commonAsr} 题次 · 字符错误率从 ${errorRate(baseline,true)} 到 ${errorRate(c,true)}`:'缺少共同可判的识别终稿'}</p>`:''}
  <p>独立输入达标 ${c.worstPass} / ${c.inputs} · 最低要求 ${r.gate.passPct}% · 至少 ${r.gate.minInputs} 个独立输入</p>
  <p>${shared.length?'共同可判 '+shared.length+' 题次 · 基线命中 '+baselineHits+' · 候选命中 '+candidateHits:'两版没有共同可判的文字'}${c.judged?' · 候选文字命中 '+c.hit+' / '+c.judged:''}</p>
  <p class="small">${esc([...c.blocks,...c.pending].join('、')||'达到当前设定条件')}</p>
@@ -132,6 +135,8 @@ export async function runDetail(key,rev){
  const version=Number(n)||r.reportNo
  const report=version?await api(runsPath+'/'+id+'/reports/'+version):null
  if(rev!==app.revision)return
+ const scope=labelScopes(d.settings.samples),canCheck=report&&app.admin&&scope.timing
+ const recognition=report&&app.admin&&scope.recognition.size>0
  main.innerHTML=title(r.name,origin[r.origin]+' · '+stamp(r.created)+' · 计划修订 '+r.revision+' · '+runName[r.status],
    link('regression/plan/'+r.planId,'返回计划','back')+(app.trends?link('trends/plan/'+r.planId,'版本趋势','jobs'):''))+
   (report?resultBox(data,report,version):`<section class="panel pad"><h2>${badge(runName[r.status])}</h2>
@@ -141,7 +146,7 @@ export async function runDetail(key,rev){
   </section>`)+
   (tasks.length?`<section class="panel"><div class="panelHead"><h2>原始任务</h2><span class="small">${r.status==='RUNNING'?'后台执行中，结束后自动生成报告。':'点击任务查看原声或按项补跑。'}</span></div>
   ${rows(['任务','状态','完成','操作'],tasks.map(t=>`<tr><td class="name">${link('report/'+t.id,t.title,null,'text')}<p>${esc(t.notice)}</p></td>
-   <td>${state(t.status)}</td><td>${t.done} / ${t.total}</td><td><div class="buttons">${controls({...t,scope:'FIXED'})}${link('report/'+t.id,'查看任务','arrow','text')}</div></td></tr>`).join(''),'regTable')}</section>`:'')
+   <td>${state(t.status)}</td><td>${t.done} / ${t.total}</td><td><div class="buttons">${controls({...t,scope:'FIXED'})}${canCheck?link('labels/timing/'+t.id,'时序复核','wave','text'):''}${recognition?link('report/'+t.id+'/recognition','识别结果','ear','text'):''}${link('report/'+t.id,'查看任务','arrow','text')}</div></td></tr>`).join(''),'regTable')}</section>`:'')
  bindRound(data)
  if($('#regReportVersion'))$('#regReportVersion').onchange=e=>go('regression/run/'+id+'~'+e.target.value)
  if(r.status==='RUNNING')watch(id,rev,JSON.stringify(data.tasks))

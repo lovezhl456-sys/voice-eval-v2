@@ -2,6 +2,7 @@ import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal
 import {waveform,bindWave} from '../shared/sound.js'
 import {bindDraft} from '../shared/drafts.js'
 import {download} from '../shared/export.js'
+import {readRecognition,recognitionPair} from './recognition.js'
 
 let list=[],focus=[],page=0,q='',kind='',job='',reviewer='听评人 1'
 const marked=new Set()
@@ -59,19 +60,24 @@ actions.legacyPanel=async id=>{
 async function detail(id,panel,n,rev){
  const c=await api('calls/'+id+(panel?'?panel='+panel:''))
  if(rev!==app.revision)return
+ const asr=!panel&&app.admin&&app.samples.some(s=>s.id===c.sample&&s.labelScope==='ASR')
+ const local=!panel&&c.result?.events?.some(e=>e.type==='local.recognition')
+ const check=asr?(await readRecognition([c.id],rev)).get(c.id):null
+ if(rev!==app.revision)return
  const turns=c.turns||c.result?.turns||[]
  const track=turns.length?turns:[{turn:1}]
  const path=num=>panel?'blind/'+panel+'/'+id+'~'+num:'calls/'+id+'/'+num
  const place=focus.indexOf(id)
  const prior=c.history||[]
  main.innerHTML=title(panel?'匿名听评':c.title,panel?'请先按原声独立判断。':c.batch+' · '+c.slot+' · 第 '+c.roundNo+' 遍',
- panel?link('blind/'+panel,'返回盲评组'):(app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?link('labels/from/'+c.id+'~'+n,'本轮转标注','add'):'')+link('hear/'+c.id,'独立裁判','ear')+link('report/'+c.job,'任务报告')+link('calls','通话列表'))+
- `<section class="panel pad">${waveform([{id:c.mixed,name:'合听'},{id:c.caller,name:'客户'},{id:c.assistant,name:'助手'}])}
- <div class="buttons gap">${!panel&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?button('markCurrent','按播放位置标注','add','text'):''}${track.map(t=>link(path(t.turn),'话轮 '+t.turn,null,t.turn===n?'selected':'ghost')).join('')}
+ panel?link('blind/'+panel,'返回盲评组'):(!local&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?link('labels/from/'+c.id+'~'+n,'本轮转标注','add'):'')+(!local?link('hear/'+c.id,'独立裁判','ear'):'')+link('report/'+c.job,'任务报告')+link('calls','通话列表'))+
+ `<section class="panel pad">${waveform(local?[{id:c.caller,name:'客户'}]:[{id:c.mixed,name:'合听'},{id:c.caller,name:'客户'},{id:c.assistant,name:'助手'}])}
+ <div class="buttons gap">${!panel&&!local&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?button('markCurrent','按播放位置标注','add','text'):''}${track.map(t=>link(path(t.turn),'话轮 '+t.turn,null,t.turn===n?'selected':'ghost')).join('')}
  ${!panel&&place>0?link('calls/'+focus[place-1],'上一通'):''}${!panel&&place>=0&&place<focus.length-1?link('calls/'+focus[place+1],'下一通'):''}</div></section>
- <div class="labGrid gap"><section class="panel pad"><h2>第 ${n} 轮 · 参考</h2><p>${esc(c.expectations?.[n-1]||(n===track.length?c.expected:'')||'无预设短语，按原声判断')}</p>
- ${panel?'':`<p>全通识别　${esc(c.result?.heard||'—')}</p><p>生成文字　${esc(c.result?.answer||'—')}</p>
- <p>本轮首声　${millis(track[n-1]?.waitMs)}</p>
+ <div class="labGrid gap"><section class="panel pad"><h2>第 ${n} 轮 · ${asr?'原话识别':'参考'}</h2>
+ ${asr?recognitionPair(check,c.result?.heard):`<p>${esc(c.expectations?.[n-1]||(n===track.length?c.expected:'')||'无预设短语，按原声判断')}</p>`}
+ ${panel?'':`${asr?'':`<p>全通识别　${esc(c.result?.heard||'—')}</p><p>生成文字　${esc(c.result?.answer||'—')}</p>
+ <p>本轮首声　${millis(track[n-1]?.waitMs)}</p>`}
  <details class="gap"><summary>事件与定位</summary><div class="scrollRows">${(c.result?.events||[]).map(e=>`<button class="text" data-seek="${e.ms}">${e.ms} ms · ${esc(e.type)}　${esc(e.text)}</button>`).join('')}</div></details>
  <h3 class="gap">听评修订记录</h3>${prior.map(v=>`<p>${date(v.created)} · 第 ${v.turnNo} 轮 · ${esc(v.reviewer)} · ${esc(feedback[v.verdict])} ${v.severe?'严重':''} ${esc(Object.values(v.grades).join(' / '))}　${esc(v.note)}</p>`).join('')||'暂无意见'}`}</section>
  <form id="voteForm" class="panel pad"><h2>听评意见</h2><div class="labGrid">

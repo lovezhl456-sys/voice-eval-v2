@@ -1,6 +1,7 @@
 package cn.voicelab.labeling.quality;
 
 import cn.voicelab.common.*;
+import cn.voicelab.labeling.LabelVersions;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -117,8 +118,7 @@ class ReviewCatalog {
         var versions=new TreeMap<String,Integer>();
         for(var w:list)versions.put(w.id(),w.version());
         for(var entry:versions.entrySet()){
-            var result=db.queryForList("SELECT version FROM vl_annotation WHERE id=? ORDER BY version DESC LIMIT 1 FOR UPDATE",Integer.class,entry.getKey());
-            if(result.isEmpty()||!result.getFirst().equals(entry.getValue()))throw new Problem(409,"抽样来源已有新版本，请重新选择");
+            if(LabelVersions.lockCurrent(db,entry.getKey())!=entry.getValue())throw new Problem(409,"抽样来源已有新版本，请重新选择");
         }
     }
     static void checkSubject(String field){

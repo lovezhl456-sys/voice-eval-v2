@@ -28,7 +28,7 @@ public class LabelRunner {
         this.policies=policies;
         this.db=db;this.tx=tx;this.engine=engine;this.labels=labels;this.audio=audio;this.tasks=tasks;
     }
-    private record Ticket(String id,String doc,int base,String engine,int done,String fingerprint){}
+    private record Ticket(String id,String doc,int base,String engine,int done,String fingerprint,String batch){}
     // 由媒体执行器在持有实例独占锁时调用。重启后不能擅自重发正在处理的录音。
     public void recover(){
         replays.recover();
@@ -37,19 +37,19 @@ public class LabelRunner {
             WHERE state='RUNNING'
             """);
     }
-    public void dispatch(BooleanSupplier closing){
-        if(replays.dispatch(closing))return;
+    public boolean dispatch(BooleanSupplier closing){
+        if(replays.dispatch(closing))return false;
         Ticket t=tx.execute(status->{
             var queue=db.query("""
-                SELECT id,annotation_id,base_version,engine,done,metadata->>'$.fingerprint' fingerprint
+                SELECT id,annotation_id,base_version,engine,done,metadata->>'$.fingerprint' fingerprint,request_id
                 FROM vl_label_task WHERE state='QUEUED' ORDER BY created,id LIMIT 1 FOR UPDATE SKIP LOCKED
-                """,(rs,n)->new Ticket(rs.getString(1),rs.getString(2),rs.getInt(3),rs.getString(4),rs.getInt(5),rs.getString(6)));
+                """,(rs,n)->new Ticket(rs.getString(1),rs.getString(2),rs.getInt(3),rs.getString(4),rs.getInt(5),rs.getString(6),rs.getString(7)));
             if(queue.isEmpty())return null;
             var item=queue.getFirst();
             db.update("UPDATE vl_label_task SET state='RUNNING',notice='正在定位声音和停顿' WHERE id=?",item.id());
             return item;
         });
-        if(t==null)return;
+        if(t==null)return false;
         try{
             var doc=labels.get(t.doc(),t.base(),false);
             String otherKey=doc.path("other").asText("");
@@ -58,8 +58,11 @@ public class LabelRunner {
             int duration=doc.path("durationMs").asInt();
             require(a.length/16==duration && (b.length==0||a.length==b.length),"录音时长或分轨不一致，请先核对原件");
             var sink=new Checkpoint(t,duration,b.length>0,closing);
+            boolean more="local".equals(t.engine()) && db.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM vl_label_task WHERE request_id=? AND engine='local' AND state='QUEUED')
+                """,Integer.class,t.batch())==1;
             engine.predict(t.engine(),doc.path("lang").asText(),a,b,t.done(),sink,
-                    ()->closing.getAsBoolean()||!running(t.id()));
+                    ()->closing.getAsBoolean()||!running(t.id()),Json.digest(t.batch()),more);
             tx.executeWithoutResult(s->finish(t));
             try{
                 policies.incoming(t.doc());
@@ -69,11 +72,13 @@ public class LabelRunner {
                     WHERE id=? AND state='COMPLETED'
                     """,t.id());
             }
+            return more;
         }catch(CancellationException ex){
             fail(t,"INTERRUPTED","处理已中断，请核对后继续");
         }catch(Exception ex){
             fail(t,closing.getAsBoolean()?"INTERRUPTED":"FAILED",Problem.reason(ex));
         }
+        return false;
     }
     private boolean running(String id){
         return "RUNNING".equals(db.queryForObject("SELECT state FROM vl_label_task WHERE id=?",String.class,id));
@@ -96,14 +101,14 @@ public class LabelRunner {
                 """,Integer.class,t.id(),n-1);
         }
         public void begin(Meta value){
-            value.validate(duration);meta=value;
-            require(value.total()>0,"未检测到可标注声音，请核对主轨、静音或录音音量");
+            value.validate(duration);meta=value.processed(ticket.engine());
+            require(meta.total()>0,"未检测到可标注声音，请核对主轨、静音或录音音量");
             require(n<=meta.total() && (ticket.fingerprint()==null||ticket.fingerprint().equals(meta.fingerprint())),
                     "模型或分段规则已变，请重新预标。已保存的旧建议可查看");
             if(db.update("""
                 UPDATE vl_label_task SET total=?,metadata=?,notice='正在生成片段建议'
                 WHERE id=? AND state='RUNNING'
-                """,value.total(),Json.write(value),ticket.id())!=1)throw new CancellationException();
+                """,meta.total(),Json.write(meta),ticket.id())!=1)throw new CancellationException();
         }
         public void receive(Part part){
             if(closing.getAsBoolean())throw new CancellationException();

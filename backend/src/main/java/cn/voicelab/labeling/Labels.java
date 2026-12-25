@@ -21,31 +21,56 @@ public class Labels {
     public record Profile(int version,String quality,String scene,String speaker){}
     public record Word(String word,int start,int end){}
     public record Segment(int startMs,int endMs,String text,String intent,String tail,String notes,String status,List<Word> words){}
-    public record Edit(int version,int index,Segment item,String assignee,String action,Integer untilMs,String task,Integer suggestion){}
+    public record Edit(int version,int index,Segment item,String assignee,String action,Integer untilMs,String task,
+                       Integer suggestion,String reviewBy){}
     private final JdbcTemplate db;
     private final AudioStore audio;
     private final Library library;
     private final PolicyGate gate;
     public Labels(JdbcTemplate db,AudioStore audio,Library library,PolicyGate gate){this.db=db;this.audio=audio;this.library=library;this.gate=gate;}
     public Object list(){
+        return summaryRows(null);
+    }
+    List<Map<String,Object>> summaryRows(List<String> ids){
+        if(ids!=null&&ids.isEmpty())return List.of();
+        String filter=ids==null?"":" AND id IN ("+String.join(",",Collections.nCopies(ids.size(),"?"))+")";
         return db.queryForList("""
             SELECT a.id,a.title,a.version,a.created,a.payload->>'$.batch' batch,a.payload->>'$.lang' lang,
              a.payload->>'$.split' splitName,a.payload->>'$.assignee' assignee,a.payload->>'$.source' sourceId,
              JSON_LENGTH(a.payload->'$.items') total,LENGTH(a.payload->>'$.other')>0 paired,
+             a.payload->>'$.durationMs' durationMs,
              (SELECT count(*) FROM vl_label_case x WHERE x.annotation_id=a.id) caseCount,
-             (SELECT COUNT(*) FROM JSON_TABLE(a.payload,'$.items[*]' COLUMNS(st VARCHAR(25) PATH '$.status')) e
-                WHERE st IN ('timing','approved','transcribed','excluded')) reviewed,
-             (SELECT COUNT(*) FROM JSON_TABLE(a.payload,'$.items[*]' COLUMNS(st VARCHAR(25) PATH '$.status',completed INT PATH '$.reviews.complete')) e
-                WHERE st='approved' OR e.completed=1) complete
-            FROM vl_annotation a JOIN (SELECT id,MAX(version) v FROM vl_annotation WHERE kind='annotation' GROUP BY id) b
-            ON a.id=b.id AND a.version=b.v ORDER BY a.created DESC,a.title
-            """);
+             stats.reviewed,stats.complete,stats.suspect,stats.leads,stats.cues,stats.differences,
+             IF(a.payload->>'$.split' IN ('dev','holdout','evaluation') AND a.payload->>'$.allowed'<>'true',
+                stats.ready,0) confirmed
+            FROM vl_annotation a JOIN (SELECT id,MAX(version) v FROM vl_annotation WHERE kind='annotation'%s GROUP BY id) b
+            ON a.id=b.id AND a.version=b.v
+            JOIN LATERAL (
+              SELECT COUNT(IF(st IN ('timing','approved','transcribed','excluded'),1,NULL)) reviewed,
+                COUNT(IF(st='approved' OR completed=1,1,NULL)) complete,
+                COUNT(IF(st NOT IN ('timing','approved','transcribed','excluded') AND risk=1,1,NULL)) suspect,
+                COUNT(IF(st='pending' AND leadHint=1,1,NULL)) leads,
+                COUNT(IF(st='pending' AND cue=1,1,NULL)) cues,
+                COUNT(IF(st NOT IN ('approved','transcribed','excluded') AND IFNULL(wording,0)=0 AND alternate=1,1,NULL)) differences,
+                COUNT(IF(IFNULL(machine,0)=0 AND (timing=1 OR wording=1
+                  OR (timing IS NULL AND st IN ('approved','timing') AND act IN ('REPLY','WAIT','STOP','CONTINUE'))
+                  OR (wording IS NULL AND st IN ('approved','transcribed') AND hasText<>'')),1,NULL)) ready
+              FROM JSON_TABLE(a.payload,'$.items[*]' COLUMNS(
+                st VARCHAR(25) PATH '$.status', completed INT PATH '$.reviews.complete',
+                machine INT PATH '$.machine', timing INT PATH '$.reviews.timing', wording INT PATH '$.reviews.text',
+                act VARCHAR(24) PATH '$.action',hasText VARCHAR(4000) PATH '$.text',
+                risk INT EXISTS PATH '$.risks[0]', leadHint INT EXISTS PATH '$.leadMs', cue INT EXISTS PATH '$.cue',
+                alternate INT EXISTS PATH '$.alternative'
+              )) e
+            ) stats ON TRUE ORDER BY a.created DESC,a.title,a.id
+            """.formatted(filter),ids==null?new Object[0]:ids.toArray());
     }
     public Object read(String id,int version){
         ObjectNode payload=get(id,version,false);
         return Map.of("data",payload,"versions",db.queryForList("SELECT version,created FROM vl_annotation WHERE id=? ORDER BY version DESC",id));
     }
     ObjectNode get(String id,int version,boolean lock){
+        if(lock)LabelVersions.anchor(db,id);
         var list=db.queryForList("SELECT version,payload FROM vl_annotation WHERE kind='annotation' AND id=? AND (?=0 OR version=?) ORDER BY version DESC LIMIT 1"+
                 (lock?" FOR UPDATE":""),id,version,version);
         if(list.isEmpty())throw new Problem(404,"未找到标注版本");
@@ -100,7 +125,7 @@ public class Labels {
          .put("rights",Problem.label(r.rights(),250,"授权说明")).put("allowed",r.allowed())
          .put("track",track).put("other",other).put("assignee",Problem.label(r.assignee(),60,"负责人"))
          .put("durationMs",duration).put("sourceType",sourceType);
-        if(focus!=null)d.set("sourceCall",focus);
+        if(focus!=null)d.set("material".equals(sourceType)?"sourceMaterial":"sourceCall",focus);
         ReviewScope.profile(d,r.quality(),r.scene(),r.speaker());
         d.putArray("items");append(d,1);
         return id;

@@ -19,12 +19,18 @@ final class Measurements {
     private boolean overlap;
 
     Measurements(Sample sample,Timeline log){
+        this(sample,log,TurnTiming.LEGACY);
+    }
+    Measurements(Sample sample,Timeline log,String rules){
+        this(sample,log,rules,false);
+    }
+    Measurements(Sample sample,Timeline log,String rules,boolean offlineAsr){
         this.sample=sample;this.log=log;
         metadata=Json.parse(sample.spec().rule().isBlank()?"{}":sample.spec().rule());
         window=sample.source().equals("BENCH") && metadata.path("audio_window").isObject()
                 ? new OriginalWindow(metadata.get("audio_window"),log) : null;
         labeled=sample.source().equals("USER") && metadata.path("labelEvent").path("v").asInt()==1
-                ? new LabelWindow(sample,metadata.path("labelEvent"),log) : null;
+                ? new LabelWindow(sample,metadata.path("labelEvent"),log,rules,offlineAsr) : null;
         int n=sample.mode().equals("BACKCHANNEL")?1:Math.max(1,sample.spec().clips().size());
         ends=new int[n]; voices=new int[n];
         Arrays.fill(ends,-1);Arrays.fill(voices,-1);
@@ -43,6 +49,7 @@ final class Measurements {
 
     void input(short[] x,int clip,int at){
         if(level(x)<100)return;
+        if(labeled!=null)labeled.input(at);
         if(clip>0 && second<0) {
             second=at;overlap=last>=at-40 && last>=0;
             if(overlap)oldEnd=last+FRAME_MS;

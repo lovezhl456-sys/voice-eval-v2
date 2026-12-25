@@ -1,10 +1,18 @@
 import {app,$,api,requestId,dialog,busy,modal,button,esc,chip,toast,date,state} from '../ui.js'
+import {reviewBy} from '../shared/label-rules.js'
 
 export const splits={evaluation:'评测',dev:'开发',holdout:'留出',train:'训练'}
 export const intents={turn:'实质话轮',backchannel:'短附和',noise:'噪声',unknown:'待定'}
 export const tails={complete:'完整结束',hold:'仍在继续',none:'无句尾',unknown:'待定'}
 export const moves={REPLY:'接话',WAIT:'继续听',CONTINUE:'继续播报',STOP:'停止播报'}
 export const status={pending:'待审核',listened:'已听待核',deferred:'待商议',worded:'机器对词',auto:'机器建议',approved:'完整通过',timing:'时序已确认',transcribed:'转写已确认',excluded:'已排除'}
+export function provenance(v){
+ if(!v)return '新增片段'
+ if(v.machine)return '机器建议'
+ if(v.origin==='boundary')return '边界调整'
+ if(Object.hasOwn(reviewBy,v.reviewBy))return reviewBy[v.reviewBy]
+ return v.origin==='revision'||v.origin==='human'?'已修订 · 来源未登记':'历史记录'
+}
 export const finished=v=>['timing','approved','transcribed','excluded'].includes(v.status)
 export const working=t=>t&&['QUEUED','RUNNING'].includes(t.state)
 export const ms=n=>(n/1000).toFixed(2)+' s'
@@ -29,6 +37,7 @@ export async function enqueue(records,engine,id=requestId()){
 }
 export function confirmBatch(records,available,after){
  if(!records.length)throw new Error('请勾选要预标的录音')
+ if(records.length>200)throw new Error('每次最多预标 200 份，请在列表中分批勾选')
  const request=requestId()
  dialog('开始预标',`<form id="confirmPrelabel"><p>共 ${records.length} 份录音。空记录会填入待审核版本，已有结果只做对照，不覆盖人工修订。</p>
  ${engineChoices(available)}<p class="small" id="engineHelp"></p><div class="buttons end"><button class="primary">确认开始</button></div></form>`)
@@ -52,17 +61,21 @@ export function watch(record,history,available,rev,view){
  const draw=()=>{
   const t=history.find(working)||history[0]
   const canRun=!view.old&&!history.some(working)
+  const note=t?.state==='COMPLETED'&&t.outputVersion&&t.outputVersion<=record.version?
+   '预标生成 v'+t.outputVersion+' · 当前 '+record.items.filter(finished).length+' 段已处理':t?.notice
   host.innerHTML=`<div class="spread">
   <div class="labelJobInfo">${t?feedback(t):chip(available?'本机引擎已连接':'仅基础分段',available?'green':'amber')}
-  <span class="small" role="status">${esc(t?.notice||'可先生成建议，再逐项核对')}</span></div>
+  <span class="small" role="status">${esc(note||'可先生成建议，再逐项核对')}</span></div>
   <div class="buttons">
   ${t&&t.outputVersion>record.version&&!view.old?button('loadCandidate','查看新版本','arrow','primary'):''}
   ${working(t)?button('pauseLabels','暂停'):''}
+  ${t?.done&&(!t.outputVersion||t.outputVersion<record.version)&&!working(t)?button('checkDifferences','检查差异','ear','text'):''}
   ${canRun?button('runLabels',t?'重新预标':'开始预标','wave',t?'secondary':'primary'):''}
   ${history.length?button('labelHistory','预标记录 · '+history.length):''}
   </div></div>`
   const on=(k,cb)=>{const b=host.querySelector('[data-act="'+k+'"]');if(b)b.onclick=()=>busy(b,cb)}
   on('loadCandidate',view.reload)
+  on('checkDifferences',()=>view.inspect(t))
   on('runLabels',()=>confirmBatch([record],available,view.reload))
   on('pauseLabels',()=>control(t,'pause'))
   on('labelHistory',showHistory)

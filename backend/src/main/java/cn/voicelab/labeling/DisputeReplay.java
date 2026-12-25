@@ -96,8 +96,8 @@ public class DisputeReplay {
             engine.predict(job.engine(),job.doc().path("lang").asText(),x,y,0,new LabelEngine.Sink(){
                 private Meta meta;
                 public void begin(Meta m){
-                    m.validate(to-from);meta=m;
-                    result.put("algorithm",m.algorithm()).put("fingerprint",m.fingerprint()).put("revision",m.revision());
+                    m.validate(to-from);meta=m.processed(job.engine());
+                    result.put("algorithm",meta.algorithm()).put("fingerprint",meta.fingerprint()).put("revision",meta.revision());
                 }
                 public void receive(Part p){
                     var d=draft(p,meta,to-from,job.id(),list.size(),y.length>0);

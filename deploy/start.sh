@@ -26,7 +26,9 @@ fi
 test "$(shasum -a 256 "$target" | cut -d ' ' -f 1)" = "$digest"
 # 可选的本机标注进程只获得模型配置和私有套接字。未配置时 Java 仍支持手工标注和基础分段。
 if [ -n "${VOICE_LABEL_CONFIG:-}" ]; then
-  if [ ! -x "${VOICE_LABEL_PYTHON:-}" ] || [ ! -r "$VOICE_LABEL_CONFIG" ] || [ ! -r "${VOICE_LABEL_SERVER:-label-worker/server.py}" ]; then
+  label_dir=$(dirname "${VOICE_LABEL_SERVER:-label-worker/server.py}")
+  if [ ! -x "${VOICE_LABEL_PYTHON:-}" ] || [ ! -r "$VOICE_LABEL_CONFIG" ] || [ ! -r "${VOICE_LABEL_SERVER:-label-worker/server.py}" ] ||
+     [ ! -r "$label_dir/predict.py" ] || [ ! -r "$label_dir/alignment.py" ] || [ ! -r "$label_dir/recognition.py" ]; then
     echo '离线标注环境未就绪，保留手工标注与基础分段。' >&2
   else
     voice_sock_dir=$(mktemp -d /tmp/voice-label.XXXXXXXX)

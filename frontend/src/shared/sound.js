@@ -28,7 +28,13 @@ export const waveform=(tracks)=>`<div class="waveform">
  ${tracks.filter(t=>t.id).map(t=>`<div class="soundLane" data-audio="${esc(t.id)}"><b>${esc(t.name)}</b><canvas width="1200" height="86" tabindex="0" aria-label="${esc(t.name)}波形，左右键定位"></canvas></div>`).join('')}
  <div class="playbar">${player(tracks.find(t=>t.id)?.id,'同步复听')}<select aria-label="播放音轨">${tracks.filter(t=>t.id).map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></div>
  <span class="small">点击波形定位，切换音轨保留当前进度。</span></div>`
-export async function bindWave(root){
+export async function loadWave(track,signal){
+ const response=await fetch('./api/audio/'+encodeURIComponent(track),{signal})
+ if(!response.ok)throw new Error('无法读取当前声道')
+ const ctx=new OfflineAudioContext(1,1,16000)
+ return ctx.decodeAudioData(await response.arrayBuffer())
+}
+export async function bindWave(root,load=loadWave){
  const audio=root.querySelector('.playbar audio')
  if(!audio)return
  const selector=root.querySelector('.playbar select')
@@ -43,9 +49,8 @@ export async function bindWave(root){
  await Promise.all(lanes.map(async(l,index)=>{
   const c=l.querySelector('canvas'),g=c.getContext('2d')
   try{
-   const raw=await (await fetch('./api/audio/'+l.dataset.audio)).arrayBuffer()
-   const ctx=new OfflineAudioContext(1,1,16000)
-   const buffer=await ctx.decodeAudioData(raw)
+   const buffer=await load(l.dataset.audio)
+   if(!l.isConnected)return
    const x=buffer.getChannelData(0)
    g.fillStyle=['#5e89df','#279879','#dc9144'][index%3]
    for(let i=0;i<c.width;i+=2){

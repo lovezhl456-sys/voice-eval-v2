@@ -7,6 +7,8 @@ import cn.voicelab.library.*;
 import cn.voicelab.phone.Phones;
 import cn.voicelab.systems.*;
 import cn.voicelab.common.Problem;
+import cn.voicelab.common.Json;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import org.springframework.core.io.ByteArrayResource;
@@ -42,14 +44,30 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.8.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.9.0");
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}
-    private record SampleRef(String id,String title,String mode,String source,Integer originalNo,AudioRefs spec,boolean fromLabel){
+    private record SampleRef(String id,String title,String mode,String source,Integer originalNo,AudioRefs spec,boolean fromLabel,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) String labelScope){
         SampleRef(Sample s){this(s.id(),s.title(),s.mode(),s.source(),s.originalNo(),
-                new AudioRefs(s.spec().clips(),s.spec().durationMs()),
-                "USER".equals(s.source())&&s.spec().rule()!=null&&s.spec().rule().contains("\"labelEvent\""));}
+                new AudioRefs(s.spec().clips(),s.spec().durationMs()),labeled(s),scope(s));}
+        private static boolean labeled(Sample s){
+            return "USER".equals(s.source())&&s.spec().rule()!=null&&s.spec().rule().contains("\"labelEvent\"");
+        }
+        // 清单只列检查类型，不下发参考转写、选区判定时间或任务指令。
+        private static String scope(Sample s){
+            if(!labeled(s))return null;
+            try{
+                var e=Json.parse(s.spec().rule()).path("labelEvent");
+                String action=e.path("action").asText();
+                return switch(action){
+                    case "WAIT" -> e.path("requireReply").asBoolean()?"WAIT_REPLY":e.path("pauseOnly").asBoolean()?"PAUSE":"WAIT";
+                    case "REPLY","CONTINUE","STOP","ASR" -> action;
+                    default -> "OTHER";
+                };
+            }catch(Problem invalid){return "OTHER";}
+        }
     }
 
     @GetMapping("/bootstrap") public Object bootstrap(HttpServletRequest request,@RequestParam(defaultValue="false") boolean unified,
@@ -62,6 +80,8 @@ public class WorkbenchApi {
         data.put("samples",compact?list.stream().map(SampleRef::new).toList():list);
         data.put("sets",suites.all(list,bench));
         data.put("targets",targets.list().stream().map(t->targets.view(t,admin)).toList());
+        data.put("localRecognition",admin&&targets.localAvailable());
+        data.put("originalRecordings",admin&&bench);
         data.put("phone",phones.details());data.put("jobs",unified?feed.summaries("ALL",0,compact?20:300,admin):feed.list());
         data.put("archives",db.queryForObject("SELECT COUNT(*) FROM vl_archive",Integer.class));
         return data;
@@ -82,6 +102,12 @@ public class WorkbenchApi {
 
     @PostMapping("/targets") public Object register(@RequestBody Targets.Input input,HttpServletRequest r) {
         access.requireAdmin(r);return targets.view(targets.register(input),true);
+    }
+    @GetMapping("/targets/local-asr") public Object localVersions(HttpServletRequest request){
+        access.requireAdmin(request);return targets.localProfiles();
+    }
+    @PostMapping("/targets/local-asr") public Object localRecognizer(@RequestBody Targets.LocalRequest input,HttpServletRequest request){
+        access.requireAdmin(request);return targets.view(targets.local(input),true);
     }
     public record Enable(boolean enabled) {}
     @PostMapping("/targets/{id}/state") public Object enable(@PathVariable String id,@RequestBody Enable body,HttpServletRequest r){

@@ -11,13 +11,14 @@ public record Target(String id,String name,String revision,String kind,Config co
             this(asr,answer,tts,model,voice,keyRef,silenceMs,interruptMs,threshold,latencyMs,reserve,false,false);
         }
     }
-    public boolean external() { return !kind.equals("ECHO") && !kind.equals("DEMO"); }
-    public boolean interactive() { return !kind.equals("WAV") && !kind.equals("SIP") && !kind.equals("DEMO"); }
+    public boolean localAsr(){return "LOCAL_ASR".equals(kind);}
+    public boolean external() { return !kind.equals("ECHO") && !kind.equals("DEMO") && !localAsr(); }
+    public boolean interactive() { return !kind.equals("WAV") && !kind.equals("SIP") && !kind.equals("DEMO") && !localAsr(); }
     public boolean supports(String mode) {
         if (kind.equals("DEMO")) return mode.equals("DEMO");
         if (mode.equals("DEMO")) return false;
         if (mode.equals("LIVE")) return interactive();
-        if (kind.equals("WAV")) return mode.equals("SINGLE");
+        if (kind.equals("WAV")||localAsr()) return mode.equals("SINGLE");
         return true;
     }
 

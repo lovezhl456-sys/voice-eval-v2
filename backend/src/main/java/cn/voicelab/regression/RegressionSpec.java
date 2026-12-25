@@ -101,6 +101,11 @@ public class RegressionSpec {
                 Objects.requireNonNullElse(input.calendar(),CalendarRule.ONCE).checked(),input.suite(),input.suiteVersion());
         if(saving)validateSuite(s);
         var basis=baseline(s);
+        if("TIMING".equals(s.gate().assessment())){
+            require(s.targets().stream().noneMatch(id->targets.get(id).localAsr())
+                    &&(basis==null||!s.rerun()||!targets.get(basis.target()).localAsr()),
+                    "本机原话识别没有时序成绩，请选择内容与时序");
+        }
         if(s.calendar().until()!=null&&saving){
             require(s.calendar().next(System.currentTimeMillis())!=null,"有效期内没有可执行排期");
         }

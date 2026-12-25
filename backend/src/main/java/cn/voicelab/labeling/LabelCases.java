@@ -13,10 +13,12 @@ import static cn.voicelab.common.Problem.require;
 // 只冻结人已核对的事件及相对时间。模型转写、对侧音轨和标注备注都不进入被测系统。
 @Service
 public class LabelCases {
-    public record Request(int version,int index,int fromMs,int toMs,String title,String expected,String instruction,String purpose){}
+    public record Request(int version,int index,int fromMs,int toMs,String title,String expected,String instruction,String purpose,
+                          String waitMode,Integer resumeEndMs){}
     public record Save(Request request,String signature){}
+    public record Saved(Sample sample,boolean existing,String family){}
     public record Preview(String title,String action,int startMs,int endMs,int durationMs,
-                          String expected,String instruction,String clip,String signature){}
+                          String expected,String instruction,String clip,String signature,String waitMode,Integer resumeEndMs){}
     private record Conversion(Preview preview,short[] pcm,String rule,String family,String split,String source){}
     private final Labels labels;
     private final Library library;
@@ -26,7 +28,12 @@ public class LabelCases {
         this.labels=labels;this.library=library;this.audio=audio;this.db=db;
     }
 
-    public Object preview(String id,Request req){return prepare(id,req,false).preview();}
+    public Request defaults(String id,int version,int index,String purpose){
+        var doc=labels.get(id,0,false);
+        if(doc.path("version").asInt()!=version)throw new Problem(409,"标注已有新版本，请重新核对片段");
+        return CaseProposal.suggest(doc,index,purpose);
+    }
+    public Preview preview(String id,Request req){return prepare(id,req,false).preview();}
 
     private Conversion prepare(String id,Request req,boolean lock){
         require(req!=null,"请先核对用例草稿");
@@ -51,6 +58,14 @@ public class LabelCases {
         require(from<=start&&to>=b&&end>start&&b>=a&&(!wait||b-a>=20),"回放范围必须包含已确认的片段和判定区间");
         if(wait&&b<d.path("durationMs").asInt())
             require(to>=Math.min(d.path("durationMs").asInt(),b+300),"请保留停顿后的原声，至少再带入 300 毫秒");
+        String waitMode=Objects.toString(req.waitMode(),wait?"auto":"");
+        require(wait?Set.of("auto","pause","confirmed","reply","replyConfirmed").contains(waitMode):waitMode.isEmpty(),"只有等待题可以选择续说检查范围");
+        Integer resume=null;
+        if("confirmed".equals(waitMode)||"replyConfirmed".equals(waitMode)){
+            require(req.resumeEndMs()!=null&&req.resumeEndMs()>=b+60&&req.resumeEndMs()<=to,
+                    "续说终点须在等待终点至少 60 毫秒后，且在回放选区内");
+            resume=req.resumeEndMs()-from;
+        }else require(req.resumeEndMs()==null,"请明确选择指定续说终点，或清空该时间");
         if(asr)require(from==start&&to==end&&!Labels.normal(item.path("text").asText()).isEmpty(),"识别题只回放已确认原话的完整片段，参考文字不能为空");
         if(!asr&&!wait&&!response)require(start-from>=200,"插话或附和用例须保留前面的提问，让助手有机会开始播报");
         String title=Problem.label(req.title(),160,"用例名称");
@@ -72,8 +87,11 @@ public class LabelCases {
         var rule=Json.MAPPER.createObjectNode();
         var event=rule.putObject("labelEvent").put("v",1).put("action",action).put("start",a-from).put("end",b-from);
         if(asr)event.put("reference",item.path("text").asText());
+        if("pause".equals(waitMode))event.put("pauseOnly",true);
+        if("reply".equals(waitMode)||"replyConfirmed".equals(waitMode))event.put("requireReply",true);
+        if(resume!=null)event.put("resumeEnd",resume);
         String signature=Json.digest(List.of(id,req,key,rule,family));
-        var preview=new Preview(title,action,a-from,b-from,to-from,expected,instruction,key,signature);
+        var preview=new Preview(title,action,a-from,b-from,to-from,expected,instruction,key,signature,waitMode,resume);
         return new Conversion(preview,part,Json.write(rule),family.get(0),family.get(1),source);
     }
 
@@ -96,7 +114,8 @@ public class LabelCases {
     }
 
     @Transactional
-    public Object save(String id,Save body){
+    public Saved save(String id,Save body){
+        require(body!=null,"请先核对用例草稿");
         var req=body.request();
         var c=prepare(id,req,true);
         var p=c.preview();
@@ -108,7 +127,7 @@ public class LabelCases {
         var previous=db.queryForList("""
             SELECT sample_id FROM vl_label_case WHERE annotation_id=? AND version=? AND position_no=? AND sample_id=?
             """,String.class,id,req.version(),req.index(),sample.id());
-        if(!previous.isEmpty())return Map.of("sample",sample,"existing",true,"family",c.family());
+        if(!previous.isEmpty())return new Saved(sample,true,c.family());
         db.update("INSERT INTO vl_holdout(family,split_name) VALUES(?,?) ON DUPLICATE KEY UPDATE family=family",c.family(),c.split());
         var group=db.queryForMap("SELECT split_name,used_job FROM vl_holdout WHERE family=? FOR UPDATE",c.family());
         require(c.split().equals(group.get("split_name")),"原同源组的用途已变，请重新预览");
@@ -127,7 +146,7 @@ public class LabelCases {
                 String.class,sample.id())),"该录音已加入其他同源组");
         db.update("INSERT INTO vl_label_case(annotation_id,version,position_no,sample_id,start_ms,end_ms) VALUES(?,?,?,?,?,?)",
                 id,req.version(),req.index(),sample.id(),req.fromMs(),req.toMs());
-        return Map.of("sample",sample,"existing",false,"family",c.family());
+        return new Saved(sample,false,c.family());
     }
     public Object list(String id){
         return db.queryForList("""

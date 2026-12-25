@@ -30,6 +30,14 @@ final class ReviewScope {
                 ||same&&has(old,"text")&&equal(old,v,"text");
         boolean complete=state.equals("approved")||same&&has(old,"complete")&&equal(old,v,"intent","tail","words","text");
         v.putObject("reviews").put("timing",timing).put("text",text).put("complete",complete);
+        // 保存另一用途时，保留原确认来源。旧版没有区分 AI 与人工，无法仅据 origin 推断。
+        var sources=v.putObject("reviewSources");
+        for(String use:List.of("timing","text","complete")){
+            if(!v.path("reviews").path(use).asBoolean())continue;
+            boolean changed="approved".equals(state)||("timing".equals(state)?"timing":"text").equals(use);
+            sources.put(use,changed?v.path("reviewBy").asText("unspecified"):
+                    old.path("reviewSources").path(use).asText("unspecified"));
+        }
     }
     private static boolean equal(JsonNode a,JsonNode b,String... fields){
         for(String field:fields)if(!a.path(field).equals(b.path(field)))return false;

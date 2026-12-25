@@ -13,6 +13,9 @@ public class LabelTasks {
     public record Entry(String id,int version){}
     public record Submit(String requestId,String engine,List<Entry> entries){}
     public record Control(String operation){}
+    public record Ref(String annotation,String task){}
+    public record GroupControl(List<Ref> entries,String operation){}
+    public record Outcome(String task,String state,String notice){}
     private final Labels labels;
     private final LabelEngine engine;
     private final JdbcTemplate db;
@@ -25,12 +28,34 @@ public class LabelTasks {
                metadata->>'$.algorithm' AS algorithm,metadata->>'$.fingerprint' AS fingerprint
         FROM vl_label_task
         """;
-    public Map<String,Object> overview(){
-        return Map.of("available",engine.available(),"tasks",db.queryForList(SUMMARY+"""
-            WHERE id IN (SELECT latest FROM (SELECT id latest, ROW_NUMBER() OVER
-                (PARTITION BY annotation_id ORDER BY created DESC,id DESC) rn FROM vl_label_task) x WHERE rn=1)
+    private static final String COMPACT="""
+            SELECT id,annotation_id AS annotation,engine,state,total,done,output_version AS outputVersion,
+                IF(state IN ('FAILED','PAUSED','INTERRUPTED'),notice,'') AS notice,created,updated
+            FROM vl_label_task
+            """;
+    public Map<String,Object> capabilities(){return Map.of("available",engine.available());}
+    public Map<String,Object> overview(boolean compact){
+        return Map.of("available",engine.available(),"tasks",latest(compact,null));
+    }
+    // 恢复的旧预标可能早于已结束的新任务。进行中优先，结束后以最后一次状态变动为准。
+    private List<Map<String,Object>> latest(boolean compact,List<String> ids){
+        String where=ids==null?"":"WHERE annotation_id IN ("+String.join(",",Collections.nCopies(ids.size(),"?"))+")";
+        return db.queryForList((compact?COMPACT:SUMMARY)+"""
+            WHERE id IN (SELECT latest FROM (SELECT id latest,ROW_NUMBER() OVER
+                (PARTITION BY annotation_id ORDER BY state IN ('QUEUED','RUNNING') DESC,updated DESC,created DESC,id DESC) rn
+                FROM vl_label_task %s) x WHERE rn=1)
             ORDER BY created DESC,id DESC
-            """));
+            """.formatted(where),ids==null?new Object[0]:ids.toArray());
+    }
+    // 轮询只取列表上仍在处理的任务。结束时从同一事务快照读回受影响的标注摘要。
+    @Transactional(readOnly=true)
+    public Object watch(List<String> ids){
+        require(ids!=null&&!ids.isEmpty()&&ids.size()<=200&&ids.stream().allMatch(k->k!=null&&!k.isBlank()&&k.length()<=100)
+                &&new HashSet<>(ids).size()==ids.size(),"请选 1 至 200 份不同的录音查看进度");
+        var tasks=latest(true,ids);
+        var closed=tasks.stream().filter(t->!Set.of("QUEUED","RUNNING").contains(t.get("state")))
+                .map(t->t.get("annotation").toString()).toList();
+        return Map.of("tasks",tasks,"records",labels.summaryRows(closed));
     }
     public Object history(String id){
         return db.queryForList(SUMMARY+" WHERE annotation_id=? ORDER BY created DESC,id DESC",id);
@@ -82,18 +107,45 @@ public class LabelTasks {
 
     @Transactional
     public Object control(String id,String task,Control body){
-        labels.get(id,0,true);
+        return Map.of("state",change(id,task,body.operation()));
+    }
+
+    @Transactional
+    public List<Outcome> controlGroup(GroupControl command){
+        require(command!=null&&command.entries()!=null&&!command.entries().isEmpty()&&command.entries().size()<=200,
+                "请每次操作 1 至 200 份预标");
+        require("pause".equals(command.operation())||"resume".equals(command.operation()),"不支持该预标操作");
+        var sorted=new TreeMap<String,String>();
+        for(var ref:command.entries()){
+            require(ref!=null&&ref.annotation()!=null&&ref.task()!=null&&sorted.put(ref.annotation(),ref.task())==null,
+                    "一份录音只能选择一个任务");
+        }
+        var outcomes=new ArrayList<Outcome>();
+        // 与批量启动的锁顺序相同。已经跑完的项目只反馈状态，不影响同组其他任务。
+        for(var entry:sorted.entrySet()){
+            try{
+                String state=change(entry.getKey(),entry.getValue(),command.operation());
+                outcomes.add(new Outcome(entry.getValue(),state,""));
+            }catch(Problem conflict){
+                outcomes.add(new Outcome(entry.getValue(),"UNCHANGED",conflict.getMessage()));
+            }
+        }
+        return outcomes;
+    }
+
+    private String change(String id,String task,String operation){
+        require(LabelVersions.lockCurrent(db,id)>0,"未找到录音");
         var matches=db.queryForList("SELECT state,engine FROM vl_label_task WHERE annotation_id=? AND id=? FOR UPDATE",id,task);
         require(!matches.isEmpty(),"未找到这份录音的预标任务");
         var row=matches.getFirst();
         String state=row.get("state").toString();
         String next;
         String message;
-        if("pause".equals(body.operation())){
+        if("pause".equals(operation)){
             require(Set.of("RUNNING","QUEUED").contains(state),"只能暂停执行中或排队中的任务");
             next="PAUSED";message="已暂停，已完成的建议可查看";
         }else{
-            require("resume".equals(body.operation())&&Set.of("FAILED","PAUSED","INTERRUPTED").contains(state),"只能继续已暂停或中断的任务");
+            require("resume".equals(operation)&&Set.of("FAILED","PAUSED","INTERRUPTED").contains(state),"只能继续已暂停或中断的任务");
             require(row.get("engine").equals("basic")||engine.available(),"请先恢复本机语音引擎");
             require(db.queryForObject("""
                     SELECT COUNT(*) FROM vl_label_task WHERE annotation_id=? AND state IN ('QUEUED','RUNNING')
@@ -101,6 +153,6 @@ public class LabelTasks {
             next="QUEUED";message="继续原任务，保留上次完成的位置";
         }
         db.update("UPDATE vl_label_task SET state=?,notice=? WHERE id=?",next,message,task);
-        return Map.of("state",next);
+        return next;
     }
 }

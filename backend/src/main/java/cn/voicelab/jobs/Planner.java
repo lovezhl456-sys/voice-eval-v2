@@ -2,6 +2,8 @@ package cn.voicelab.jobs;
 
 import cn.voicelab.audio.*;
 import cn.voicelab.common.*;
+import cn.voicelab.evaluation.TurnTiming;
+import cn.voicelab.evaluation.Playback;
 import cn.voicelab.library.*;
 import cn.voicelab.phone.Phones;
 import cn.voicelab.systems.*;
@@ -22,7 +24,6 @@ public class Planner {
     private final Connections connections;
     private final boolean benchmarks;
     private final Schedule schedule;
-    private static final String RULES="audio-9.1";
     public Planner(JdbcTemplate db,Targets targets,Library library,AudioStore audio,Phones phones,
                    Connections connections,Schedule schedule,@Value("${voice.benchmarks}") boolean benchmarks){
         this.schedule=schedule;this.db=db;this.targets=targets;this.library=library;this.audio=audio;this.phones=phones;
@@ -36,6 +37,16 @@ public class Planner {
     }
 
     public Plan preview(Plan.Input input,boolean demo,boolean probe){
+        return preview(input,demo,probe,null);
+    }
+    Plan recheck(Plan stored){
+        return preview(stored.input(),stored.scope().equals("DEMO"),false,stored.rules());
+    }
+    void checkLocalAccess(Plan plan,boolean admin){
+        if(!admin&&plan.targets().stream().anyMatch(id->targets.get(id).localAsr()))
+            throw new Problem(403,"运行本机识别器需要管理授权");
+    }
+    private Plan preview(Plan.Input input,boolean demo,boolean probe,String frozenRules){
         require(input!=null && input.mode()!=null,"请选择评测方式");
         String mode=input.mode();
         boolean incoming=mode.equals("INBOUND");
@@ -70,13 +81,18 @@ public class Planner {
         require(input.selection()==null || (scope.equals("FIXED") && input.selection().job()!=null),
                 "示例与自然来电不能按项补跑");
         List<Plan.Step> steps;
-        if(input.selection()!=null)steps=schedule.select(input,get(input.selection().job()),basis,slot,routeHash);
+        Plan selected=input.selection()==null?null:get(input.selection().job());
+        if(selected!=null)steps=schedule.select(input,selected,basis,slot,routeHash);
         else if(base!=null && base.steps()!=null && base.steps().stream().filter(s->s.slot().equals(input.basisSlot())).count()<base.samples().size()*repeats)
             steps=Schedule.follow(base.steps(),slot,ids,systemIds.get(0));
         else steps=Schedule.all(ids,systemIds,repeats,!basis.isBlank());
         total=(int)steps.stream().filter(s->!s.reuse()).count();
         List<Sample> samples=ids.stream().map(library::get).toList();
+        // 常规同题补跑、已提交计划和沿用基线的任务不得混用两版计时口径。
+        String rules=base!=null?base.rules():selected!=null?selected.rules():frozenRules;
+        if(rules==null)rules=samples.stream().anyMatch(TurnTiming::applies)?TurnTiming.VERSION:TurnTiming.LEGACY;
         for(var s:samples) {
+            require(TurnTiming.VERSION.equals(rules)||!TurnTiming.needsResponse(s),"旧计分口径无法检查续说后的接话，请新建评测");
             require(s.source().equals("DEMO")==demo && s.source().equals("LIVE")==incoming,
                     "示例、固定录音和来电不可混用");
             require(!s.source().equals("BENCH") || benchmarks,"请先启用公开基准");
@@ -91,6 +107,10 @@ public class Planner {
             long calls=steps.stream().filter(s->!s.reuse() && s.target().equals(id)).count();
             if(calls==0){list.add(t);continue;}
             targets.check(t);
+            if(t.localAsr()){
+                for(var sample:samples)Playback.requireAsrInput(sample,mode);
+                if(probe)targets.probeLocal(t);
+            }
             require(!t.kind().equals("WAV") || mode.equals("DIRECT"),"整段 WAV 接口只支持直接回放，请改选其他系统进行电话评测");
             require(!t.kind().equals("SIP") || mode.equals("PHONE") || mode.equals("PCMA"),"SIP 测试分机需选择电话回放");
             require(samples.stream().allMatch(s->t.supports(s.mode())),t.name()+" 不支持所选输入，请改用单轮录音或交互型系统");
@@ -115,8 +135,8 @@ public class Planner {
         }
         String title=Problem.label(input.title(),150,"任务名称");
         String signature=Json.digest(List.of(title,scope,mode,ids,samples.stream().map(Sample::fingerprint).toList(),
-                list,repeats,basis,slot,routeHash,steps,RULES));
-        return new Plan(title,mode,scope,ids,systemIds,repeats,basis,slot,signature,total,fee,external,disclosure,input.selection(),steps,RULES,routeHash);
+                list,repeats,basis,slot,routeHash,steps,rules));
+        return new Plan(title,mode,scope,ids,systemIds,repeats,basis,slot,signature,total,fee,external,disclosure,input.selection(),steps,rules,routeHash);
     }
 
     public Plan demo(String basis) {

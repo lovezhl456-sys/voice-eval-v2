@@ -7,6 +7,11 @@ import static cn.voicelab.labeling.quality.ReviewRules.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReviewRulesTest {
+    @Test void shortVoiceRescueCannotEnterLowRiskSampling(){
+        var part=Json.MAPPER.createObjectNode().put("status","pending").put("startMs",0).put("endMs",1600);
+        assertTrue(lowRisk(part));
+        assertFalse(lowRisk(part.put("recovered",true)));
+    }
     @Test void independentZeroErrorBound(){
         assertEquals(1,upper(0));assertEquals(.09503,upper(30),.00001);
         assertTrue(upper(298)>.01);assertTrue(upper(299)<.01);

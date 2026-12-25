@@ -66,11 +66,21 @@ WHERE s.schema_name=DATABASE() AND c.table_name='vl_job' AND c.column_name='id';
 
 1. 准备本机 Python 3.11 或更高版本，已有可用的 NumPy、PyTorch、silero-vad、onnxruntime、transformers、mlx、mlx-audio。SenseVoice 定位还需 sherpa-onnx。准备已获授权的离线模型，不在服务启动时下载。
 2. 在版本库以外准备本账户所有、无组或其他用户写权限的 JSON 配置，建议权限 `600`。填写真实绝对路径。`asr` 为 MLX Qwen3-ASR 目录，`endpoint` 为 Smart Turn v3.2 CPU ONNX 文件。可省略 `sense` 和 `indonesian`，分别对应有 model.int8.onnx 与 tokens.txt 的 SenseVoice 目录、带 config.json、vocab.json 和 pytorch_model.bin 的印尼语 Wav2Vec2 CTC 目录。只选用可信权重。
-3. 运行前设置 `VOICE_LABEL_PYTHON` 为环境中 Python 可执行文件的绝对路径，`VOICE_LABEL_CONFIG` 为上述配置路径。默认处理器入口为 `label-worker/server.py`。使用分版本应用副本时，将 server.py、predict.py、alignment.py 一同复制到同一私有目录，并将 `VOICE_LABEL_SERVER` 指向对应的 server.py。用 `./deploy/start.sh` 启动。
+3. 运行前设置 `VOICE_LABEL_PYTHON` 为环境中 Python 可执行文件的绝对路径，`VOICE_LABEL_CONFIG` 为上述配置路径。默认处理器入口为 `label-worker/server.py`。使用分版本应用副本时，将 server.py、predict.py、alignment.py、recognition.py 一同复制到同一私有目录，并将 `VOICE_LABEL_SERVER` 指向对应的 server.py。用 `./deploy/start.sh` 启动。
 4. 启动器创建专属的本机套接字目录，计算进程不继承数据库凭据。进入语料标注查看连接状态。连接状态只说明本机套接字已就绪，首次预标才加载权重。用一段有权使用的录音验证分段、转写和试听位置。模型出错时检查服务日志，已保存的片段保留。CPU、内存和首次加载时间会影响排队。
 5. 停止服务后处理器随主进程关闭。取消 `VOICE_LABEL_CONFIG` 后重新启动即回到基础部署。请勿对外转发套接字。预标只在本机计算，后续将用例送至外部系统仍需评测授权。
 
 V9.6 的 Flyway V7 新增三张表。升级前保存现有数据库、配置及可运行包，先在隔离实例核对原标注载入和旧业务数据。回退时使用配套的库版本，先保存切换后新增的任务及审核内容。
+
+### V9.9 部署与检查
+
+四份处理器源码（`server.py`、`predict.py`、`alignment.py`、`recognition.py`）和应用包使用同一提交。主服务启动后到「语音系统 → 本机识别器」检查可登记版本。此步骤核对处理器、配置和依赖，不执行转写。只有在获准的隔离实例实际回放识别题，才能验证推理可用。模型或处理版本变化时，按提示重新登记，禁止把旧报告改成新版本名。未安装可选依赖时保留已有版本和历史结果。
+
+V9.9 沿用 Flyway V9。升级时先确认预标、通话、回归和复判队列空闲，保留旧包、配置、处理器及数据库恢复点。切换应用和处理器后，通过已有入口确认健康版本、历史报告和几条原标注的版本。重新打开浏览器页面。回退前保留新版本期间的记录，尤其是新增等待范围和接话判据。旧版无法执行这些新判据。
+
+本机处理器使用 Unix 域套接字和 Python 的 `socket.send_fds`、`socket.recv_fds` 在专属进程间传递连接。按同一次提交、相同语种和未变化的模型文件复用推理器。处理进程至多接受 48 次连接，闲置约 3 秒后回收。主服务仍按录音逐份登记、逐段保存。遇到关闭连接、推理错误或进程退出时检查当前任务状态，再从已保存位置继续。权重、分段方式或预标处理版本变化时重新预标，旧建议保留供回查。
+
+可选的 SenseVoice 用同一次定位结果提供字词对照。未配置或无法取得证据时，不显示两路一致。中文短句补检要求同时有可用的字词锚点。既有开启条件与本机引擎的版本绑定，变更处理器后，应重新检查质检证据与适用范围。
 
 ## 标注质检
 

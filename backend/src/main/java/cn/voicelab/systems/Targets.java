@@ -15,8 +15,11 @@ public class Targets {
     private final JdbcTemplate db;
     private final Set<String> trusted;
     private final String dial;
+    private final LocalRecognition recognition;
 
-    public Targets(JdbcTemplate db,@Value("${voice.trusted}") String trusted,@Value("${voice.sip.dial}") String dial) {
+    public Targets(JdbcTemplate db,@Value("${voice.trusted}") String trusted,@Value("${voice.sip.dial}") String dial,
+                   LocalRecognition recognition) {
+        this.recognition=recognition;
         this.db=db;
         this.dial=dial;
         this.trusted=new HashSet<>(Arrays.asList(trusted.split(",")));
@@ -41,6 +44,10 @@ public class Targets {
         var c=t.config();
         switch (t.kind()) {
             case "ECHO","DEMO" -> {}
+            case "LOCAL_ASR" -> {
+                LocalRecognition.configuration(c);
+                require(recognition.available(),"本机识别器未连接，请检查离线处理器");
+            }
             case "WAV" -> endpoint(c.answer());
             case "STREAM" -> {
                 require(c.answer().matches("tcp://127[.]0[.]0[.]1:[0-9]{4,5}"),"流式适配器地址格式为 tcp://127.0.0.1:端口");
@@ -86,7 +93,7 @@ public class Targets {
 
     public Target register(Input input) {
         var c=input.config();
-        require(c!=null && input.kind()!=null && !input.kind().equals("DEMO"),"请填写接入方式和参数");
+        require(c!=null && input.kind()!=null && !Set.of("DEMO","LOCAL_ASR").contains(input.kind()),"请使用对应的接入方式登记版本");
         require(c.silenceMs()>=120 && c.silenceMs()<=3000 && c.interruptMs()>=40 && c.interruptMs()<=1200,
                 "句末静音需 120–3000 ms，插话确认需 40–1200 ms");
         require(c.threshold()>=20 && c.threshold()<=5000 && c.latencyMs()>=0 && c.latencyMs()<=6000,"请检查语音阈值和播放延时");
@@ -104,6 +111,29 @@ public class Targets {
         check(t);
         db.update("INSERT INTO vl_target(id,name,revision,kind,config) VALUES(?,?,?,?,?)",
                 t.id(),t.name(),t.revision(),t.kind(),Json.write(config));
+        return t;
+    }
+
+    public boolean localAvailable(){return recognition.available();}
+    public List<LocalRecognition.Profile> localProfiles(){return recognition.profiles();}
+    public void probeLocal(Target target){
+        require(target.localAsr(),"请选本机识别器");
+        recognition.verify(target.config().model(),target.config().asr());
+    }
+    public record LocalRequest(String model,String digest){}
+    public Target local(LocalRequest request){
+        require(request!=null&&request.model()!=null&&LocalRecognition.MODELS.contains(request.model())
+                &&request.digest()!=null&&request.digest().matches("[0-9a-f]{64}"),"请先读取并选择本机识别器");
+        var profile=recognition.verify(request.model(),request.digest());
+        var config=new Target.Config(profile.digest(),"","",profile.model(),"","",400,120,160,0,BigDecimal.ZERO);
+        db.update("""
+             INSERT INTO vl_target(id,name,revision,kind,config) VALUES(?,?,?,'LOCAL_ASR',?)
+             ON DUPLICATE KEY UPDATE id=id
+             """,UUID.randomUUID().toString(),profile.name(),profile.revision(),Json.write(config));
+        var t=select("WHERE name=? AND revision=?",profile.name(),profile.revision()).getFirst();
+        require(t.localAsr()&&config.asr().equals(t.config().asr())&&config.model().equals(t.config().model()),
+                "同名版本已有不同配置，请核对原系统");
+        check(t);
         return t;
     }
 

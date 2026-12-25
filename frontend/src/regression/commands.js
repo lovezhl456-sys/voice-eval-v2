@@ -9,7 +9,7 @@ function manual(id,d,pending){
  dialog(pending?'确认本轮执行':'立即运行一次',`<form id="launchRound">
  ${planFacts(d)}
  ${d.external?`<label>本轮预算上限（美元）<input type="number" name="budget" min="${d.estimate}" value="${d.estimate}" max="10000" step="0.000001" required></label>
- <label class="inline"><input type="checkbox" name="authorized" required>已确认本轮材料、发送范围和预算</label>`:'<p class="hint">仅本机回声，不调用外部系统。</p>'}
+ <label class="inline"><input type="checkbox" name="authorized" required>已确认本轮材料、发送范围和预算</label>`:'<p class="hint">本轮只在本机处理录音，不发送给外部系统。</p>'}
  <div class="buttons end">${button('close','取消')}<button class="primary">确认执行 ${d.total} 通</button></div></form>`)
  const form=$('#launchRound')
  form.onsubmit=e=>{

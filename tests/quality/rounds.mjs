@@ -4,10 +4,13 @@ import {quality as q,baseReview,material,createRound,seats,round,desk,vote} from
 
 const id=await material(),url='labels/'+id
 const turn={index:0,version:1,item:baseReview,action:'WAIT',untilMs:2060}
-await post(url,turn)
-await post(url,{...turn,version:2,item:{...baseReview,status:'transcribed'}})
+await post(url,{...turn,reviewBy:'invalid'},400)
+await post(url,{...turn,reviewBy:'assisted'})
+await post(url,{...turn,version:2,reviewBy:'manual',item:{...baseReview,status:'transcribed'}})
 const value=(await get(url)).data.items[0]
 assert.deepEqual(value.reviews,{timing:true,text:true,complete:false})
+assert.deepEqual(value.reviewSources,{timing:'assisted',text:'manual'})
+assert.equal(value.reviewBy,'manual')
 const make=url+'/cases',preview=make+'/preview'
 const timing={version:3,index:0,fromMs:0,toMs:2300,title:seed,expected:'',instruction:''}
 const asr={...timing,purpose:'text',fromMs:200,toMs:1700}
@@ -73,6 +76,7 @@ assert.equal((await post(preview,timing)).action,'WAIT')
 assert.equal((await get(url)).data.version,3)
 await post(url,{...turn,version:3,item:{...baseReview,text:'修订了原话'}})
 assert.deepEqual((await get(url)).data.items[0].reviews,{timing:true,text:false,complete:false})
+assert.deepEqual((await get(url)).data.items[0].reviewSources,{timing:'unspecified'})
 await post(preview,{...asr,version:4},400)
 await post(url,{...turn,version:4,item:{...baseReview,status:'transcribed',endMs:1600}})
 assert.deepEqual((await get(url)).data.items[0].reviews,{timing:false,text:true,complete:false})

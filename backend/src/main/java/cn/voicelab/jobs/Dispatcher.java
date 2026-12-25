@@ -50,37 +50,41 @@ public class Dispatcher {
     // 一套实例共享相同的本机音频资源和 SIP 端口。锁随 MySQL 连接释放，无需长事务锁表。
     @Scheduled(fixedDelay=350)
     public void dispatch(){
-        if(closing)return;
-        db.execute((ConnectionCallback<Void>) c->{
-            String name="voice-v9-"+c.getCatalog();
-            if(!lock(c,"SELECT GET_LOCK(?,0)",name))return null;
-            try {
-                recover();
-                labeling.recover();
-                if(lab.dispatch(new BooleanSupplier(){
-                    long check;
-                    public boolean getAsBoolean(){
-                        if(closing)return true;
-                        if(System.nanoTime()-check<200000000L)return false;
-                        check=System.nanoTime();
-                        try{return !c.isValid(1);}catch(SQLException ex){return true;}
-                    }
-                }))return null;
-                String id=tx.execute(s->{
-                    var waiting=db.queryForList("""
-                        SELECT id FROM vl_job WHERE status='QUEUED'
-                        ORDER BY created,id LIMIT 1 FOR UPDATE SKIP LOCKED
-                        """,String.class);
-                    if(waiting.isEmpty()) return null;
-                    String next=waiting.get(0);
-                    db.update("UPDATE vl_job SET status='RUNNING',started=COALESCE(started,NOW(3)),notice='' WHERE id=?",next);
-                    return next;
-                });
-                if(id!=null) execute(id,c);
-                else if(!closing)labeling.dispatch(()->closing);
-            } finally {lock(c,"SELECT RELEASE_LOCK(?)",name);}
-            return null;
-        });
+        // 批量预标不必每条都等下一次轮询。每次重新借连接、争锁、检查媒体任务的优先级。
+        for(int n=0;n<48&&!closing;n++){
+            if(!Boolean.TRUE.equals(db.execute((ConnectionCallback<Boolean>)this::next)))return;
+        }
+    }
+
+    private boolean next(Connection c)throws SQLException{
+        String name="voice-v9-"+c.getCatalog();
+        if(!lock(c,"SELECT GET_LOCK(?,0)",name))return false;
+        try {
+            recover();
+            labeling.recover();
+            if(lab.dispatch(new BooleanSupplier(){
+                long check;
+                public boolean getAsBoolean(){
+                    if(closing)return true;
+                    if(System.nanoTime()-check<200000000L)return false;
+                    check=System.nanoTime();
+                    try{return !c.isValid(1);}catch(SQLException ex){return true;}
+                }
+            }))return false;
+            String id=tx.execute(s->{
+                var waiting=db.queryForList("""
+                    SELECT id FROM vl_job WHERE status='QUEUED'
+                    ORDER BY created,id LIMIT 1 FOR UPDATE SKIP LOCKED
+                    """,String.class);
+                if(waiting.isEmpty()) return null;
+                String next=waiting.get(0);
+                db.update("UPDATE vl_job SET status='RUNNING',started=COALESCE(started,NOW(3)),notice='' WHERE id=?",next);
+                return next;
+            });
+            if(id!=null) execute(id,c);
+            else if(!closing)return labeling.dispatch(()->closing);
+        } finally {lock(c,"SELECT RELEASE_LOCK(?)",name);}
+        return false;
     }
 
     private boolean lock(Connection c,String sql,String name)throws SQLException{
@@ -130,17 +134,29 @@ public class Dispatcher {
                 ORDER BY ordinal_no DESC LIMIT 1
                 """,String.class,id);
             int consecutive=last.contains("FAILED")?1:0;
+            var verifiedTargets=new HashSet<String>();
             for(var row:rows) {
                 if(stop.getAsBoolean())throw new CancellationException();
+                // 计划创建后权重也可能变化。在领取本题、读取客户录音之前核对已登记的处理器。
+                if(verifiedTargets.add(row.target())){
+                    var initial=targets.get(row.target());
+                    if(initial.localAsr()){
+                        targets.check(initial);
+                        targets.probeLocal(initial);
+                        if(stop.getAsBoolean())throw new CancellationException();
+                    }
+                }
                 if(!claimCall(id,row.id()))return;
+                // 探测或排队期间系统可能已被停用，按领取后的最新状态执行。
                 var target=targets.get(row.target());
                 targets.check(target);
-                Recording run=playback.run(library.get(row.sample()),target,plan.mode(),stop);
+                Recording run=playback.run(library.get(row.sample()),target,plan.mode(),plan.rules(),stop,
+                        notice->beforeMedia(id,row.id(),notice),id,row!=rows.getLast());
                 if(stop.getAsBoolean() || stopping(id))throw new CancellationException();
                 save(row.id(),run);
                 if(run.observation().verdict().equals("ERROR")) {
                     consecutive++;
-                    if(target.external() && consecutive>=2 && row!=rows.get(rows.size()-1)){
+                    if((target.external()||target.localAsr()) && consecutive>=2 && row!=rows.getLast()){
                         finish(id,"INTERRUPTED","连续两通失败，已停止新增请求。请检查线路后再继续");
                         return;
                     }
@@ -150,6 +166,9 @@ public class Dispatcher {
                     Integer.class,id);
             finish(id,missing==0?"COMPLETED":missing==plan.steps().size()?"FAILED":"PARTIAL",
                     missing==0?"":missing+" 通未完成，包括未选择补跑的记录");
+        }catch(PausedBeforeMedia paused){
+            // 预检期间未建立新会话。当前项已放回原计划，只有显式继续才会再次领取。
+            return;
         }catch(CancellationException ex){
             finish(id,"INTERRUPTED","执行已中断，未自动重拨");
         }catch(Exception e){
@@ -159,6 +178,27 @@ public class Dispatcher {
     }
 
     // 领下一通和请求暂停按同一个任务行加锁。媒体执行不持有事务。
+    private static final class PausedBeforeMedia extends CancellationException {}
+    private void beforeMedia(String job,String run,String notice){
+        // 空闲检查期间只锁任务行片刻，不能把等待时间包进数据库事务。
+        boolean paused=Boolean.TRUE.equals(tx.execute(s->{
+            if(notice.isEmpty())permission.check(job);
+            var state=db.queryForObject("SELECT status FROM vl_job WHERE id=? FOR UPDATE",String.class,job);
+            if("PAUSING".equals(state)){
+                if(db.update("""
+                    UPDATE vl_run SET status='QUEUED',started_at=NULL
+                    WHERE id=? AND job_id=? AND status='RUNNING' AND result IS NULL
+                    """,run,job)!=1)throw new CancellationException();
+                db.update("UPDATE vl_job SET status='PAUSED',notice='已在本机模型等待期间暂停，本题尚未发送' WHERE id=?",job);
+                return true;
+            }
+            if(!"RUNNING".equals(state)||closing)throw new CancellationException();
+            db.update("UPDATE vl_job SET notice=? WHERE id=?",notice,job);
+            return false;
+        }));
+        if(paused)throw new PausedBeforeMedia();
+    }
+
     private boolean claimCall(String job,String run){
         return Boolean.TRUE.equals(tx.execute(s->{
             permission.check(job);

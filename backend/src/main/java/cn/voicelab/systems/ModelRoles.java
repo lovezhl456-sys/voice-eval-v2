@@ -92,6 +92,7 @@ public class ModelRoles {
                     case "CASCADE" -> {reachable(t.config().asr());reachable(t.config().answer());reachable(t.config().tts());}
                     case "WAV","STREAM" -> reachable(t.config().answer());
                     case "FISH" -> {connections.probe(t);note="网关策略已就绪";}
+                    case "LOCAL_ASR" -> {targets.probeLocal(t);note="本机识别器版本一致，未发送录音";}
                     case "SIP" -> note="已校验固定分机，未拨号";
                     default -> note="本机回声可用";
                 }

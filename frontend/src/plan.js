@@ -2,12 +2,16 @@ import {app,$,main,modal,actions,esc,title,link,button,empty,chip,options,dialog
 import {openRecipes,saveRecipeButton} from './tasks/recipes.js'
 import {selected} from './library.js'
 import {changeSummary,includeTarget,updateVersions,versionOrder} from './shared/versions.js'
+import {ruleNote} from './shared/label-rules.js'
+import {mountSelection} from './shared/selection.js'
+import {localButton,localOnly,localHint,localReason} from './shared/local-asr.js'
 
 export function plan(){
  const inbound=draft.mode==='INBOUND'
  const retry=draft.selection && draft.selection.job!==draft.basis
  const locked=!!draft.basis||!!retry
  const samples=selected()
+ const recognition=samples.length>0&&samples.every(s=>s.labelScope==='ASR')
  const sampleCount=inbound?1:samples.length
  const list=app.targets.filter(t=>draft.targets.includes(t.id)||(!retry&&t.enabled))
  const blocked=new Set()
@@ -26,23 +30,28 @@ export function plan(){
    (locked||inbound)?button('clearDraft','另建评测','add'):openRecipes()+link('phone','电话接入','phone'))+
  '<div class="plan"><div><section class="panel pad"><div class="spread"><h2>1　'+(inbound?'接听设置':'选择录音')+'</h2>'+
  (samples.length&&!locked&&!inbound?link('library','更换录音',null,'text'):'')+'</div>'+sampleHtml+
+ (!inbound&&samples.length?'<div id="planSelection"></div>':'')+
  (!inbound&&labeled.length?'<p class="hint">含 '+labeled.length+' 道标注用例。只投递客户声道，按已确认的时序或识别参考判分。请选可边听边答的系统，整段 WAV 不适用。</p>':'')+
  (!inbound&&!locked&&groups.length?'<div class="preset"><b>快捷选题</b>'+groups.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':'')+
  '<label>评测方式<select id="mode" '+(locked||inbound?'disabled':'')+'>'+options(path,draft.mode)+'</select></label>'+
  (['PHONE','PCMA'].includes(draft.mode)?'<p class="hint">内置系统经本机 SIP 和双向 RTP 回环。选择 SIP 测试分机才会呼叫已登记的对端。</p>':'')+
- '</section><section class="panel pad"><div class="spread"><h2>2　选择被测系统</h2>'+(retry?'':button('addTarget','接入系统','add','text'))+'</div>'+
+ '</section><section class="panel pad"><div class="spread"><h2>2　选择被测系统</h2><div class="buttons">'+(retry?'':(recognition?localButton():'')+button('addTarget','接入系统','add','text'))+'</div></div>'+
+ (recognition&&app.localRecognition?'<p class="small">'+localHint+'</p>':'')+
  (locked?'<p class="hint">'+(retry?'只补跑原任务的指定通话。':'本次基线 A 使用原任务的 '+esc(draft.basisSlot)+' 版。')+link('report/'+(retry?draft.selection.job:draft.basis),retry?'查看原任务':'查看基线','arrow','text')+'</p>':'')+
  (list.length?'<div class="stack" id="systemChoice">'+list.map(t=>{
    let reason=!t.enabled?'此版本已停用，请取消勾选或重新启用':inbound&&!t.modes.includes('LIVE')?'不支持实时接听，请选择交互型系统':
+    localOnly(t)?localReason(samples,draft.mode):
+    !inbound&&t.kind==='WAV'&&labeled.length?'整段 WAV 接口不支持标注题，请换用支持该判据的系统':
     !inbound&&t.kind==='WAV'&&draft.mode!=='DIRECT'?'整段接口需切换到直接回放':
     !inbound&&t.kind==='SIP'&&draft.mode==='DIRECT'?'请切换到 SIP / RTP 回放':
     !inbound&&samples.some(s=>!t.modes.includes(s.mode))?'不支持当前录音方式，请更换为单轮录音或选择交互型系统':''
    if(reason)blocked.add(t.id)
-   return '<label class="pick '+(reason?'disabled':'')+'"><input type="checkbox" value="'+t.id+'" '+(retry?'checked disabled':draft.targets.includes(t.id)?'checked':reason?'disabled':'')+'><span><b>'+esc(t.name)+' · '+esc(t.revision)+'</b><p>'+connectors[t.kind]+' · '+(t.kind==='WAV'?'单轮批量回放':'单轮、多轮、插话与批量回放')+'</p>'+(reason?'<small>'+reason+'</small>':'')+'</span><span data-role="'+t.id+'"></span></label>'
+   return '<label class="pick '+(reason?'disabled':'')+'"><input type="checkbox" value="'+t.id+'" '+(retry?'checked disabled':draft.targets.includes(t.id)?'checked':reason?'disabled':'')+'><span><b>'+esc(t.name)+' · '+esc(t.revision)+'</b><p>'+connectors[t.kind]+' · '+(localOnly(t)?'直接回放 · 仅识别题':t.kind==='WAV'?'单轮批量回放':'单轮、多轮、插话与批量回放')+'</p>'+(reason?'<small>'+reason+'</small>':'')+'</span><span data-role="'+t.id+'"></span></label>'
   }).join('')+'</div>':'<p>还没有已启用的语音系统。可用本机回声先验证录音和时序。</p>'+button('addTarget:ECHO','添加本机回声','target'))+
  '</section></div><section class="panel pad summary"><h2>3　提交计划</h2><label>评测名称<input id="jobName" maxlength="150" placeholder="例如 售后打断策略复测" value="'+esc(draft.title)+'"></label>'+
  (!inbound?'<label>'+(draft.selection?'原计划遍数（本次只执行选中项）':'每题重复次数')+'<input id="repeats" type="number" min="1" max="10" value="'+draft.repeats+'" '+(locked?'disabled':'')+'></label>':'')+
  '<div id="count"></div>'+(locked||inbound?'':saveRecipeButton())+'<button id="preview" class="primary block" data-act="preview">预检并确认</button><p class="small">提交后由后端独立执行，离开页面不会停止任务。</p></section></div>'
+ if($('#planSelection'))mountSelection($('#planSelection'),samples)
  $('#mode').onchange=e=>{draft.mode=e.target.value;save();plan()}
  $('#jobName').oninput=e=>{draft.title=e.target.value;save()}
  if($('#repeats'))$('#repeats').oninput=e=>{draft.repeats=Number(e.target.value);update()}
@@ -102,7 +111,8 @@ actions.preview=async()=>{
  const request=requestId()
  const labels=draft.targets.map(key=>app.targets.find(t=>t.id===key))
  dialog('确认评测计划','<form id="confirm"><div class="hint"><b>'+esc(p.title)+'</b><p>'+routes[p.mode]+' · '+p.total+' 通 · 引用原记录 '+p.steps.filter(s=>s.reuse).length+' 通</p></div>'+
- changeSummary()+
+ changeSummary()+ruleNote(p.rules,p.samples)+
+ (labels.some(localOnly)?'<p class="small">'+localHint+'</p>':'')+
  (p.basis?'<p>基线 A 引用原任务的 '+esc(p.basisSlot)+' 版，保留其历史记录。</p>':'')+
  (p.selection?'<details open><summary>本次执行明细</summary><div class="scrollRows">'+p.steps.filter(s=>!s.reuse).map(s=>'<p>'+esc(app.samples.find(x=>x.id===s.sample)?.title)+' · '+s.slot+' · 第 '+s.round+' 遍</p>').join('')+'</div></details>':'')+
  labels.map((t,i)=>'<p><strong>'+versionRole(p,i)+esc(t.name+' · '+t.revision)+'</strong>　'+connectors[t.kind]+'</p>').join('')+

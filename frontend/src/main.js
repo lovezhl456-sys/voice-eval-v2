@@ -1,6 +1,8 @@
 import {app,$,main,modal,actions,esc,icon,empty,button,link,api,go,busy,active,requestId,toast} from './ui.js'
 import {labels} from './catalog/labels.js'
 import {releaseListen} from './labeling/listen.js'
+import {canLeaveGuide} from './labeling/guide.js'
+import {leaveTiming} from './analysis/timing.js'
 import {replay} from './analysis/replay.js'
 import {roles} from './lab/roles.js'
 import {study} from './lab/study.js'
@@ -89,8 +91,10 @@ function schedule(current,id,rev,prior=null){
  },app.running?950:5500)
 }
 async function route(){
+ if(!canLeaveGuide()){history.replaceState(history.state,'','#labels/guide');return}
  const rev=++app.revision
  releaseListen()
+ leaveTiming()
  main.setAttribute('aria-busy','true')
  main.inert=true
  clearTimeout(poll)

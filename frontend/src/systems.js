@@ -2,7 +2,9 @@ import {app,$,main,modal,actions,esc,title,link,button,empty,chip,modes,options,
 import {resumeButton} from './shared/drafts.js'
 import {includeTarget} from './shared/versions.js'
 import {offerPlans} from './regression/join.js'
+import {localButton,localOnly,localHint} from './shared/local-asr.js'
 const descriptions={
+ LOCAL_ASR:'离线读取已核对的客户选区，只评识别终稿。版本绑定本机处理器和权重，运行时不拨号或合成回复。',
  ECHO:'将检测到的一轮语音原样返回。可检查媒体路径、调度和打断，不评判回答内容。',
  STREAM:'通过 voice-eval/1 协议持续发送音频，接收增量声音、文字、打断和替答事件。',
  WAV:'向一个 HTTP 接口发送本轮 WAV，接收回答 WAV。适合单轮录音。',
@@ -10,14 +12,15 @@ const descriptions={
  FISH:'通过本机实时网关发送连续语音，选择一个具体策略。',
  SIP:'向部署者允许的测试分机发起 SIP 呼叫，用双向 RTP 采集实际返听。'
 }
+const general=Object.fromEntries(Object.entries(connectors).filter(([k])=>k!=='LOCAL_ASR'))
 export function systems(back){
  const items=app.targets
  main.innerHTML=title('语音系统','每个配置保存为独立版本。停用后仍可以查看历史记录。',
- resumeButton(back)+(draft.samples.length&&!back?link('new','返回已选 '+draft.samples.length+' 题','back'):'')+button('addTarget','接入语音系统','add','primary'))+
+ resumeButton(back)+(draft.samples.length&&!back?link('new','返回已选 '+draft.samples.length+' 题','back'):'')+localButton()+button('addTarget','接入语音系统','add','primary'))+
  '<p class="railNote">本机回声只检查链路。评测回答可接入内置级联或支持文字事件的实时系统。外部地址和凭据由部署者配置，页面只填写变量名。</p>'+
- (items.length?'<div class="grid">'+items.map(t=>'<section class="panel pad target"><div class="spread"><h2>'+esc(t.name)+' <small>'+esc(t.revision)+'</small></h2>'+chip(t.enabled?'已启用':'停用',t.enabled?'green':'')+'</div><h3>'+connectors[t.kind]+'</h3><p>'+descriptions[t.kind]+'</p><div class="tags">'+t.modes.map(m=>chip(modes[m])).join('')+'</div><div class="buttons">'+
- (t.enabled?button('choose:'+t.id,'用此版本评测','play'):'')+(app.admin?button('addTarget:'+t.id,'复制为新版本',null,'text')+button('toggle:'+t.id,t.enabled?'停用':'启用',null,'text'):'')+'</div></section>').join('')+'</div>':
- '<section class="panel pad"><h2>从已有系统开始</h2><p>先接入一个版本即可保存基线。没有语音服务时，可先用本机回声检查录音和电话链路。</p><div class="stack">'+Object.entries(connectors).map(([k,l])=>
+ (items.length?'<div class="grid">'+items.map(t=>'<section class="panel pad target"><div class="spread"><h2>'+esc(t.name)+' <small>'+esc(t.revision)+'</small></h2>'+chip(t.enabled?'已启用':'停用',t.enabled?'green':'')+'</div><h3>'+connectors[t.kind]+'</h3><p>'+descriptions[t.kind]+'</p><div class="tags">'+(localOnly(t)?chip('仅识别题'):t.modes.map(m=>chip(modes[m])).join(''))+'</div><div class="buttons">'+
+ (t.enabled?button('choose:'+t.id,'用此版本评测','play'):'')+(app.admin?(localOnly(t)?'':button('addTarget:'+t.id,'复制为新版本',null,'text'))+button('toggle:'+t.id,t.enabled?'停用':'启用',null,'text'):'')+'</div></section>').join('')+'</div>':
+ '<section class="panel pad"><h2>从已有系统开始</h2><p>先接入一个版本即可保存基线。没有语音服务时，可先用本机回声检查录音和电话链路。</p><div class="stack">'+Object.entries(general).map(([k,l])=>
  '<div class="row"><div><h3>'+l+'</h3><p>'+descriptions[k]+'</p></div>'+button('addTarget:'+k,'配置','arrow')+'</div>').join('')+'</div></section>')
 }
 export function phone(){
@@ -31,6 +34,50 @@ export function phone(){
 actions.phoneTest=()=>{draft.mode='PHONE';draft.basis='';delete draft.selection;save();go('new')}
 actions.incoming=()=>{reset({mode:'INBOUND',title:'电话接听'});go('new')}
 actions.choose=id=>includeTarget(app.targets.find(t=>t.id===id))
+actions.localAsr=async()=>{
+ if(!app.admin){actions.unlock();return}
+ dialog('本机识别器',`<div id="localProfiles"><p class="hint">${localHint}</p>
+  <p role="status">正在核对本机处理器与权重版本，首次读取可能需要几秒钟。</p>
+  <div class="stack"></div></div>`)
+ const box=$('#localProfiles'),status=box.querySelector('[role=status]'),list=box.querySelector('.stack')
+ let profiles
+ try{profiles=await api('targets/local-asr')}
+ catch(e){if(box.isConnected)status.textContent=e.message;return}
+ if(!box.isConnected||!modal.open)return
+ const adding=$('#regEditor')||location.hash==='#new'
+ status.textContent='本机可用 '+profiles.length+' 个版本。登记时固定版本，已有版本可直接选用。当前没有发送录音。'
+ for(const p of profiles){
+  const existing=app.targets.find(t=>localOnly(t)&&t.config?.asr===p.digest&&t.config.model===p.model)
+  const row=document.createElement('div')
+  row.className='row localProfile';row.dataset.model=p.model
+  const name=existing?existing.enabled?(adding?'选用':'已登记'):'已停用':adding?'登记并选用':'登记版本'
+  const method=p.model==='senseSplit'?'按长静音分段 · 自动识别语种':p.model==='sense'?'整段 · 自动识别语种':'整段 · 使用标注语种'
+  row.innerHTML=`<div><b>${esc(p.name)}</b><p class="small">${esc(p.revision)} · ${method}</p></div><button type="button">${name}</button>`
+  const btn=row.querySelector('button')
+  btn.disabled=!!existing&&(!existing.enabled||!adding)
+  if(existing&&!existing.enabled)row.querySelector('div').insertAdjacentHTML('beforeend',link('targets','到语音系统启用','gear','text'))
+  btn.onclick=()=>busy(btn,async()=>{
+   list.inert=true
+   try{
+    const target=existing||await api('targets/local-asr',{model:p.model,digest:p.digest})
+    if(!box.isConnected||!modal.open)return
+    if($('#regEditor')){
+     modal.close()
+     $('#regEditor').dispatchEvent(new CustomEvent('regTarget',{detail:target}))
+    }else if(location.hash==='#new')includeTarget(target)
+    else if(location.hash.startsWith('#targets'))await offerPlans(target)
+    else {modal.close();go('targets')}
+   }finally{list.inert=false}
+  })
+  list.append(row)
+ }
+ if(profiles.some(p=>p.model==='senseSplit')){
+  const note=document.createElement('p')
+  note.className='small'
+  note.textContent='分段版只跳过至少 1.2 秒的全零静音，保留发言前后各 240 毫秒。带底噪的录音可能仍整段识别。'
+  box.append(note)
+ }
+}
 actions.toggle=async id=>{
  const t=app.targets.find(t=>t.id===id)
  await api('targets/'+id+'/state',{enabled:!t.enabled});go(location.hash.slice(1)||'targets')
@@ -52,9 +99,10 @@ const number=(label,name,value,min,max)=>input(label,name,value,'type="number" m
 actions.addTarget=key=>{
  if(!app.admin){actions.unlock();return}
  const t=app.targets.find(v=>v.id===key)
+ if(localOnly(t)||key==='LOCAL_ASR')return actions.localAsr()
  const cfg=t?.config||{}
  const kind=t?.kind||((key in connectors)?key:'ECHO')
- dialog(t?'复制为新版本':'接入语音系统','<form id="connect"><label>接入方式<select name="kind">'+options(connectors,kind)+'</select></label><p class="hint" id="desc"></p><div class="grid">'+
+ dialog(t?'复制为新版本':'接入语音系统','<form id="connect"><label>接入方式<select name="kind">'+options(general,kind)+'</select></label><p class="hint" id="desc"></p><div class="grid">'+
  input('系统名称','name',t?.name||'','autofocus required maxlength="90" placeholder="例如 售后助手"')+
  input('版本','revision',t?'':'v1','required maxlength="48" placeholder="例如 v2"')+'</div><div id="fields"></div>'+
  '<details><summary>话轮与媒体参数</summary><div class="grid">'+number('句末静音（ms）','silenceMs',cfg.silenceMs??360,120,3000)+number('插话确认（ms）','interruptMs',cfg.interruptMs??100,40,1200)+number('语音能量阈值','threshold',cfg.threshold??180,20,5000)+number('额外播放延时（ms）','latencyMs',cfg.latencyMs??0,0,6000)+'</div><p class="small">句末与打断参数用于本机回声及内置级联。整段接口每段只调用一次，流式系统和分机由对端决定何时开口。</p></details>'+

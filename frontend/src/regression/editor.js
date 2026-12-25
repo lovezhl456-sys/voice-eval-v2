@@ -1,5 +1,7 @@
 import {app,main,$,draft,go,esc,api,button,link,title,options,chip,empty,dialog,modal,busy,routes,toast} from '../ui.js'
 import {plansPath,frequency,days,gateEditor,gateFields,planFacts} from './shared.js'
+import {mountSelection} from '../shared/selection.js'
+import {localOnly,localReason,localButton,localHint} from '../shared/local-asr.js'
 
 const wire={DIRECT:'直接回放',PHONE:'SIP 回放 · PCMU',PCMA:'SIP 回放 · PCMA'}
 const label=s=>(s.originalNo?'#'+s.originalNo+' · ':'')+s.title
@@ -9,7 +11,7 @@ const nick=t=>t.name+' · '+t.revision
 const timeValue=t=>t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):''
 const wireOptions=s=>options(wire,s.mode)
 const targetChoice=(t,selected)=>`<label class="pick"><input type="checkbox" name="target" value="${t.id}" ${selected?'checked':''} ${!t.enabled&&!selected?'disabled':''}>
- <span><b>${esc(nick(t))}</b><p>${t.enabled?(t.external?'需外发 · 单通预留 $'+t.reserve:'本机回声 · 仅验证时序'):'版本已停用，请更换'}</p></span><span data-reg-role="${t.id}"></span></label>`
+ <span><b>${esc(nick(t))}</b><p>${t.enabled?(localOnly(t)?'本机离线 · 仅原话识别':t.external?'需外发 · 单通预留 $'+t.reserve:'本机回声 · 仅验证时序'):'版本已停用，请更换'}</p></span><span data-reg-role="${t.id}"></span></label>`
 
 async function prior(source){
  if(!source)return blank()
@@ -62,7 +64,8 @@ export async function editor(action,source,rev){
  <section class="panel pad"><h2>2　基线与候选</h2>
  <label>对照版本<select name="base">${options({'':'先采集一版，完成后再设基线',...Object.fromEntries(lines)},basis)}</select></label>
  <label class="inline" id="rerunLabel"><input name="rerun" type="checkbox" ${s.rerun?'checked':''}>每轮重跑基线，计入新增通数和费用</label>
- <div class="spread"><b id="versionLabel"></b>${button('addTarget','接入系统','add','text')}</div>
+ <div class="spread"><b id="versionLabel"></b><div class="buttons">${localButton()}${button('addTarget','接入系统','add','text')}</div></div>
+ <p id="regLocalHint" class="small" hidden>${localHint}</p>
  <div id="regTargets" class="stack">${controls.map(t=>targetChoice(t,s.targets.includes(t.id))).join('')||'<p>尚无启用的系统。可添加本机回声检查时序。</p>'}</div></section>
  <section class="panel pad"><h2>3　触发与验收</h2>
  <label>何时运行<select name="frequency">${options(frequency,cal.frequency||'MANUAL')}</select></label>
@@ -80,7 +83,8 @@ export async function editor(action,source,rev){
  const form=$('#regEditor'),el=k=>form.elements.namedItem(k)
  const renderSamples=()=>{
   const chosen=s.samples.map(id=>inputs.get(id)).filter(Boolean)
-  $('#regSamples').innerHTML=`<div class="tags">${chosen.slice(0,3).map(x=>chip(label(x))).join('')}</div><p>${group?esc(group.name)+' · 修订 '+group.version+' · ':''}已选 ${chosen.length} 题${s.samples.length!==chosen.length?' · 有不可用题目，请重新选择':''}</p>`
+  $('#regSamples').innerHTML=`<div class="tags">${chosen.slice(0,3).map(x=>chip(label(x))).join('')}${chosen.length>3?chip('另 '+(chosen.length-3)+' 题'):''}</div><p>${group?esc(group.name)+' · 修订 '+group.version+' · ':''}已选 ${chosen.length} 题${s.samples.length!==chosen.length?' · 有不可用题目，请重新选择':''}</p><div id="regSelection"></div>`
+  mountSelection($('#regSelection'),chosen)
   for(const b of form.querySelectorAll('[data-act^="regInputSet:"]'))b.classList.toggle('selected',b.dataset.act==='regInputSet:'+group?.id)
  }
  const invalidate=()=>{
@@ -94,8 +98,22 @@ export async function editor(action,source,rev){
   const n=s.targets.length,calls=s.samples.length*Number(el('repeats').value||0)
   const add=compared&&el('rerun').checked?1:0
   const total=calls*(n+add)
+  const samples=s.samples.map(id=>inputs.get(id))
+  const reading=samples.length>0&&samples.every(x=>x?.labelScope==='ASR')
+  const chooser=form.querySelector('[data-act="localAsr"]')
+  if(chooser)chooser.hidden=!reading
+  $('#regLocalHint').hidden=!reading||!app.localRecognition
+  const localProblem=localReason(samples,el('mode').value,el('assessment').value)
+  let wrongAsr=false
   for(const role of form.querySelectorAll('[data-reg-role]')){
    const i=s.targets.indexOf(role.dataset.regRole)
+   const target=app.targets.find(t=>t.id===role.dataset.regRole)
+   if(localOnly(target)&&target.enabled){
+    const input=role.closest('label').querySelector('input')
+    input.disabled=!!localProblem&&!input.checked
+    role.closest('label').querySelector('p').textContent=localProblem||'本机离线 · 仅原话识别'
+    if(localProblem&&i>=0)wrongAsr=true
+   }
    role.innerHTML=i<0?'':chip(compared?'候选 '+String.fromCharCode(66+i):'采集 A','green')
   }
   $('#regEstimate').innerHTML=`<div class="sumline"><span>计划执行</span><strong>${total} 通</strong></div>
@@ -105,7 +123,7 @@ export async function editor(action,source,rev){
   const bad=!s.samples.length?'请选择用例':s.samples.some(id=>!inputs.has(id))?'部分用例不可用，请重新选择':
    !n?'请选择系统':!compared&&n!==1?'首次只能采集一个版本，请先选择对照或移除多余候选':
    n>4?'请选择最多四个候选':total>2000?'每轮最多 2,000 通':s.samples.length>400?'每轮最多 400 题':
-   s.targets.some(id=>!app.targets.find(t=>t.id===id)?.enabled)?'请替换已停用版本':''
+   s.targets.some(id=>!app.targets.find(t=>t.id===id)?.enabled)?'请替换已停用版本':wrongAsr?localProblem:''
   $('#regValidation').textContent=bad;$('#regPreview').disabled=!!bad
  }
  function read(){
@@ -119,12 +137,17 @@ export async function editor(action,source,rev){
  }
  form.addEventListener('regTarget',e=>{
   const t=e.detail
-  app.targets.unshift(t)
   const list=$('#regTargets')
-  list.querySelector(':scope > p')?.remove()
-  list.insertAdjacentHTML('afterbegin',targetChoice(t,false))
-  const field=list.querySelector('input')
-  if(s.targets.length<(el('base').value?4:1))field.click()
+  let field=Array.from(list.querySelectorAll('input')).find(x=>x.value===t.id)
+  if(!field){
+   if(!app.targets.some(value=>value.id===t.id))app.targets.unshift(t)
+   list.querySelector(':scope > p')?.remove()
+   list.insertAdjacentHTML('afterbegin',targetChoice(t,false))
+   field=list.querySelector('input')
+   invalidate()
+  }
+  if(!field.checked&&!field.disabled&&s.targets.length<(el('base').value?4:1))field.click()
+  else if(!field.checked)toast(field.disabled?'请核对线路、题目和验收范围':'已达到可选版本数量，请先取消勾选其他版本')
   field.focus()
  })
  form.oninput=e=>{if(e.target.id!=='fromRecipe')invalidate()}

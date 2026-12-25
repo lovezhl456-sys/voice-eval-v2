@@ -17,6 +17,7 @@ public class Jobs {
     @Transactional
     public Plan.Ticket submit(Plan.Submit body,boolean admin) {
         Plan plan=planner.preview(body.input(),false,false);
+        planner.checkLocalAccess(plan,admin);
         require(plan.signature().equals(body.signature()),"计划已更改，请重新预检");
         if(plan.external()){
             require(admin && body.authorized(),"请在管理授权中确认外发范围和预算");

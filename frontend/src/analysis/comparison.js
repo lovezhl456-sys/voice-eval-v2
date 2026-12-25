@@ -1,5 +1,6 @@
 import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,reset,api,busy,rows,millis,date,modes} from '../ui.js'
 import {exportReport} from './share.js'
+import {errorRate,recognitionOnly,reportColumns,timingCount} from '../shared/asr-metrics.js'
 import {letters,focusPanel,focusControls,matchesIssue,note,retrySelected} from './findings.js'
 import {setDialog} from '../library.js'
 
@@ -173,14 +174,14 @@ function render(before){
  candidate=restoring?.candidate||0
  const updated=restoring?.revision&&restoring.revision!==result.revision
  restoring=null
- const c=result.columns
+ const c=reportColumns(result),asr=c.some(v=>v.asrPlanned>0),textOnly=c.every(recognitionOnly)
  rowNumbers=new WeakMap(result.rows.map((row,i)=>[row,i+1]))
  if(candidate>=c.length)candidate=0
  const show=v=>v??'—'
  const timing=result.gate.assessment==='TIMING'
  const counts=[...new Set(c.map(v=>v.inputs))]
  const distinct=result.revision&&result.compatible&&counts.length===1?' · '+counts[0]+' 个独立输入':''
- const scope=scopes[result.gate.assessment]||'旧版规则'
+ const scope=textOnly&&!timing?'原话识别':scopes[result.gate.assessment]||'旧版规则'
  const policy=hearingModes[result.gate.hearingPolicy]||'历史快照仅供查看'
  $('#matrix').innerHTML=`<section class="panel pad">
  <div class="spread"><h2>${saved==='automatic'?'自动回归报告':saved?'验收快照':'同题报告'} · ${result.rows.length} 个题次${distinct}</h2>
@@ -192,8 +193,9 @@ function render(before){
  <div class="buttons gap">${chip(scope,timing?'amber':'blue')}<strong>独立输入至少 ${result.gate.minInputs} 条 · 达标率 ≥ ${result.gate.passPct}%</strong><span>${policy}${result.suite?' · '+esc(result.suite):''}</span></div>
  ${timing?'<p class="hint">当前结论只适用于时序，未验收回答内容。</p>':''}
  ${!result.revision?'<p class="hint">此快照使用旧版统计，未按新规则复核，请重新生成后再用于验收。</p>':''}
- <p>全路执行完整 ${result.complete} 组 · 共同有效首声 ${result.commonTurns} 个话轮。任一路缺失或抢答的话轮均不计入共同 P95。</p>
- ${!result.compatible||!result.commonTurns?`<p class="hint">${result.demo?'离线示例只验证流程。':!result.compatible?'采集口径或线路有差异，只展示观察结果。':'没有共同有效话轮，暂不判断速度优劣。'}</p>`:''}
+ <p>全路执行完整 ${result.complete} 组${textOnly?' · 原话识别不计首声、抢答或打断。':` · 共同有效首声 ${result.commonTurns} 个话轮。任一路缺失或抢答的话轮均不计入共同 P95。`}</p>
+ ${asr?`<p class="small">${c[0].commonAsr==null?'该快照未记录字符统计。':`共同可判识别题 ${c[0].commonAsr} 题次。字符错误率按字符编辑总数除以参考总字数计算，未出终稿的题单列。`}</p>`:''}
+ ${!result.compatible||!textOnly&&!result.commonTurns?`<p class="hint">${result.demo?'离线示例只验证流程。':!result.compatible?'采集口径或线路有差异，只展示观察结果。':'没有共同有效话轮，暂不判断速度优劣。'}</p>`:''}
  ${!saved?`<label>单独查看题组<select id="suiteFilter">${options({'':'全部题组',...Object.fromEntries(result.suites.map(k=>[k,k]))},result.suite)}</select></label>`:''}
  ${focusPanel(result)}
  <div class="table-wrap"><table class="matrix"><thead><tr><th>比较项</th>${c.map((v,i)=>`<th>${letters[i]} · ${esc(v.system)}<p>${esc(v.title)}</p></th>`).join('')}</tr></thead><tbody>
@@ -202,12 +204,13 @@ function render(before){
  ${metric('原计划 / 本次范围',v=>v.original+' / '+v.planned)}
  ${metric('完成 / 失败 / 缺测',v=>v.completed+' / '+v.failed+' / '+v.missing)}
  ${metric('文字命中 / 可判',v=>v.hit+' / '+v.judged)}
- ${metric('时序达标 / 计划通数',v=>v.timely==null||v.scope==='V8'?'—':v.timely+' / '+v.planned)}
+ ${asr?metric('识别题未计入 / 计划',v=>v.asrScored==null?'—':(v.asrPlanned-v.asrScored)+' / '+v.asrPlanned)+metric('本版字符错误率',v=>errorRate(v))+metric('共同题字符错误率',v=>errorRate(v,true)):''}
+ ${textOnly?'':metric(asr?'时序达标 / 时序题':'时序达标 / 计划通数',(_,i)=>timingCount(c[i]))}
  ${metric('达标 / 待核',v=>v.scope==='V8'?'历史口径':v.good+' / '+v.unknown)}
  ${metric('每遍均达标 / 独立输入',v=>v.scope==='V8'?'—':v.worstPass+' / '+v.inputs)}
  ${metric('退步 / 修复',(v,i)=>i&&v.scope!=='V8'?v.regressed+' / '+v.fixed:'—')}
- ${metric('共同首声 P95',v=>millis(v.p95))}
- ${metric('抢答 / 严重错误',v=>v.scope==='V8'?'—':v.early+' / '+v.severe)}
+ ${textOnly?'':metric('共同首声 P95',v=>millis(v.p95))}
+ ${textOnly?metric('严重错误',v=>v.severe):metric('抢答 / 严重错误',v=>v.scope==='V8'?'—':v.early+' / '+v.severe)}
  ${metric('复听通数 / 平均自然度',v=>v.reviewed+' / '+show(v.rating?.toFixed(1)))}
  ${metric('快速复听待核',v=>v.scope==='V8'?'—':show(v.quickPending))}
  ${metric('听评未决 / 其中分歧',v=>v.scope==='V8'||v.unresolved==null?'—':v.unresolved+' / '+v.conflicts)}

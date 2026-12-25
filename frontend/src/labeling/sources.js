@@ -161,7 +161,7 @@ export function begin(available,route=''){
     try{await enqueue(result.ids.map(id=>({id,version:1})),mode)}
     catch(error){toast('录音已建档，预标未确认。'+error.message)}
    }
-   if(form.isConnected){modal.close();go('labels/'+result.ids[0])}
+   if(form.isConnected){modal.close();go((result.ids.length>1?'labels/batch/':'labels/')+result.ids[0])}
   })
  }
 }

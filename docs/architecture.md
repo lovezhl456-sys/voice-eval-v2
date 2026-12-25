@@ -182,3 +182,16 @@ flowchart LR
 [策略服务](../backend/src/main/java/cn/voicelab/labeling/quality/PolicyService.java) 只处理内部字段。[证据核对](../backend/src/main/java/cn/voicelab/labeling/quality/Evidence.java) 按语言、场景、音质、来源、字段、模型和规则版本区分策略。模型及软件版本摘要在合并本次分段信息前计算，单份录音的断点指纹另存。旧任务缺少模型版本就不能参与放行。启用必须通过证据核验和显式确认。新增预标完成后才尝试应用，失败保留机器草稿。入选项独立保存，读取时重查当前策略、样本和版本。抽检异常时撤回本组，下一轮不复用已抽过的组。
 
 [人工审核记录](../backend/src/main/java/cn/voicelab/labeling/ReviewScope.java) 按时序、文本和完整审核追踪。机器采纳无法授权转题或训练。识别题参考只用于测量端，按最终 ASR 文字计算标准化字符级编辑距离。没有最终识别文字转复听，不能凭回答或纯时序认定识别命中。既有题保持自己的配对指纹和原判据。详见[操作和适用限制](label-quality.md)。
+
+## V9.9 原声到回归
+
+1. [原声导入](../backend/src/main/java/cn/voicelab/labeling/MaterialLabels.java) 在预览和落库时核对选择、来源版本与音频摘要。只建评测标注，不扩展到配对原题。预标器不读取基准答案。
+2. [预标执行](../backend/src/main/java/cn/voicelab/labeling/LabelRunner.java) 按任务领取和断点逐段提交。[离线处理器](../label-worker/server.py) 按提交、语言和模型身份决定是否复用。中文可多听起点以前的声音，原片段与转写窗口分别记录。双窗口补检还要求可对照的字词定位，不生成句尾得分。预标和后处理版本进入续跑指纹及策略核验。
+3. [连续复核](../backend/src/main/java/cn/voicelab/labeling/TurnGuide.java) 从待核候选读取停顿、上下文和对侧声音，使用 [SignalEdges](../backend/src/main/java/cn/voicelab/labeling/SignalEdges.java) 给出邻近位置，不更改机器原件。转写校对按片段提交。浏览器只在队列中记编号、位置和版本。详细表单的临时草稿另行管理。
+4. [批量转题](../backend/src/main/java/cn/voicelab/labeling/BatchCases.java) 调用单题的预览、签名和写入逻辑。题目与标注版本、片段、原声选区关联。确认用途、同源和盲审状态在服务端核对。改变等待范围或是否加测接话会产生不同判据，独立输入仍按实际回放条件统计。
+5. [实时接入](../backend/src/main/java/cn/voicelab/systems/RealtimeStatus.java) 在送音前等候本机网关空闲，可中断。等待上一会话释放的时间与助手首声延迟分开。排队超时或握手失败保留未完成项。
+6. [时序判定](../backend/src/main/java/cn/voicelab/evaluation/TurnTiming.java) 同时用于新回放和[双轨复核](../backend/src/main/java/cn/voicelab/reports/TimingReview.java)。后者先核对轨道长度、观察窗口和实际客户输入是否与冻结选区一致。只能按保留的输出解释时点变化。识别题由[终稿复核](../backend/src/main/java/cn/voicelab/reports/RecognitionReview.java)读取冻结的参考原话和通话结果，沿用测量端的字符规则。参考只在管理端按需读取。
+7. [原集文字](../backend/src/main/java/cn/voicelab/labeling/MaterialReferences.java) 只在用户核对时读入。先查音轨、来源范围和原题版本，提交时重新核对签名与当前版本。整轨转写独立于机器候选，保留核对依据。声轨选择接口仅提供编号、分组、时长及试听所需的标识。
+8. [本机识别](../backend/src/main/java/cn/voicelab/systems/LocalRecognition.java) 通过共用的本机连接发送标注语种、运行版本和单声道选区。登记和运行各查一次身份。[识别进程](../label-worker/recognition.py) 只返回本次终稿和处理证据。分段路径在 Java 端再次核对各区间与原始 PCM，不准遗漏非零样点。
+9. [识别统计](../backend/src/main/java/cn/voicelab/reports/RecognitionMetrics.java) 仅从冻结判据和有效终稿生成字符数、编辑数和题次。比较与趋势复用各版及共同题次的分母。历史快照中缺少的字段维持未知。识别题没有助手起声，不计入时序分母。
+10. [预标效果](../backend/src/main/java/cn/voicelab/labeling/PrelabelEffects.java) 按请求读取原始候选与唯一原集参考。历史上传仅凭相同音轨作只读对照，不能获得原文保存签名。[字符比较](../backend/src/main/java/cn/voicelab/common/TranscriptScore.java) 由标注、回放判定及报告共用。调用方分别选择证据及有效分母。前端的 `labeling/transcript/evidence.js` 共用回听和文字高亮。

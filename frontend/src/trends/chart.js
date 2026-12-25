@@ -1,11 +1,14 @@
 import {esc,options,button,link,chip,state,rows,routes} from '../ui.js'
 import {stamp,label} from './window.js'
+import {errorRate,recognitionOnly,timingCount} from '../shared/asr-metrics.js'
 
 const pct=(n,d)=>d?100*n/d:null
 const ratio=(n,d)=>d?`${n} / ${d}`:'—'
 const elapsed=v=>v==null?'—':v+' ms'
 const rate=(n,d)=>d?(n*100/d).toFixed(1)+'%':'无可比数据'
 export const metrics={
+ cer:['共同题字符错误率','%',m=>pct(m.commonEdits,m.commonChars),m=>m.commonChars?m.commonEdits+' / '+m.commonChars+' 字':'无共同参考字数',
+  '只比较每版都有可核对终稿的识别题。各版编辑距离总和除以共同参考字数，越低越好。插入字多时可能超过 100%。'],
  commonHit:['共同文字命中率','%',m=>pct(m.commonHit,m.commonTexts),m=>ratio(m.commonHit,m.commonTexts)+' 题次','只计算整段都完成且有明确文字判断的题次。'],
  p95:['首声 P95','ms',m=>m.p95,m=>m.commonTurns+' 个话轮','各条记录都有效的等待时间。首声越短，响应越快。'],
  p50:['首声 P50','ms',m=>m.p50,m=>m.commonTurns+' 个话轮','按共同有效话轮重新取中位数。'],
@@ -20,7 +23,7 @@ export function valueText(value,metric){
  if(value==null)return '无可比数据'
  return unit==='USD'?'$'+Number(value.toFixed(6)):unit==='%'?value.toFixed(1)+'%':value+' ms'
 }
-const num=(v,unit)=>unit==='USD'?'$'+Number(v.toFixed(6)):Math.round(v)+(unit==='%'?'%':'')
+const num=(v,unit)=>unit==='USD'?'$'+Number(v.toFixed(6)):unit==='%'?Number(v.toFixed(1))+'%':String(Math.round(v))
 const abnormal=p=>p.scope!=='V8'&&p.status!=='COMPLETED'
 export function plot(seg,metric,active=-1,exporting=false){
  const [title,unit,calc,info]=metrics[metric],values=seg.points.map(p=>calc(p.metrics))
@@ -29,7 +32,7 @@ export function plot(seg,metric,active=-1,exporting=false){
  const max=Math.max(...valid),min=Math.min(...valid)
  const scale=unit==='USD'?Math.max(.000001,max*.1):unit==='%'?4:10
  const pad=Math.max((max-min)*.18,scale)
- const high=unit==='%'?Math.min(100,Math.ceil(max+pad)):Math.max(max+pad,scale)
+ const high=unit==='%'&&metric!=='cer'?Math.min(100,Math.ceil(max+pad)):Math.max(max+pad,scale)
  const low=Math.max(0,unit==='USD'?min-pad:Math.floor(min-pad))
  const n=values.length,width=Math.max(594,n*74+64),start=unit==='USD'?98:64,total=width-start-16
  const x=i=>start+total*(i+.5)/n, y=v=>v==null?183:21+148*(high-v)/(high-low)
@@ -54,18 +57,23 @@ export function plot(seg,metric,active=-1,exporting=false){
  return `<div class="trPlot"><svg width="${width}" height="222" viewBox="0 0 ${width} 222" role="group" aria-label="${esc(title)}，单位 ${unit}">${grid}${lines}${points}</svg></div>`
 }
 const signed=(v,unit)=>v==null?'—':(v>0?'+':'')+v+unit
-export function deltaHtml(d,heading){
+export function deltaHtml(d,heading,textOnly=false){
  if(!d)return `<div class="trDelta"><b>${heading}</b><p>暂无对照</p></div>`
  return `<div class="trDelta"><b>${heading}</b>
  <strong>${d.compared?`<span class="${d.regressed?'trBad':''}">${d.regressed} 退步</span> · ${d.fixed} 修复`:'无可判变化'}</strong>
  <p>配对 ${d.compared} 题次</p><p>文字 ${d.texts?signed(d.hitDelta,'')+' / '+d.texts:'—'}</p>
- <p>P95 ${signed(d.p95Delta,' ms')} · ${d.turns} 轮</p></div>`
+ ${textOnly?'':`<p>P95 ${signed(d.p95Delta,' ms')} · ${d.turns} 轮</p>`}</div>`
 }
 export function chart(seg,view,legacy){
  const {metric,at}=view
  const [,,calc,detail,explain]=metrics[metric]
  const {point,metrics:m,versus,previous,anomalies}=seg.points[at]
- const opts=Object.fromEntries(Object.entries(metrics).filter(([k])=>!legacy||!['passed','cost','stops'].includes(k)).map(([k,v])=>[k,v[0]]))
+ const textOnly=seg.points.every(x=>recognitionOnly(x.metrics))
+ const opts=Object.fromEntries(Object.entries(metrics).filter(([k])=>{
+  if(k==='cer')return seg.points.some(x=>x.metrics.asrPlanned)
+  if(textOnly&&['p50','p95','stops'].includes(k))return false
+  return !legacy||!['passed','cost','stops'].includes(k)
+ }).map(([k,v])=>[k,v[0]]))
  const anchor=seg.reference
  const compare=(delta,type,name)=>delta?button('trendCompare:'+type,name,null,'text'):''
  const earlier=seg.points[at-1]?.point
@@ -74,7 +82,8 @@ export function chart(seg,view,legacy){
   <div class="spread"><div class="buttons"><h2>${legacy?'历史变化':view.axis==='VERSION'?'版本变化':'运行变化'}</h2><select id="trendMetric" aria-label="趋势指标">${options(opts,metric)}</select></div>
   ${chip((legacy?'配置 ':'记录 ')+seg.points.length+' 条')}</div>
   <div class="coverageLine"><span>共同可判 <b>${seg.commonTexts} / ${seg.planned}</b> 题次</span>
-  <span>共同首声 <b>${seg.commonTurns}</b> 话轮</span>${view.notice?chip(view.notice,'amber'):''}</div>
+  ${textOnly?'':`<span>共同首声 <b>${seg.commonTurns}</b> 话轮</span>`}
+  ${m.asrPlanned?`<span>共同识别 <b>${m.commonAsr}</b> 题次 · ${m.commonChars} 字</span>`:''}${view.notice?chip(view.notice,'amber'):''}</div>
   ${plot(seg,metric,at)}
   <p class="small">${esc(explain)} ${seg.points.length===1?'只有一条记录，暂无前后变化。':'点选编号查看该次结果。'}${!legacy?' 异常点以 ! 标记并断开。':''}</p>
  </div><div class="chartAside">
@@ -82,7 +91,7 @@ export function chart(seg,view,legacy){
  <p class="small">${esc(point.title)} · ${stamp(point.date)}</p>
  <div class="trNumber"><strong>${valueText(calc(m),metric)}</strong>${detail(m)}</div>
  ${m.alerts?.length?'<div class="buttons">'+m.alerts.map(a=>chip(a,'red')).join('')+'</div>':''}
- <div class="trDeltas">${deltaHtml(versus,'相对固定参照')+deltaHtml(previous,'相对上一条')}</div>
+ <div class="trDeltas">${deltaHtml(versus,'相对固定参照',textOnly)+deltaHtml(previous,'相对上一条',textOnly)}</div>
  <p class="small">参照　${anchor?esc(label(anchor)):'无'}<br>上一条　${earlier?esc(label(earlier)):'无'}</p>
  <div class="buttons">${compare(versus,'base','对比参照')+compare(previous,'prev','对比上一条')}
  ${button('trendIssues','异常 '+anomalies+' 项',null,'text')}</div>
@@ -92,6 +101,7 @@ export const detailLink=p=>p.scope==='V8'?link(p.line.job,'原归档',null,'text
  link('report/'+p.line.job+(p.line.slot==='A'?'':'/all?vs='+p.line.slot),'原批次',null,'text')+
  (p.run?link('regression/run/'+p.run+(p.reportNo?'~'+p.reportNo:''),'自动报告',null,'text'):'')
 export function table(seg,legacy,at,all){
+ const textOnly=seg.points.every(x=>recognitionOnly(x.metrics))
  const data=seg.points.map(({point:p,metrics:m,anomalies},i)=>{
   const children=all.filter(t=>t.partial&&t.parent===p.line.job&&(t.basis?t.basis.slot===p.line.slot:t.line.slot===p.line.slot))
   return `<tr class="${at===i?'trChosen':''}"><td>${button('trendPoint:'+i,String(i+1).padStart(2,'0'),null,'ghost')}</td>
@@ -100,13 +110,16 @@ export function table(seg,legacy,at,all){
   <td>${m.completed} / ${m.planned}${m.outside?'<p>范围外 '+m.outside+' / '+p.count+'</p>':''}<p>失败 ${m.failed} · 缺测 ${m.missing}</p><p>异常 ${anomalies} 项</p></td>
   <td>${rate(m.commonHit,m.commonTexts)}<p>${ratio(m.commonHit,m.commonTexts)}</p></td>
   <td>${ratio(m.hit,m.judged)}<p>覆盖 ${rate(m.judged,m.planned)}</p><p>不可判 ${m.unjudged}</p></td>
-  <td>${elapsed(m.p50)} / ${elapsed(m.p95)}<p>${m.commonTurns} 轮</p></td>
-  <td>抢答 ${m.early}<p>未回应 ${m.silent}</p><p>预期静默 ${m.holds}</p></td>
-  ${legacy?'':`<td>${ratio(m.passed,m.inputs)}<p>时序 ${m.timely} / ${m.planned}</p><p>待核 ${m.unknown}</p></td>
-  <td>打断 ${ratio(m.stops,m.barge)}<p>附和误停 ${ratio(m.mistakes,m.feedback)}</p><p>无重叠 ${m.noOverlap}</p></td>
+  ${textOnly?`<td>${errorRate(m,true)}</td><td>${errorRate(m)}<p>未计入 ${m.asrPlanned-m.asrScored}</p></td>`:
+    `<td>${elapsed(m.p50)} / ${elapsed(m.p95)}<p>${m.commonTurns} 轮</p></td>
+    <td>抢答 ${m.early}<p>未回应 ${m.silent}</p><p>预期静默 ${m.holds}</p></td>`}
+  ${legacy?'':`<td>${ratio(m.passed,m.inputs)}${textOnly?'':`<p>时序 ${timingCount(m)}</p>`}<p>待核 ${m.unknown}</p></td>
+  ${textOnly?'':`<td>打断 ${ratio(m.stops,m.barge)}<p>附和误停 ${ratio(m.mistakes,m.feedback)}</p><p>无重叠 ${m.noOverlap}</p></td>`}
   <td>已听 ${m.reviewed}<p>否决 ${m.rejected} · 严重 ${m.severe}</p><p>需复听 ${m.manual}</p></td>
   <td>${m.charged?valueText(m.cost,'cost'):'未上报'}<p>上报 ${ratio(m.charged,m.billable)}</p><p>复用 ${m.reused}</p></td>`}
   </tr>`
  }).join('')
- return rows(['编号','配置与记录','完成 / 计划','共同命中','本版命中 / 可判','首声 P50 / P95','交互表现',...(legacy?[]:['独立达标','有效重叠','人工意见','实报费用'])],data,'trData')
+ return rows(['编号','配置与记录','完成 / 计划','共同命中','本版命中 / 可判',
+  ...(textOnly?['共同题字符错误率','本版字符错误率']:['首声 P50 / P95','交互表现']),
+  ...(legacy?[]:['独立达标',...(textOnly?[]:['有效重叠']),'人工意见','实报费用'])],data,'trData')
 }

@@ -1,11 +1,14 @@
 import {esc} from '../ui.js'
 import {download,saveBlob} from '../shared/export.js'
 import {plot,metrics} from './chart.js'
+import {recognitionOnly} from '../shared/asr-metrics.js'
 
 // 单独构造可分享字段。系统名、来源编号、版本名、题名、转写、评语和链接均不导出。
 const columns={planned:'所选题次',outside:'未纳入题次',completed:'完成',failed:'执行失败',missing:'缺测',judged:'本版可判',hit:'本版命中',unjudged:'不可判',
  commonTexts:'共同可判',commonHit:'共同命中',commonTurns:'共同有效话轮',p50:'首声P50毫秒',p95:'首声P95毫秒',
- early:'抢答',silent:'无回应',holds:'预期静默',inputs:'独立输入',passed:'独立达标',timely:'时序达标',unknown:'待核',
+ early:'抢答',silent:'无回应',holds:'预期静默',inputs:'独立输入',passed:'独立达标',timely:'时序达标',timingPlanned:'时序范围',unknown:'待核',
+ asrPlanned:'识别题次',asrScored:'识别可判',asrHits:'识别命中',asrEdits:'本版字符编辑数',asrChars:'本版参考字数',
+ commonAsr:'共同可判识别题次',commonEdits:'共同题编辑数',commonChars:'共同题参考字数',
  barge:'有效打断',stops:'打断成功',feedback:'有效附和',mistakes:'附和误停',noOverlap:'没有重叠',rejected:'人工否决',
  severe:'严重错误',charged:'费用已上报',billable:'新执行',reused:'复用',cost:'实报美元'}
 const pairColumns={compared:'可判题次',regressed:'退步',fixed:'修复',hitDelta:'命中数变化',texts:'文字分母',p95Delta:'P95增量毫秒',turns:'首声分母'}
@@ -13,7 +16,8 @@ const stats=c=>[...Object.keys(columns).map(k=>c.metrics[k]),...['versus','previ
 const headers=[...Object.values(columns),...['基线','上一条'].flatMap(axis=>Object.values(pairColumns).map(k=>axis+'·'+k))]
 const section=r=>(r.scope==='V8'?'历史配置 · 仅观察':'固定评测 · 使用当前听评')+' · '+(r.axis==='TIME'?'时间顺序':'自定版本顺序')+
  (r.commonOnly?' · 探索性共同子集':' · 相同题次分段')+(r.suite?' · 已筛选题组':'')
-const scope=s=>s.points[0]?.point.scope==='V8'?'归档文字':s.points[0]?.point.gate.assessment==='TIMING'?'仅时序':'内容与时序'
+const scope=s=>s.points[0]?.point.scope==='V8'?'归档文字':s.points[0]?.point.gate.assessment==='TIMING'?'仅时序':
+ s.points.every(x=>recognitionOnly(x.metrics))?'原话识别':'内容与时序'
 const note='共同文字按整段均可判的题次统计。首声按整段共同且非负的话轮重新取分位数。两版差值各用该对的交集。独立输入按最差遍次。费用仅计新执行且已上报的通话。空白或横线代表没有证据。'
 const skipped=r=>r.excluded.map((e,i)=>['排除 '+(i+1),e.point.status,e.point.count,e.reason])
 const table=(head,list)=>`<div class="scroll"><table><thead><tr>${head.map(t=>'<th>'+esc(t)+'</th>').join('')}</tr></thead><tbody>

@@ -1,0 +1,126 @@
+/* 时序复核。先看发生变化的题，再并排比对同一次输入的两个版本。 */
+main:has(.tvSetup){padding-top:22px;padding-bottom:22px}
+main:has(.tvSetup) .title{align-items:center;margin-bottom:13px}
+main:has(.tvSetup) .title p{margin:3px 0 0}
+.tvSetup,.tvLegend,.tvControls,.tvHead,.tvBadges,.tvTopic,.tvScale,.tvTools,.tvMarks,.tvFoot,.tvCompare>span{display:flex;align-items:center;gap:10px}
+.tvSetup{padding:9px 13px;margin:0 0 13px;gap:16px}
+.tvSetup .tvBatch{margin:0;flex-direction:row;align-items:center;flex:1;white-space:nowrap}
+.tvSetup>select{width:auto;max-width:16%}
+.tvSetup select{min-height:35px;padding:5px 10px}
+.tvBusy{padding:20px}
+.tvSetup button{font-size:13px;padding:6px 9px;min-height:34px}
+.tvSetup .tvBatch{min-width:195px}
+.tvSetup .tvBatch select{min-width:0;flex:1}
+.tvTable{max-height:38vh;overflow:auto}
+.tvTable th{position:sticky;top:0;background:var(--soft)}
+.tvTable th,.tvTable td{padding:9px 12px;white-space:nowrap}
+.timingDialog #timingSummary p{font-size:13px;margin:8px 0}
+.timingDialog .dhead{margin-bottom:10px}
+.timingDialog #timingSummary .buttons{margin-top:10px}
+.tvTable tr:first-child td{background:var(--rail);font-weight:620}
+.tvTable strong{font-variant-numeric:tabular-nums;color:var(--accent)}
+.tvSummaryVersions{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-block:8px}
+.tvSummaryVersions>div{display:flex;align-items:flex-start;gap:8px;overflow-wrap:anywhere;font-size:13px;color:var(--sub)}
+@media(max-height:850px){
+ .timingDialog #timingSummary .tvTable :is(td,th){padding:6px 9px}
+ .timingDialog .dhead{padding-block:10px 8px}
+ .timingDialog #timingSummary .hint,.timingDialog #timingSummary .tvFollow{margin:7px 0;padding:7px 11px}
+ .timingDialog #timingSummary p{margin:6px 0}
+}
+.labelRuleVersion{font-size:13px;margin:9px 0 14px}
+.gatewayEvidence{background:var(--soft);border-radius:8px;padding:7px 12px;margin:8px 0;font-size:13px;color:var(--sub)}
+.gatewayEvidence summary{font-weight:550;cursor:pointer;color:var(--fg)}
+.gatewayEvidence p{font-size:13px;margin:6px 0}
+.gatewayEvidence ol{list-style:none;display:grid;gap:4px;padding:0;max-height:205px;overflow:auto;margin:4px 0}
+.gatewayEvidence li{display:grid;grid-template-columns:88px 1fr;gap:3px;align-items:baseline}
+.gatewayEvidence li span{color:var(--accent);font-variant-numeric:tabular-nums}
+.tvStats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+.tvStats button{gap:8px;border-radius:11px;justify-content:space-between;padding:10px 15px;color:var(--sub)}
+.tvStats b{font-size:21px;color:var(--fg);font-variant-numeric:tabular-nums}
+.tvStats button[aria-pressed=true],.tvStats button[aria-pressed=true] b{background:var(--brand);border-color:var(--brand);color:var(--button)}
+.tvLegend,.tvFoot,.tvScale{justify-content:space-between;color:var(--sub);font-size:12px}
+.tvLegend{padding:9px 3px}
+.tvLegend:has(#tvPair){padding-block:4px}
+.tvLegend label{display:flex;align-items:center;flex-direction:row;margin:0;gap:8px;font-size:12px;white-space:nowrap}
+#tvPair{font-size:13px;min-height:28px;width:172px;padding:3px 7px}
+.tvWork{display:grid;grid-template-columns:minmax(325px,.66fr) minmax(480px,1.34fr);gap:15px;align-items:start}
+.tvWork>.panel{margin:0}
+.tvQueue{overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:clamp(435px,calc(100vh - 314px),800px)}
+.tvTools{padding:12px;border-bottom:1px solid var(--line)}
+.tvTools input,.tvTools select{min-height:34px;padding:6px 9px;font-size:13px}
+.tvTools select{width:116px;flex-shrink:0}
+#tvList{position:relative;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#tvList button{display:block;text-align:left;white-space:normal;width:100%;border-radius:0;border:0;border-bottom:1px solid var(--line);padding:11px 14px}
+#tvList button[aria-pressed=true]{background:var(--tint);box-shadow:inset 4px 0 var(--accent)}
+#tvList button:focus-visible{outline-offset:-3px}
+.tvTopic small{font-weight:500;font-variant-numeric:tabular-nums;color:var(--sub)}
+.tvTopic span,.tvCompare>span:first-child{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tvBadges{padding-left:24px;gap:7px;margin-top:6px}
+.tvTag{display:inline-flex;font-size:12px;padding:3px 7px;border-radius:5px;white-space:nowrap}
+.tvTag.green{color:var(--accent);background:var(--success)}
+.tvTag.amber{color:var(--amber);background:var(--sand)}
+.tvTag.red{color:var(--red);background:var(--rose)}
+.tvFoot{border-top:1px solid var(--line);padding:9px 15px}
+#tvDetail{padding:13px 20px 14px;font-variant-numeric:tabular-nums}
+.tvHead{color:var(--sub);font-size:13px;gap:8px}
+.tvHead>span{margin-right:auto}
+.tvHead a{font-size:13px;min-height:26px;padding:2px 6px}
+#tvDetail h2{margin:4px 0 13px;font-size:17px;overflow-wrap:anywhere;line-height:1.45}
+.tvVersions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px}
+.tvCompare{display:grid;justify-items:start;justify-content:stretch;gap:6px;padding:10px 13px;min-width:0;text-align:left}
+.tvCompare>span:first-child{font-size:13px;max-width:100%}
+.tvCompare[aria-pressed=true]{border-color:var(--accent);background:var(--tint);box-shadow:0 0 0 1px var(--accent)}
+.tvReason,.tvEdge{font-size:13px;line-height:1.65;overflow-wrap:anywhere;margin:12px 0 8px;padding:9px 12px;border-radius:8px;background:var(--soft)}
+.tvReason b{margin-right:12px;color:var(--accent)}
+.tvReason.red{background:var(--rose)}
+.tvReason.red b{color:var(--red)}
+.tvReason.amber,.tvEdge{background:var(--sand)}
+.tvReason.amber b,.tvEdge{color:var(--amber)}
+.tvEdge{margin-top:6px}
+.tvTrack{position:relative;padding:5px 0}
+.tvLane{display:flex;align-items:center;gap:0}
+.tvLane span{color:var(--sub);width:45px;font-size:13px;flex-shrink:0}
+.tvLane canvas{width:calc(100% - 45px);min-width:0;height:47px;background:var(--soft)}
+.tvLane+.tvLane{margin-top:4px}
+.tvCaller{color:var(--blue)}
+.tvBot{color:var(--accent)}
+.tvOverlay{position:absolute;inset:5px 0 5px 45px}
+.tvOverlay input{position:absolute;inset:0;opacity:0;height:100%;margin:0;border:0;padding:0;cursor:crosshair}
+.tvOverlay:focus-within{outline:2px solid var(--sky);outline-offset:2px}
+.tvOverlay i{position:absolute;top:0;bottom:0;pointer-events:none}
+.tvRegion.event{background:#eda53440}
+.tvRegion.after{background:#319b872d}
+.tvCue{left:var(--cue);width:2px;background:var(--red)}
+.tvCursor{left:var(--cursor);width:2px;background:var(--fg)}
+.tvScale{padding-left:45px;font-size:12px}
+.tvControls{margin:11px 0;gap:8px}
+.tvControls audio{min-width:110px;width:100%;height:38px}
+.tvControls select{width:82px;flex-shrink:0;min-height:36px;padding:5px 9px;font-size:13px}
+.tvMarks{flex-wrap:wrap;gap:5px}
+.tvMarks button{font-size:12px;padding:5px 9px;min-height:30px;color:var(--accent)}
+.tvCaption{font-size:12px;color:var(--sub);margin-top:10px}
+@media(max-width:1160px){
+ .tvStats button{padding:9px 10px;font-size:13px}
+ .tvWork{grid-template-columns:minmax(284px,.7fr) minmax(445px,1.3fr)}
+ #tvDetail{padding-inline:14px}
+ .tvBadges{padding-left:0}
+ .tvVersions{gap:8px}
+ .tvCompare{padding:8px}
+}
+@media(max-height:810px){
+ main:has(.tvSetup){padding:14px 22px}
+ main:has(.tvSetup) .title{margin-bottom:9px}
+ main:has(.tvSetup) .title h1{font-size:23px}
+ .tvSetup{margin-bottom:9px;padding-block:6px}
+ .tvStats button{padding:7px 11px}
+ .tvStats b{font-size:19px}
+ .tvLegend{padding-block:7px}
+ .tvQueue{height:calc(100vh - 297px);min-height:400px}
+ #tvDetail{padding-block:9px}
+ #tvDetail h2{margin:2px 0 9px}
+ .tvCompare{padding:7px 10px;gap:3px}
+ .tvReason{margin:9px 0 5px}
+ .tvLane canvas{height:39px}
+ .tvControls{margin:8px 0}
+}
+.tvFollow{display:flex;gap:10px 15px;align-items:center;justify-content:space-between;margin:12px 0;padding:10px 14px;border-radius:10px;background:var(--sand);color:var(--amber);font-size:14px}

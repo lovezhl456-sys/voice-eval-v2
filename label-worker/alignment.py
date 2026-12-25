@@ -57,16 +57,21 @@ class Anchors:
                                               local_files_only=True, weights_only=True)
         return model.eval(), vocab, cfg.pad_token_id
 
+    def decode(self, x):
+        stream = self.reader.create_stream()
+        stream.accept_waveform(16000, x)
+        self.reader.decode_stream(stream)
+        return stream.result
+
     def align(self, x, text, start, end, lang):
         if lang == "id" and self.cfg.get("indonesian"):
-            return forced_words(x, text, start, end, *self.indonesian), "ctc"
+            return forced_words(x, text, start, end, *self.indonesian), "ctc", None
         if lang in ("zh", "en", "ja", "ko", "yue") and self.cfg.get("sense"):
-            stream = self.reader.create_stream()
-            stream.accept_waveform(16000, x)
-            self.reader.decode_stream(stream)
-            r = stream.result
-            return token_windows(text, r.tokens, r.timestamps, start, end), "anchor"
-        return [], "none"
+            r = self.decode(x)
+            # 复用同一次对齐得到的文本，不为对照另启一次识别。没有文本时保留可用的定位。
+            other = " ".join((getattr(r, "text", "") or "").split())[:1200]
+            return token_windows(text, r.tokens, r.timestamps, start, end), "anchor", other or None
+        return [], "none", None
 
 
 def forced_words(x, text, start, end, model, vocab, blank):

@@ -115,7 +115,7 @@ final class ReviewRules {
         return windows;
     }
     static boolean lowRisk(JsonNode v){
-        if(v.path("status").asText().equals("excluded")||v.path("overlapMs").asInt()>0)return false;
+        if(v.path("status").asText().equals("excluded")||v.path("overlapMs").asInt()>0||v.path("recovered").asBoolean())return false;
         int ms=v.path("endMs").asInt()-v.path("startMs").asInt();
         if(ms<1000||ms>15000)return false;
         for(var flag:v.path("risks"))if(!Set.of("未取得转写","句尾待定").contains(flag.asText()))return false;

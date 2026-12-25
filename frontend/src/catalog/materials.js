@@ -1,6 +1,7 @@
 import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,reset,api,busy,player,rows} from '../ui.js'
 
 import {chineseNames,chineseSuite,sourcePicker,chineseFilters,materialTags,sourceDetail} from './chinese.js'
+import {labelMaterials} from '../labeling/from-material.js'
 
 const names={...chineseNames,eot:'EOT · 话轮结束',fdb:'Full-Duplex-Bench',audiomc:'Audio MultiChallenge',audiofc:'AudioFC',seatau:'SEATauBench',entity:'τ-Entity',tauvoice:'τ-Voice',hallufdb:'HalluFDB 中文'}
 let pairs=true
@@ -34,7 +35,7 @@ export async function materials(rev){
  <div class="panelHead"><b>${data.total} 条 · 已选 <span id="pickCount">${picked.size}</span> 题</b><div class="buttons">
  ${button('catalogPick','选择本页原声')+button('catalogClear','清空')}
  <label class="inline" ${cn?'hidden':''}><input id="pairPick" type="checkbox" ${pairs?'checked':''}>同时准备配对题</label>
- ${button('catalogPrepare','准备已选','add','primary')}</div></div>
+ ${app.admin?button('catalogLabel','送去标注','ear'):''}${button('catalogPrepare','准备已选','add','primary')}</div></div>
  ${!data.rows.length?empty('没有符合条件的题目','试试清空筛选条件，跨页选择的题目仍会保留。',button('catalogReset','清空筛选')):rows(['选择','题目','来源与分组','可用材料',''],data.rows.map((r,i)=>`<tr><td><input aria-label="选择第 ${i+1} 题" type="checkbox" data-id="${esc(r.id)}" data-ready="${r.recorded?1:0}" ${picked.has(r.id)?'checked':''}></td>
  <td class="name">${esc(r.title)}${materialTags(r)}<p>${esc(r.metric)} · ${esc(r.lang)} ${esc(r.pairId)}</p></td>
  <td>${esc(names[r.suite]||r.suite)}<p>${esc(r.family)}</p></td>
@@ -56,6 +57,7 @@ export async function materials(rev){
 actions.catalogPage=k=>{current.page+=k==='prev'?-1:1;return next()}
 actions.catalogPick=()=>main.querySelectorAll('input[data-ready="1"]:not(:checked)').forEach(c=>c.click())
 actions.catalogClear=()=>{picked.clear();overrides.clear();return next()}
+actions.catalogLabel=()=>labelMaterials(picked,()=>{picked.clear();overrides.clear()})
 actions.catalogReset=()=>{current=initial(lastRoute);return next()}
 actions.catalogSuite=k=>{current=initial(k===current.suite?lastRoute:k);return next()}
 actions.catalogItem=async key=>{

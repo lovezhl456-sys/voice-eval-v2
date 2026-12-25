@@ -9,51 +9,53 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import static cn.voicelab.common.Problem.require;
 
 // 只给模型指令和声音，题号、标签和预期答案均留在评测端。
 final class Realtime implements Session,WebSocket.Listener {
     private final Timeline log;
+    private final RealtimeEvidence evidence;
     private final String strategy;
     private final CompletableFuture<Void> created=new CompletableFuture<>(), ready=new CompletableFuture<>();
+    private final CompletableFuture<Void> ended=new CompletableFuture<>();
     private final StringBuilder incoming = new StringBuilder();
     private final Downlink downlink=new Downlink();
     private final Set<String> cancelled=new HashSet<>();
-    private boolean closed, answering;
+    private volatile boolean closed;
+    private boolean answering;
     private WebSocket socket;
     private final AtomicInteger pending=new AtomicInteger();
     private CompletableFuture<WebSocket> chain;
 
-    static void probe(Target target) {
-        try {
-            var response=HttpSpeech.CLIENT.send(HttpRequest.newBuilder(URI.create(target.config().answer()+"/health"))
-                    .timeout(Duration.ofSeconds(3)).GET().build(),HttpResponse.BodyHandlers.ofString());
-            var health=Json.parse(response.body());
-            boolean found=false;
-            for(var p:health.path("evaluation_policies")) if(p.asText().equals(target.config().model())) found=true;
-            require(health.path("ok").asBoolean() && "fish-realtime-mac".equals(health.path("service").asText())
-                    && found,"网关未提供该策略，请按目标版本切换模型");
-        } catch(Problem p) {throw p;}
-        catch(Exception ex){throw new Problem("无法连接所选语音网关，请先启动对应模型并检查地址");}
-    }
-
-    Realtime(Target target,Timeline log,String instruction) {
+    Realtime(Target target,Timeline log,String instruction,BooleanSupplier stopped) {
         strategy=target.config().model();
         this.log=log;
+        evidence=new RealtimeEvidence(log);
         try {
             URI uri=URI.create(target.config().answer().replaceFirst("^http","ws")+"/v1/realtime");
-            socket=HttpSpeech.CLIENT.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(4))
-                    .buildAsync(uri,this).get(5,TimeUnit.SECONDS);
+            socket=RealtimeStatus.await(HttpSpeech.CLIENT.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(4))
+                    .buildAsync(uri,this),5,stopped);
             chain=CompletableFuture.completedFuture(socket);
-            created.get(8,TimeUnit.SECONDS);
+            RealtimeStatus.await(created,8,stopped);
             var fmt=Map.of("format",Map.of("type","audio/pcm"));
             send(Map.of("type","session.update","session",Map.of("evaluation_policy",strategy,"instructions",instruction,
                     "audio",Map.of("input",fmt,"output",fmt),"frame_stats",true)));
-            ready.get(20,TimeUnit.SECONDS);
+            RealtimeStatus.await(ready,20,stopped);
             log.add("realtime.ready","已核实策略 "+strategy);
-        } catch(Exception e){close();throw new Problem("实时语音握手失败，请核对模型和策略");}
+        } catch(Exception e){
+            close();
+            if(e instanceof CancellationException cancelled)throw cancelled;
+            if(e instanceof InterruptedException){Thread.currentThread().interrupt();throw new CancellationException();}
+            throw new Problem("实时语音握手失败，未送音，请核对模型状态与策略");
+        }
     }
 
+    @Override public synchronized void onOpen(WebSocket ws){
+        if(closed){ws.abort();return;}
+        socket=ws;
+        ws.request(1);
+    }
     private void send(Object body) {
         if(pending.incrementAndGet()>50) throw new Problem("上行发送积压超过一秒");
         String msg=Json.write(body);
@@ -63,6 +65,7 @@ final class Realtime implements Session,WebSocket.Listener {
     }
 
     @Override public synchronized CompletionStage<?> onText(WebSocket ws,CharSequence data,boolean last) {
+        if(closed){ws.request(1);return null;}
         try {
             require(incoming.length()+data.length()<=1024*1024,"实时消息过大");
             incoming.append(data);
@@ -74,6 +77,7 @@ final class Realtime implements Session,WebSocket.Listener {
 
     private void handle(String data) {
         var e=Json.parse(data);
+        evidence.note(e);
         String id=e.path("response_id").asText(e.path("response").path("id").asText(""));
         switch(e.path("type").asText()){
             case "session.created" -> created.complete(null);
@@ -85,6 +89,7 @@ final class Realtime implements Session,WebSocket.Listener {
             case "response.output_audio.delta","response.audio.delta" -> {
                 if(cancelled.contains(id)) return;
                 downlink.audio(e.path("delta").asText(),id);
+                if(downlink.available())evidence.received();
                 answering=true;
             }
             case "response.output_audio_transcript.done","response.audio_transcript.done" -> log.add("answer",e.path("transcript").asText());
@@ -93,11 +98,11 @@ final class Realtime implements Session,WebSocket.Listener {
                 if("cancelled".equals(e.path("response").path("status").asText())) clear(id);
             }
             case "output_audio_buffer.cleared","response.cancelled" -> clear(id);
-            case "error" -> {ready.completeExceptionally(new Problem("服务拒绝配置"));log.fail("实时模型报告错误");}
+            case "error" -> fail("实时模型报告错误");
         }
     }
     private void clear(String id) {
-        if(!id.isBlank()) cancelled.add(id);
+        if(!id.isBlank() && !cancelled.add(id))return;
         downlink.clear(); answering=false; log.add("play.clear","实时端要求停播");
     }
     @Override public synchronized short[] tick(short[] pcm) {
@@ -107,10 +112,49 @@ final class Realtime implements Session,WebSocket.Listener {
         return downlink.frame(log);
     }
     @Override public synchronized boolean busy(){return answering || downlink.available();}
-    @Override public synchronized void close(){closed=true;if(socket!=null)socket.abort();}
+    private void fail(String notice){
+        log.fail(notice);
+        var p=new Problem(notice);
+        created.completeExceptionally(p);
+        ready.completeExceptionally(p);
+    }
+    @Override public void close(){
+        WebSocket ws;
+        CompletableFuture<WebSocket> sent;
+        synchronized(this){
+            if(closed)return;
+            closed=true;ws=socket;sent=chain;
+            evidence.finish();
+        }
+        if(ws==null)return;
+        if(!ready.isDone()||ready.isCompletedExceptionally()){ws.abort();return;}
+        // 先发完帧，再请网关结束会话。等待时不持有监听器锁，不把收尾的声音写入测量窗口。
+        try{
+            sent.get(1200,TimeUnit.MILLISECONDS);
+        }catch(InterruptedException ex){
+            ws.abort();Thread.currentThread().interrupt();throw new CancellationException();
+        }catch(Exception ex){
+            log.fail("实时上行未完成，不能确认全部音频送达");ws.abort();return;
+        }
+        try{
+            ws.sendText(Json.write(Map.of("type","session.end")),true).get(500,TimeUnit.MILLISECONDS);
+            ended.get(1600,TimeUnit.MILLISECONDS);
+            log.add("realtime.ended","网关已结束会话");
+        }catch(InterruptedException ex){
+            ws.abort();Thread.currentThread().interrupt();throw new CancellationException();
+        }catch(Exception ex){
+            ws.abort();
+            log.add("realtime.release","已送完音频，未收到正常关闭确认，下通先检查网关空闲状态");
+        }
+    }
     @Override public synchronized CompletionStage<?> onClose(WebSocket s,int code,String reason) {
-        if(!closed) log.fail("实时连接意外断开");
+        if(!closed)fail("实时连接意外断开");
+        if(code==WebSocket.NORMAL_CLOSURE)ended.complete(null);
+        else ended.completeExceptionally(new Problem("实时连接非正常关闭"));
         return null;
     }
-    @Override public void onError(WebSocket s,Throwable e){log.fail("实时通道错误");}
+    @Override public void onError(WebSocket s,Throwable e){
+        if(!closed)fail("实时通道错误");
+        ended.completeExceptionally(e);
+    }
 }

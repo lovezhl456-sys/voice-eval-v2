@@ -1,0 +1,90 @@
+.resumeGuide{display:flex;align-items:center;gap:10px;padding:4px 18px;margin:0 18px 12px;color:var(--accent);background:var(--tint);border-radius:8px;font-size:13px}
+main:has(.guideDesk){padding:17px clamp(20px,2.3vw,38px);display:flex;flex-direction:column;height:calc(100dvh - 66px);min-height:665px}
+main:has(.guideDesk)>.title{margin-bottom:15px;align-items:center}
+main:has(.guideDesk)>.title p{margin:4px 0 0;font-size:13px}
+main:has(.guideDesk) h1{font-size:23px}
+main:has(.guideDesk) :is(input:not([type=radio]),select,button,.btn){font-size:13px;min-height:34px;padding:6px 10px}
+.guideDesk{display:grid;grid-template-columns:clamp(242px,22%,320px) minmax(0,1fr);gap:16px;min-height:0;flex:1}
+.guideDesk>.panel{min-height:0;margin:0}
+.guideRail{display:flex;flex-direction:column;padding:13px 9px 6px;gap:10px}
+.guideCount,.guideBottom,.guideHeader,.guidePlay,.guideWhich,.guideExplain,.guideEdges,.guideSubmit{display:flex;align-items:center;gap:10px}
+.guideCount,.guideHeader,.guideWhich,.guideBottom{justify-content:space-between}
+.guideCount{flex-wrap:wrap;padding:0 6px;font-size:14px;gap:8px}
+.guideCount .meter{width:100%;margin:0}
+.guideRows{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
+.guideRows button{display:grid;grid-template-columns:20px 1fr auto;align-items:center;text-align:left;gap:6px;width:100%;border-color:transparent;margin:1px 0;min-height:40px!important}
+.guideRows button>span:first-child{font-variant-numeric:tabular-nums;color:var(--sub);font-size:12px}
+.guideRows button>span:nth-child(2){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.32;overflow-wrap:anywhere;overflow:hidden}
+.guideRows small{font-size:12px}
+.guideRows [data-state=saved]{color:var(--accent)}
+.guideRows [data-state=changed],.guideRows [data-state=skip]{color:var(--amber)}
+.guideRows button:focus-visible{outline-offset:-2px}
+.guideBottom{padding-top:4px;border-top:1px solid var(--line)}
+.guideFocus{display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}
+.guideHeader{padding:16px 20px 8px}
+.guideHeader>div:first-child{min-width:0;overflow-wrap:anywhere}
+.guideHeader h2{margin:0 0 3px;outline:none;font-size:19px}
+.guideFocus .labelAudio{margin:0;padding:0 20px 14px}
+.guideFocus .waveform>.small{display:none}
+.guideFocus .waveform .soundLane canvas{height:52px}
+.guideFocus .guidePlay{margin-top:8px;flex-wrap:wrap;gap:7px}
+.guidePlay #clipStatus{font-size:13px;color:var(--accent)}
+.guidePoint{border-block:1px solid var(--line);background:var(--rail);padding:13px 20px;flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.guideDelta{font-size:13px;color:var(--accent)}
+.guideDelta:empty{display:none}
+.turnZoom{display:flex;flex-direction:column;gap:6px;flex:1;max-height:186px}
+.zoomBar,.zoomBar label{display:flex;flex-direction:row;align-items:center;gap:10px;margin:0;font-size:13px}
+.zoomBar label{white-space:nowrap;flex:none}
+.zoomBar label select{width:auto}
+.zoomBar>span{margin-left:auto;color:var(--sub);font-size:12px}
+.zoomBar output{color:var(--accent);font-size:14px;font-weight:620;font-variant-numeric:tabular-nums}
+.zoomClip{position:relative;overflow:hidden;background:repeating-linear-gradient(90deg,transparent,transparent calc(4% - 1px),var(--line) calc(4% - 1px),var(--line) 4%),var(--soft);border-radius:7px;flex:1;min-height:52px}
+.zoomClip canvas,.zoomClip input[type=range]{position:absolute;inset:0;display:block;width:100%;height:100%}
+.zoomClip canvas{pointer-events:none}
+.zoomClip:after{content:"";position:absolute;inset:0 auto 0 calc(var(--marker)*100% - 1px);background:var(--accent);width:2px;pointer-events:none}
+.zoomClip span{background:var(--panel);color:var(--sub);position:absolute;bottom:3px;border-radius:4px;padding:0 5px;font-size:11px;pointer-events:none}
+.zoomLeft{left:4px}.zoomRight{right:4px}
+main:has(.guideDesk) .zoomClip input[type=range]{appearance:none;padding:0;cursor:ew-resize;opacity:0;margin:0;width:calc(100% + 14px);left:-7px}
+.zoomClip input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:100%}
+.zoomClip input[type=range]::-moz-range-thumb{width:14px;height:100%;border:none}
+.zoomClip:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.zoomClip:before{content:"";position:absolute;top:0;left:calc(var(--marker)*100% - 6px);width:12px;height:12px;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}
+.guideWhich select{width:auto;max-width:65%}
+.guideExplain{margin-bottom:8px;flex-wrap:wrap;font-size:13px;color:var(--sub);gap:7px}
+.guideExplain>span:nth-child(2){flex:1;min-width:220px}
+.guideExcerpt{line-height:1.65;overflow-wrap:anywhere;display:flex;gap:6px 15px;align-items:baseline;flex-wrap:wrap;font-size:16px}
+.guideNear{color:var(--sub);font-size:14px}
+#guideForm{padding:16px 20px 12px}
+#guideForm label{margin:0;gap:4px;font-size:13px}
+.guideActions{padding:0;border:none;margin:0 0 12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.guideActions legend{font-weight:600;font-size:14px;margin-bottom:7px}
+#guideForm .guideActions label{border:1px solid var(--line);padding:9px 8px;border-radius:9px;flex-direction:row;gap:8px;cursor:pointer;align-items:center;justify-content:center}
+.guideActions input{width:14px;min-height:0;accent-color:var(--accent);margin:0}
+.guideActions label:has(:checked){color:var(--accent);background:var(--tint);border-color:var(--accent)}
+.guideActions kbd{font:12px/1.3 ui-monospace,monospace;color:var(--sub);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.guideInputs{display:flex;gap:12px}
+.guideInputs label{flex:1}
+.guideInputs label:last-child{flex:1.15}
+.guideInputs input{font-variant-numeric:tabular-nums}
+.guideEdges{min-height:34px;flex-wrap:wrap;gap:5px 10px}
+.guideSubmit{padding-top:11px;border-top:1px solid var(--line)}
+.guideSubmit .small{flex:1}
+.guideFocus:has(.empty){justify-content:center;align-items:center}
+.guideFocus>.empty{box-shadow:none;border:0;max-width:570px}
+@media(max-height:850px){
+ main:has(.guideDesk){padding-block:12px}
+ main:has(.guideDesk)>.title{margin-bottom:10px}
+ .guideHeader{padding-top:10px;padding-bottom:4px}
+ .guideHeader h2{font-size:17px;margin-bottom:0}
+ .guideFocus .waveform .soundLane canvas{height:35px}
+ .guideFocus .labelAudio{padding-bottom:8px}
+ .guidePoint{padding-block:8px;gap:6px}
+ .guideExplain{margin:0 0 5px}
+ .guideActions{margin-bottom:8px}
+ #guideForm{padding-block:8px 10px}
+ .guideSubmit{padding-top:7px}
+ #guideForm .guideActions label{padding-block:6px}
+ .zoomClip{min-height:34px}
+ .turnZoom{gap:3px}
+ main:has(.guideDesk) .zoomBar :is(select,button){min-height:26px;padding-block:2px}
+}

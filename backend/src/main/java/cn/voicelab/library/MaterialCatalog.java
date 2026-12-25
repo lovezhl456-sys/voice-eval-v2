@@ -23,6 +23,8 @@ public class MaterialCatalog {
     // 目录在离线启动时写入，服务期间只读。缓存分组统计，不缓存选题和准备状态。
     private volatile List<Map<String,Object>> categories;
 
+    public boolean enabled(){return enabled;}
+
     public Object browse(String suite,String q,String family,String lang,String kind,int page,
                          String scope,String recording,String mode){
         if(!enabled)return Map.of("enabled",false,"facets",List.of(),"rows",List.of(),"total",0);

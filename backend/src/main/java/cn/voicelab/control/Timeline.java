@@ -2,6 +2,7 @@ package cn.voicelab.control;
 
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import cn.voicelab.common.Problem;
 
 public class Timeline {
@@ -9,6 +10,11 @@ public class Timeline {
     private final List<Event> events = new CopyOnWriteArrayList<>();
     private volatile int at;
     private volatile String error;
+    private final Consumer<String> beforeMedia;
+    public Timeline(){this(message->{});}
+    public Timeline(Consumer<String> beforeMedia){this.beforeMedia=beforeMedia;}
+    // 通话前的进度不推进媒体时钟，也不写入收发音轨。
+    public void preparing(String message){beforeMedia.accept(message);}
     public void at(int ms) { at=ms; }
     public int now() {return at;}
     public void add(String type, String text) {

@@ -89,9 +89,11 @@ public class Comparisons {
                 b.route().equals(batches.get(0).route()) && !"未知".equals(b.route()));
         int excluded=linked?firstBatch.items().size()-second.items().size():0;
         boolean local=follow&&excluded>0;
+        var commonAsr=new HashSet<String>();
+        for(var row:rows)if(row.calls().stream().allMatch(RecognitionMetrics::scored))commonAsr.add(row.key());
         var columns=new ArrayList<Map<String,Object>>();
         for(int i=0;i<batches.size();i++){
-            var summary=column(i,batches.get(i),rows,waits.get(i),waits.get(0),gate,compatible,demo);
+            var summary=column(i,batches.get(i),rows,waits.get(i),waits.get(0),gate,compatible,demo,commonAsr);
             if(i>0&&compatible&&(local||!suite.isBlank())){
                 var decision=summary.get("decision").toString();
                 if(decision.equals("通过")||decision.equals("时序通过"))
@@ -121,7 +123,7 @@ public class Comparisons {
     }
 
     private static Map<String,Object> column(int idx,Batch batch,List<Cell> rows,List<Integer> waits,
-                  List<Integer> baseline,Gate gate,boolean compatible,boolean demo){
+                  List<Integer> baseline,Gate gate,boolean compatible,boolean demo,Set<String> commonAsr){
         var entries=rows.stream().map(row->row.calls().get(idx)).filter(Objects::nonNull).toList();
         int n=rows.size(),missing=n-entries.size(),judged=0,hit=0,good=0,failed=0,unknown=missing;
         int severe=0,reviewed=0,reused=0,early=0,lag=0,answered=0,charged=0;
@@ -132,7 +134,8 @@ public class Comparisons {
             if(e.hit()!=null){judged++;if(e.hit())hit++;}
             if(Boolean.TRUE.equals(e.good()))good++;
             if(Boolean.TRUE.equals(e.timing()))timely++;
-            if(!"HOLD".equals(e.mode()))needsAnswer++;
+            // 原话识别只有最终转写。它没有助手首声，也不应阻止同题文字对照通过。
+            if(!"HOLD".equals(e.mode())&&!e.metrics().containsKey("transcriptOnly"))needsAnswer++;
             if(e.review().flagged())flagged++;
             if(e.review().disputed())conflicts++;
             if(e.review().rejected())rejections++;
@@ -158,9 +161,12 @@ public class Comparisons {
         Integer p95=Reports.p95(waits),base=Reports.p95(baseline);
         var blocks=new ArrayList<String>();
         var pending=new ArrayList<String>();
+        boolean recognitionOnly=!entries.isEmpty()&&entries.stream().allMatch(e->e.metrics().containsKey("transcriptOnly"));
+        if(gate.timingOnly()&&recognitionOnly)
+            pending.add("原话识别题没有时序成绩，请按内容核对或单独选择时序题");
         if(!compatible)pending.add(demo?"示例不能用于发布":"采集规则或线路不一致，旧报告仅用于观察");
         if(worst.size()<gate.minInputs())pending.add("独立输入不足");
-        if(!gate.timingOnly()&&judged==0)pending.add(needsAnswer>0?
+        if(!gate.timingOnly()&&judged==0)pending.add(recognitionOnly?"缺少可核对的识别终稿":needsAnswer>0?
                 "无可判回答，请核对预期与回答文字或选择仅测时序":"静默任务只验证时序，请切换验收范围");
         if(gate.strict()){
             if(flagged>0)pending.add("快速复听有待核意见");
@@ -186,6 +192,7 @@ public class Comparisons {
         m.put("mode",batch.mode());m.put("rule",batch.rule());m.put("scope",batch.scope());m.put("route",batch.route());
         m.put("original",batch.items().size());m.put("planned",entries.size());m.put("inputs",worst.size());
         m.put("worstPass",passed);m.put("worstUnknown",uncertain);m.put("timely",timely);
+        RecognitionMetrics.summarize(m,entries,commonAsr);
         m.put("quickPending",flagged);m.put("unresolved",undecided);m.put("conflicts",conflicts);
         m.put("reviewFailed",rejections);m.put("adjudicatedFail",rulings);
         m.put("completed",answered);m.put("failed",failed);m.put("unknown",unknown);m.put("missing",missing);

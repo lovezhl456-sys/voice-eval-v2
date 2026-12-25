@@ -28,7 +28,7 @@ public class BatchControl {
 
     Plan validated(String id) {
         Plan plan=planner.get(id);
-        Plan checked=planner.preview(plan.input(),plan.scope().equals("DEMO"),false);
+        Plan checked=planner.recheck(plan);
         require(checked.signature().equals(plan.signature()),"系统或线路配置发生变化，请重新预检");
         if(plan.external()){
             Integer confirmed=db.queryForObject("""
@@ -70,6 +70,7 @@ public class BatchControl {
         permission.check(id);
         require("PAUSED".equals(lock(id,admin)),"请等待任务暂停后再继续");
         var plan=validated(id);
+        planner.checkLocalAccess(plan,admin);
         var rows=db.queryForList("""
             SELECT id,target_id FROM vl_run WHERE job_id=? AND reused_id IS NULL AND status='QUEUED'
             ORDER BY ordinal_no

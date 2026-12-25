@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {get,post,seed,waitFor} from './support/instance.mjs'
+import {trackForm,timingPoint} from './support/label-fixture.mjs'
+
+const root='labels/prelabel',control=root+'/control'
+const ids=[]
+for(let n=0;n<6;n++)ids.push((await post('labels/tracks',trackForm('队列'+n+seed))).ids[0])
+const command={engine:'basic',entries:ids.map(id=>({id,version:1})),requestId:randomUUID()}
+const {tasks}=await post(root,command)
+const entries=ids.map(annotation=>({annotation,task:tasks[annotation]}))
+const paused=await post(control,{entries,operation:'pause'})
+const half=paused.filter(r=>r.state==='PAUSED')
+assert.ok(half.length>=1)
+assert.ok(paused.every(r=>['PAUSED','UNCHANGED'].includes(r.state)))
+const mine=v=>v.tasks.filter(r=>ids.includes(r.annotation))
+const current=mine(await get(root+'?compact=true'))
+const watch=arr=>post(root+'/watch',arr)
+await post(root+'/watch',[],400)
+await post(root+'/watch',[ids[0],ids[0]],400)
+await post(root+'/watch',Array.from({length:201},(_,i)=>String(i)),400)
+const watching=await watch(ids)
+assert.equal(watching.tasks.length,ids.length)
+assert.deepEqual(watching.records.map(r=>r.id).sort(),watching.tasks.filter(t=>!['QUEUED','RUNNING'].includes(t.state)).map(t=>t.annotation).sort())
+assert.ok(watching.tasks.every(t=>!t.fingerprint&&!t.algorithm))
+assert.equal(current.length,6)
+assert.ok(current.every(t=>!('fingerprint'in t)))
+assert.equal(current.filter(t=>t.state==='PAUSED').length,half.length)
+await post(control,{operation:'cancel-all',entries},400)
+await post(control,{operation:'resume',entries:[entries[0],entries[0]]},400)
+const crossed=await post(control,{operation:'resume',entries:[{annotation:ids[1],task:tasks[ids[0]]}]})
+assert.equal(crossed[0].state,'UNCHANGED')
+const first=entries.find(e=>e.task===half[0].task).annotation
+await post('labels/'+first,{version:1,index:0,item:timingPoint,action:'WAIT',untilMs:1300,reviewBy:'manual'})
+const resumed=await post(control,{entries:entries.toReversed(),operation:'resume'})
+assert.equal(resumed.filter(r=>r.state==='QUEUED').length,half.length)
+const complete=mine(await waitFor(root+'?compact=true',v=>mine(v).every(x=>x.state==='COMPLETED')))
+assert.ok(complete.every(t=>t.done===2))
+assert.equal(complete.filter(t=>!t.outputVersion).length,1)
+assert.equal((await get('labels/'+first)).data.items[0].reviewBy,'manual')
+const readBack=(await get('labels')).filter(t=>ids.includes(t.id))
+assert.equal(readBack.length,6)
+assert.equal(readBack.filter(t=>t.confirmed===1).length,1)
+const subset=ids.slice(0,3)
+const update=await watch(subset)
+assert.deepEqual(update.records,readBack.filter(r=>subset.includes(r.id)))
+assert.equal(update.tasks.length,subset.length)
+assert.deepEqual(await watch(['not-present']),{records:[],tasks:[]})
+assert.ok(readBack.filter(t=>t.id!==first).every(t=>t.suspect>0&&t.complete===0&&t.confirmed===0))
+const repeated=await post(control,{entries,operation:'pause'})
+assert.ok(repeated.every(t=>t.state==='UNCHANGED'))
+console.log('通过：批量暂停与续跑、旧任务和错配拦截、任务完成竞态、轻量进度、在途修订不覆盖。')

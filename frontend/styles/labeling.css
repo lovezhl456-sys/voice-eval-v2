@@ -1,15 +1,39 @@
-.labelSummary {display:grid;grid-template-columns:repeat(6,1fr);padding:19px 0;margin-top:20px}
-.labelSummary>div {padding:0 22px;display:grid;gap:3px;border-right:1px solid var(--line)}
-.labelSummary>div:last-child {border:none}
-.labelSummary span,.labelHints,.labelSource small {font-size:13px;color:var(--sub)}
-.labelSummary strong {font-size:24px;font-variant-numeric:tabular-nums;font-weight:600}
-.labelFilter {display:grid;grid-template-columns:1.25fr 1.4fr .75fr .75fr auto;gap:10px;padding:0 22px 18px}
-.labelInventory .pad {padding-bottom:14px}
-.labelInventory .labTable {max-height:calc(100vh - 350px);min-height:180px}
+main:has(.labelInventory){padding:20px clamp(23px,2.6vw,42px) 18px}
+main:has(.labelInventory) .title{margin-bottom:12px;align-items:center}
+main:has(.labelInventory) .title p{margin-top:3px}
+.labelHints,.labelSource small {font-size:13px;color:var(--sub)}
+.labelFilter {display:grid;grid-template-columns:1.25fr 1.4fr .75fr .75fr auto;gap:10px;padding:0 18px 12px}
+.labelInventory .pad {padding:13px 18px 10px}
+.labelInventory .buttons{margin:0;gap:7px}
+.labelInventory .labTable {max-height:clamp(270px,calc(100vh - 422px),720px);min-height:180px;overscroll-behavior:contain;scrollbar-gutter:stable}
+.labelInventory:has(#labelPage[hidden]) .labTable{max-height:clamp(270px,calc(100vh - 379px),760px)}
+.labelInventory input:not([type=checkbox]),.labelInventory select,.labelInventory button{font-size:14px;min-height:35px;padding:6px 10px}
+.labelInventory #labelStats{padding-inline:18px}
+.labelInventory{margin-bottom:0}
+.labelCounters{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px}
+.labelInventory .labelCounters button{border-radius:8px;min-width:0;white-space:normal;justify-content:space-between;color:var(--sub);background:var(--soft);border-color:transparent;font-size:13px;padding:7px 10px}
+.labelInventory .labelCounters button:hover{border-color:var(--accent)}
+.labelCounters b{font-size:18px;color:var(--fg);font-variant-numeric:tabular-nums}
+.labelInventory .labelCounters button[aria-pressed=true],.labelCounters button[aria-pressed=true] b{color:var(--button);background:var(--brand)}
+.labelScope,.labelProgress,#labelPage:not([hidden]),#labelPage>div{display:flex;align-items:center;gap:9px}
+.labelScope,#labelPage{justify-content:space-between;min-height:38px;color:var(--sub);font-size:13px}
+.labelProgress progress{width:84px;accent-color:var(--mint)}
+.labelInventory .labelProgress .text,#labelPage button{padding:4px 8px;min-height:28px;font-size:13px}
+#labelPage{padding:6px 16px;border-top:1px solid var(--line)}
+#labelProgressDetail .progressTools{display:grid;grid-template-columns:minmax(170px,1fr) 150px auto;align-items:center;gap:12px}
+#labelProgressDetail label.inline{white-space:nowrap;margin:0}
+.labelProgressList{max-height:clamp(190px,calc(100vh - 462px),46vh);overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;padding-right:5px;margin-block:10px}
+.labelProgressList>div{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(135px,.58fr) minmax(150px,1fr) 54px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;font-size:13px}
+.labelProgressList>div a{overflow-wrap:anywhere;white-space:normal;justify-content:start;border:0;background:none;color:var(--accent);padding:3px 0;min-height:26px}
+.labelProgressList>div>span:nth-child(3),.labelProgressList small{display:block;color:var(--sub)}
+.labelProgressList small{font-size:12px}
+#labelProgressDetail .progressPages .buttons{margin:0}
+#labelProgressDetail .progressPages button,.labelProgressList button{font-size:13px;min-height:28px;padding:4px 8px}
+#progressScope{margin-top:8px}
 .labelInventory th {position:sticky;top:0;background:var(--rail);z-index:2}
 .labelInventory td {vertical-align:middle}
 .labelInventory .meter {height:4px;margin:5px 0}
-.labelInventory .labelTitle {display:inline;padding:0;text-align:left;white-space:normal;height:auto;overflow-wrap:anywhere}
+.labelInventory .labelTitle {display:block;padding:0;text-align:left;white-space:normal;min-height:0;height:auto;overflow-wrap:anywhere}
 .labelInventory .name {max-width:310px}
 .labelInventory td p {margin-top:4px;font-size:12px;max-width:270px;overflow-wrap:anywhere}
 .labelTaskState,.labelJobInfo,.labelHints,.labelSave,.labelClip {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
@@ -62,10 +86,63 @@
 .labelPool label.inline {margin:0;padding:6px;background:var(--panel);border-radius:6px;overflow-wrap:anywhere}
 .labelSource audio {width:100%;height:36px}
 .labelCompare section {min-width:0}
+.compareGuide{display:grid;gap:4px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.compareGuide p{margin:0}
+.compareGuide button{font-size:13px;min-height:30px;padding:3px 6px}
+.labelCompare select{width:100%;text-overflow:ellipsis}
+.labelCompare .labelRule{margin:0;padding:13px}
+.labelCompare .labelRule pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:175px;overflow:auto}
+.labelCompare .compareText{font-size:17px;color:var(--fg);max-height:165px;overflow:auto;white-space:pre-wrap}
+.compareText mark{color:var(--amber);background:var(--sand);border-bottom:2px solid currentColor}
+#compareCurrent mark{color:var(--blue);background:var(--ice)}
+.compareMarks{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px;color:var(--sub);font-size:14px}
+#compareSignal .buttons{margin:10px 0 0;gap:8px}
+#compareSignal .buttons button{font-size:14px;padding:6px 10px}
 #labelCreation [hidden],.labelForm [hidden] {display:none!important}
+#batchCases [hidden]{display:none}
+.batchDialog .dhead{margin-bottom:10px}
+.batchMode,.batchMode label,.batchBar,.batchTitle,.batchCriteria{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.batchMode label{flex-direction:row;margin:0}
+.batchMode select{width:auto;min-height:34px}
+.batchReply{margin:8px 0 0;background:var(--tint);padding:7px 10px;border-radius:8px}
+.batchReply .small{margin-left:7px}
+.batchBar{justify-content:space-between}
+.batchBar span{font-size:14px;color:var(--sub)}
+.batchBar label{margin:10px 0}
+.batchOptions{overflow:auto;max-height:clamp(200px,46vh,570px);border:1px solid var(--line);border-radius:11px;overscroll-behavior:contain}
+.batchCase{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.batchCase:last-child{border-bottom:none}
+.batchCase:has(input:checked){background:var(--tint)}
+.batchCase input{margin:0}
+.batchCase details{font-size:13px;color:var(--sub);margin-top:5px}
+.batchCase summary{cursor:pointer}
+.batchTitle{overflow-wrap:anywhere;font-size:14px}
+.batchCriteria{font-size:13px;color:var(--sub);margin-top:6px}
+.batchNotice{font-size:13px;color:var(--amber);margin-bottom:0}
+#batchCases .buttons{margin:9px 0 0}
+#batchNote{font-size:13px}
+@media(max-height:850px){
+ .batchDialog .dhead{padding-block:10px 8px}
+ .batchDialog .batchCase{padding:6px 12px}
+ .batchDialog .batchCase details:not([open]),.batchDialog .batchCriteria{margin:3px 0 0}
+ .batchDialog .batchCase summary{margin-bottom:0}
+ .batchDialog .batchBar label{margin:6px 0}
+ .batchDialog .batchReply,.batchDialog .hint{padding:6px 10px;margin:6px 0}
+}
+.materialAudioList{max-height:32vh;overflow:auto;background:var(--soft);border-radius:9px;margin:12px 0}
+.materialAudioList>div{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.35fr);align-items:center;gap:10px;font-size:13px;padding:9px 12px;overflow-wrap:anywhere}
+.materialAudioList>div+div{border-top:1px solid var(--line)}
+.materialAudioList .btn{padding:2px 6px;min-height:25px;font-size:13px}
+.materialScope{display:flex;align-items:center;gap:7px;color:var(--sub);font-size:13px}
 @media(max-width:1400px){
- .labelSummary>div {padding:0 16px}
- .labelInventory td,.labelInventory th {padding:10px 9px}
+ main:has(.labelInventory) .title h1{font-size:23px}
+ .labelInventory .labelCounters button{padding-inline:7px;gap:4px}
+ .labelCounters b{font-size:16px}
+ .labelInventory .pad{gap:6px}
+ .labelInventory .buttons button{font-size:13px}
+ .labelInventory td,.labelInventory th {padding:8px 9px}
+ .labelInventory td p{margin:3px 0 0}
+ .labelInventory td>.btn:not(.labelTitle){padding:5px 7px;min-height:30px}
  .labelInventory .name {max-width:210px}
  .labelAudio .soundLane canvas {height:33px}
  .labelJobBar,.labelAudio,.labelQueue {padding:12px 16px}

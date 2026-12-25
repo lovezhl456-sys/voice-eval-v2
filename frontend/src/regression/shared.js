@@ -1,4 +1,5 @@
 import {esc,chip,link,button,app,options,millis,routes} from '../ui.js'
+import {labelScopes,ruleNote} from '../shared/label-rules.js'
 
 export const plansPath='regression-plans',runsPath='regression-runs'
 export const planName={DRAFT:'草稿',ACTIVE:'已启用',PAUSED:'已暂停',ENDED:'已结束'}
@@ -34,7 +35,8 @@ export function planFacts(d,dates=[]){
  ${d.versions.map((name,i)=>'<p>'+String.fromCharCode((b?66:65)+i)+' · '+esc(name)+'</p>').join('')}
  <div class="sumline"><span>新增执行</span><strong>${d.total} 通</strong></div>
  <p>引用 ${d.referenced} 个基线题次 · 预留 ${money(d.estimate)}</p>
- <p>${s.gate.assessment==='CONTENT'?'内容与时序':'仅测时序'} · 最少 ${s.gate.minInputs} 个独立输入</p>
+ <p>${s.gate.assessment==='TIMING'?'仅测时序':labelScopes(s.samples).onlyText?'原话识别':'内容与时序'} · 最少 ${s.gate.minInputs} 个独立输入</p>
+ ${ruleNote(d.rules,s.samples)}
  ${s.samples.length<20?'<p class="regWarn">小样用于回归检查，不能替代正式验收。</p>':''}
  <p>${esc(cycle(s.calendar))}</p>
  ${dates.length?'<p class="small">接下来 '+dates.map(v=>stamp(v,s.calendar.zone)).join('、')+'</p>':''}

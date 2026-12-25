@@ -1,5 +1,6 @@
 import {app,main,modal,dialog,$,title,button,link,chip,empty,actions,go,api,esc,options,rows,state,busy,toast,routes} from '../ui.js'
 import {defaults,key,subset,compatibleSeries,request,picker,filters,stamp} from './window.js'
+import {recognitionOnly} from '../shared/asr-metrics.js'
 import {chart,table,detailLink} from './chart.js'
 import {matrix,matched,matrixRows,saveSelection,followup} from './matrix.js'
 import {html,csv} from './export.js'
@@ -107,13 +108,16 @@ function excluded(){
 }
 function render(){
  const seg=selected()
+ const textOnly=seg?.points.every(x=>recognitionOnly(x.metrics))
+ if(textOnly&&['p50','p95','stops'].includes(v.metric))v.metric='commonHit'
+ if(v.metric==='cer'&&!seg?.points.some(x=>x.metrics.asrPlanned))v.metric='commonHit'
  const counts=result.segments.length
  const groups=result.segments.map((s,i)=>[String(i),'第 '+(i+1)+' 段 · '+s.points.length+' 条 · '+(s.reason||'起始')])
  const gate=seg?.points[0].point.gate
  const p=seg?.points[0].point
  const summary=seg?`<div class="spread trSubhead"><div class="buttons">
  ${counts>1?`<select aria-label="选择分段" id="trPart">${options(Object.fromEntries(groups),String(v.part))}</select>`:''}
- ${chip(legacy()?'V8 · 仅观察':w.commonOnly?'共同子集 · 仅探索':gate.assessment==='TIMING'?'仅测时序':'内容与时序',w.commonOnly?'amber':'blue')}
+ ${chip(legacy()?'V8 · 仅观察':w.commonOnly?'共同子集 · 仅探索':gate.assessment==='TIMING'?'仅测时序':textOnly?'原话识别':'内容与时序',w.commonOnly?'amber':'blue')}
  ${legacy()?'':`<small>${esc(routes[p.mode]||p.mode)} · ${gate.hearingPolicy==='STRICT'?'严格听评':'覆盖听评'}</small>`}
  <select id="trSuite" aria-label="题组">${options(Object.fromEntries([['','全部题组'],...result.suites.filter(Boolean).map(k=>[k,k])]),w.suite)}</select>
  </div><div class="buttons">${button('trHtml','导出 HTML')+button('trCsv','导出 CSV')}</div></div>

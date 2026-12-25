@@ -1,0 +1,34 @@
+/* 同一提交的统计与复听。两路一致的差异只提示复核。 */
+main:has(#effectDesk){padding-block:20px}
+main:has(#effectDesk) .title{margin-bottom:13px;align-items:center}
+#effectDesk{padding:16px 19px;margin-bottom:0}
+#effectDesk .effectTop,#effectDesk .effectTop label{display:flex;gap:10px;align-items:center;flex-direction:row;white-space:nowrap}
+#effectDesk .effectTop label{margin:0;flex:1;min-width:0}
+#effectDesk .effectTop select{min-width:0;flex:1}
+#effectDesk .effectTop :is(button,select){font-size:14px;padding:6px 10px;min-height:35px}
+.effectStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-block:14px 8px}
+.effectStats>div{border-radius:10px;display:grid;gap:5px;padding:12px 15px;background:var(--rail);color:var(--sub);font-size:13px}
+.effectStats b{font-size:24px;line-height:1.16;color:var(--fg);font-variant-numeric:tabular-nums}
+.effectStats small,#effectDesk .small{font-size:12px}
+.effectBasis{line-height:1.6}
+#effectDesk .refFilters{margin:0}
+#effectDesk .refBody{height:clamp(290px,calc(100vh - 457px),680px)}
+#effectDesk .refRow{padding:3px 6px}
+#effectDesk .refRow button{width:100%;display:flex}
+#effectDesk .refRow .chip{flex:none}
+#effectDesk .refFocus>.spread b{overflow-wrap:anywhere;min-width:0}
+#effectDesk .refFocus>.spread a{flex:none}
+#effectDesk .refFocus .textPair{max-height:none}
+.effectFirst{font-size:13px;margin-top:10px;color:var(--sub)}
+.effectFirst span+span{margin-left:8px}
+.effectFirst p{color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+@media(max-height:840px){
+ #effectDesk{padding:12px 16px}
+ .effectStats{margin-top:10px;gap:8px}
+ .effectStats>div{padding:9px 13px}
+ .effectStats b{font-size:21px}
+ #effectDesk .refBody{height:clamp(283px,calc(100vh - 423px),445px)}
+ #effectDesk .refFocus{padding:9px 14px}
+ #effectDesk .textPair{padding:8px 12px;gap:6px;font-size:14px}
+ #effectDesk .asrInput{margin-block:4px 6px}
+}

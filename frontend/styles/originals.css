@@ -1,0 +1,37 @@
+/* 同一组只加载当前试听轨。选中数量始终包含其他场景。 */
+main:has(#voicePicker){padding-block:20px}
+main:has(#voicePicker) .title{align-items:center;margin-bottom:18px}
+#voicePicker{padding:18px 22px}
+#voicePicker h2,#voicePicker p{margin:0}
+#voicePicker .sourceTop{padding-bottom:15px;gap:12px}
+#voicePicker #poolInfo{margin-top:4px}
+#perScene{width:auto}
+.sourceBody{display:grid;grid-template-columns:minmax(202px,25%) minmax(0,1fr);gap:22px;border-block:1px solid var(--line);padding-block:16px;height:clamp(322px,calc(100vh - 435px),570px)}
+#voiceScenes{display:grid;grid-template-rows:repeat(6,minmax(0,1fr));gap:6px;max-height:420px}
+#voiceScenes button{display:flex;justify-content:space-between;padding:8px 14px;background:var(--rail);color:var(--fg);border:1px solid transparent;border-radius:10px;min-height:0}
+#voiceScenes button:hover:not(:disabled){border-color:var(--accent)}
+#voiceScenes button[aria-pressed=true],#voiceScenes button[aria-pressed=true] small{background:var(--tint);color:var(--accent)}
+#voiceScenes button[aria-pressed=true]{box-shadow:inset 3px 0 currentColor}
+#voiceScenes small,#voiceList span{font-size:13px;font-variant-numeric:tabular-nums}
+.voiceSamples{display:grid;grid-template-rows:auto minmax(0,1fr) auto;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.sourceBar{padding:10px 16px;background:var(--rail)}
+#voiceList{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#voiceList>div{display:grid;grid-template-columns:minmax(0,1fr) 100px 68px;align-items:center;gap:12px;padding:3px 12px 3px 16px;border-top:1px solid var(--line)}
+#voiceList>div:has(input:checked){background:var(--rail)}
+#voicePicker label.inline{margin:0;cursor:pointer}
+#voiceList label{min-height:35px;font-variant-numeric:tabular-nums}
+#voiceList button{min-height:30px;font-size:13px;padding-block:6px}
+#voiceList button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+#voicePlayer{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;padding:8px 16px;align-items:center;background:var(--tint);color:var(--accent);font-size:13px;font-weight:600}
+#voicePlayer audio{width:100%;height:34px}
+.voiceChoose{padding-top:15px}
+.voiceChoose b{font-size:16px}
+#voicePicker .voiceChoose p{margin-top:3px}
+@media(max-height:810px){
+ main:has(#voicePicker){padding-block:14px}
+ main:has(#voicePicker) .title{margin-bottom:12px}
+ #voicePicker{padding:14px 18px}
+ .sourceBody{padding-block:12px;height:clamp(322px,calc(100vh - 394px),430px)}
+ .sourceBar{padding-block:6px}
+ .voiceChoose{padding-top:10px}
+}

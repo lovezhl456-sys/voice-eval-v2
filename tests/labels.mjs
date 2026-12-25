@@ -33,6 +33,15 @@ await post(preview,{...request,toMs:1300},400)
 await post(preview,{...request,expected:'不得当作参考答案'},400)
 const p=await post(preview,request)
 assert.equal(p.action,'WAIT');assert.equal(p.startMs,500);assert.equal(p.endMs,1300)
+assert.equal(p.waitMode,'auto')
+for(const r of [{waitMode:'bad'},{waitMode:'confirmed'},{waitMode:'pause',resumeEndMs:1560},
+ {waitMode:'confirmed',resumeEndMs:1320},{waitMode:'confirmed',resumeEndMs:1820},{resumeEndMs:1640}])
+ await post(preview,{...request,...r},400)
+const fixed={...request,waitMode:'confirmed',resumeEndMs:1680}
+const freeze=await post(preview,fixed)
+assert.equal(freeze.resumeEndMs,1680)
+assert.notEqual(freeze.signature,p.signature)
+await post(make,{request:fixed,signature:p.signature},409)
 assert.equal(p.clip,d.track)
 const payload={request,signature:p.signature}
 await post(make,{...payload,request:{...request,title:'条件已变'}},409)

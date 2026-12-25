@@ -1,0 +1,96 @@
+/* 音轨、片段和确认操作保持在视野内。长内容只滚动对应的列表或表单。 */
+main:has(.annotationDesk){display:flex;flex-direction:column;height:calc(100dvh - 66px);min-height:672px;padding:16px clamp(22px,2.3vw,44px) 18px}
+main:has(.annotationDesk)>.title{align-items:center;flex-wrap:nowrap;gap:14px;margin-bottom:12px}
+main:has(.annotationDesk)>.title h1{font-size:23px}
+main:has(.annotationDesk)>.title p{margin:3px 0 0;font-size:13px}
+main:has(.annotationDesk)>.title h1,main:has(.annotationDesk)>.title p,.labelRights .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main:has(.annotationDesk)>.title>.buttons{flex-shrink:0;gap:7px;margin:0;max-width:53%}
+main:has(.annotationDesk) :is(.btn,button:not(.segment),select,input:not([type=checkbox])){min-height:33px;padding:5px 10px;font-size:13px}
+main:has(.annotationDesk) .text:not(.segment){min-height:25px;padding:2px 5px}
+.labelAudio{padding:9px 16px 11px;margin-bottom:0}
+.labelAudio .labelRights{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.labelAudio .labelRights .small{min-width:0}
+.labelAudio .labelRights .chip,.labelRights button{flex-shrink:0}
+.labelAudio .waveform{margin-top:5px;gap:5px}
+.labelAudio .soundLane canvas{height:38px}
+.labelAudio .playbar audio{height:32px}
+.labelAudio .waveform>.small{font-size:12px}
+main:has(.annotationDesk) .labelClip button{min-height:20px;padding-block:0}
+.labelShelf{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:8px 2px}
+.labelShelf .labelJobBar{flex:1;padding:0;margin:0}
+.labelShelf .buttons,.labelShelf .labelJobInfo{margin:0;gap:6px}
+.labelShelf>.buttons{border-left:1px solid var(--line);padding-left:7px}
+.labelShelf .labelJobBar .small{font-size:12px}
+.labelShelf .labelJobBar .spread{gap:6px}
+.annotationDesk{grid-template-columns:minmax(236px,26%) minmax(0,1fr);flex:1;min-height:357px;align-items:stretch}
+.annotationDesk>.panel{min-height:0;margin-bottom:0}
+.annotationDesk .labelQueue{display:flex;position:static;flex-direction:column;gap:9px;padding:13px 14px}
+.annotationDesk .labelQueue h2{font-size:16px}
+.annotationDesk .labelQueue .meter{margin:0}
+.annotationDesk .labelQueue #segments{min-height:0;max-height:none;flex:1;overflow:auto;padding:3px 5px 5px;align-content:start;grid-auto-rows:max-content}
+.annotationDesk .labelQueue #segments .segment{padding:10px;gap:3px;justify-content:stretch}
+.annotationDesk .labelQueue #segments .segment small{white-space:normal}
+.annotationDesk .labelQueue .segment:focus-visible{outline-offset:0}
+.annotationDesk #labelEdit{display:flex;min-width:0;min-height:0;padding:0;overflow:hidden}
+.annotationDesk #labelEdit[hidden],#labelCase [hidden]{display:none}
+.labelForm{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+.labelForm .draftHint:not([hidden]){margin:0;padding:5px 15px;max-height:135px;overflow:auto;border-radius:0}
+.labelForm .draftHint pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.labelForm fieldset.draftConflict{display:flex;min-height:0;flex-direction:column;flex:1}
+.labelForm .labelFormHead{border-bottom:1px solid var(--line);padding:10px 16px;gap:6px}
+.labelForm .labelFormHead h2{font-size:16px;display:flex;align-items:center;gap:6px}
+.labelForm .labelFormHead .buttons{margin:0;gap:3px}
+.labelBody{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:3px 16px 10px;overscroll-behavior:contain}
+.labelBody .labelHints{gap:5px;margin:6px 0}
+.labelBody .labelRisk{border:0;margin:0;padding:0}
+.labelBody .labelRisk summary{border-radius:6px;background:var(--sand);color:var(--amber);padding:3px 7px;font-size:12px}
+.labelBody .labelRisk[open]{order:2;flex-basis:100%}
+.labelBody .labelRisk[open] div{padding-top:5px;display:flex;gap:5px;flex-wrap:wrap}
+.labelDecide{display:grid;grid-template-columns:minmax(298px,.82fr) minmax(362px,1fr);gap:12px}
+.labelDecide label{min-width:0}
+.labelDecide .labelTimes button{font-size:12px;padding-inline:2px}
+.labelBody .qReviewFlags{margin-top:7px;gap:5px}
+.labelBody .labelTimes,.labelBody .labelFields{gap:9px}
+.labelBody label,.annotationDesk .labelSave label{font-size:13px}
+.labelBody label{margin:6px 0;gap:4px}
+.labelBody .labelTrim{margin:4px 0 0}
+.labelBody .labelTimes button{white-space:nowrap}
+.labelBody .labelPauses{margin:5px 0 3px}
+.labelBody textarea[name=text]{min-height:49px;font-size:15px;line-height:1.45}
+.labelBody .waitEnd{padding:6px 10px;background:var(--soft);border-radius:8px}
+.labelBody .labelAssist{display:grid;gap:4px;margin-block:5px}
+.labelAssist>div{display:flex;align-items:center;flex-wrap:wrap;gap:7px 11px;background:var(--sand);color:var(--amber);border-radius:8px;font-size:13px;padding:5px 10px}
+.labelAssist>div span{flex:1;min-width:160px}
+.labelAssist>div button{color:var(--fg)}
+.labelAssist>small{display:flex;align-items:center;gap:6px}
+#saveLabel fieldset.labelActions{padding:9px 16px 10px;border-top:1px solid var(--line);background:var(--panel)}
+.labelForm .labelSave{border:0;gap:8px;padding:0;margin:0}
+.labelForm .labelSave label{margin:0;min-width:125px;gap:4px}
+.labelForm .labelSave label:first-child{flex:1.5;min-width:165px}
+.labelForm .labelSave p{margin:0}
+.labelForm #purposeHint{font-size:12px;margin:5px 0 0;min-height:17px;line-height:1.4}
+.labelKeys kbd{display:inline-block;padding:4px 9px;background:var(--soft);font:inherit;color:var(--fg);border-radius:7px;min-width:170px;margin-right:12px}
+@media(max-height:840px){
+ main:has(.annotationDesk){padding-top:10px;padding-bottom:11px}
+ main:has(.annotationDesk)>.title{margin-bottom:8px}
+ main:has(.annotationDesk)>.title h1{font-size:21px}
+ .labelAudio{padding:6px 13px 7px}
+ .labelAudio .waveform{gap:4px;margin-top:4px}
+ .labelAudio .soundLane canvas{height:29px}
+ .labelShelf{padding:6px 2px}
+ .labelForm .labelFormHead{padding:7px 14px}
+ #saveLabel fieldset.labelActions{padding:6px 14px 8px}
+ .labelForm #purposeHint{margin-top:3px}
+ .labelBody label{margin:5px 0}
+}
+@media(max-width:1280px){
+ .labelDecide{display:block}
+}
+@media(max-width:1180px){
+ .annotationDesk{grid-template-columns:240px minmax(0,1fr)}
+ .labelShelf{flex-wrap:wrap}
+ .labelShelf .labelJobBar{flex-basis:450px}
+ .labelForm .labelSave label{flex-basis:34%}
+ .labelForm .labelSave label:first-child{flex-basis:44%}
+ main:has(.annotationDesk){min-height:860px}
+}
