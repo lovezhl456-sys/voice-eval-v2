@@ -75,13 +75,24 @@ public final class LocalRecognition {
                 """,String.class,sampleId);
         require(languages.size()==1&&languages.getFirst()!=null&&languages.getFirst().matches("[a-zA-Z-]{2,15}"),
                 "未找到唯一的原标注语种，请核对来源");
-        var message=Map.of("op","recognize","model",config.model(),"revision",config.asr(),
-                "lang",languages.getFirst(),"group",Json.digest(List.of("asr",group)),"more",more);
+        return transcribe(config.model(),config.asr(),languages.getFirst(),clip,Json.digest(List.of("asr",group)),more,stopped);
+    }
+    // 回答核对只接收服务端验过的单轨，不从被测目标、报告文字或参考答案推导转写。
+    public Transcript recorded(String model,String revision,String language,short[] pcm,boolean more,BooleanSupplier stopped){
+        require("qwen".equals(model)||"sense".equals(model),"回答复核须使用整段识别版本");
+        require(language!=null&&language.matches("[a-zA-Z-]{2,15}")&&revision!=null&&revision.matches("[0-9a-f]{64}")
+            &&pcm.length>=16&&pcm.length<=120000*16&&pcm.length%16==0,"请检查录音、语种和本机识别器");
+        return transcribe(model,revision,language,pcm,Json.digest(List.of("answer-audio",revision)),more,stopped);
+    }
+    private Transcript transcribe(String model,String revision,String language,short[] clip,String group,
+                                  boolean more,BooleanSupplier stopped){
+        var message=Map.of("op","recognize","model",model,"revision",revision,
+                "lang",language,"group",group,"more",more);
         var transcript=speech.exchange(message,clip,EMPTY,stopped,in->in.next(Transcript.class));
-        require(config.asr().equals(transcript.revision()),"本机识别器与已登记版本不一致，请重新登记");
+        require(revision.equals(transcript.revision()),"本机识别器与已登记版本不一致，请重新登记");
         require(transcript.text()!=null&&transcript.text().length()<=8000&&transcript.millis()>=0
                 &&transcript.loadMs()!=null&&transcript.loadMs()>=0,"本机识别结果无效，请核对处理器版本");
-        if("senseSplit".equals(config.model())){
+        if("senseSplit".equals(model)){
             checkWindows(clip,transcript.windows());
             require(!transcript.windows().isEmpty()||transcript.text().isBlank(),"静音选区不应产生文字");
         }else require(transcript.windows()!=null&&transcript.windows().isEmpty(),"整段识别不得改用分段输入");

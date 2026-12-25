@@ -27,13 +27,21 @@ public class Reports {
         this.db=db;this.planner=planner;this.targets=targets;
     }
 
-    private void attach(Map<Key,Row> data,String job,String basisSlot,String candidate){
-        db.query("""
+    private void attach(Map<Key,Row> data,String job,String basisSlot,String candidate,boolean compact){
+        String sql=compact?"""
+            SELECT r.id,r.slot,r.sample_id,r.round_no,r.reused_id,r.target_id,r.status,r.caller,r.assistant,r.mixed,
+                   JSON_REMOVE(r.result,'$.turns','$.heard') result,
+                   s.title,s.fingerprint,s.mode,s.original_no,NULL verdict,NULL note
+            FROM vl_run r JOIN vl_sample s ON s.id=r.sample_id
+            WHERE r.job_id=? AND EXISTS(SELECT 1 FROM vl_label_case c WHERE c.sample_id=s.id)
+            ORDER BY r.ordinal_no
+            """:"""
             SELECT r.*,s.title,s.fingerprint,s.mode,s.original_no,v.verdict,v.note FROM vl_run r
             JOIN vl_sample s ON s.id=r.sample_id
             LEFT JOIN vl_review v ON v.id=(SELECT MAX(id) FROM vl_review WHERE run_id=COALESCE(r.reused_id,r.id))
             WHERE r.job_id=? ORDER BY r.ordinal_no
-            """,rs->{
+            """;
+        db.query(sql,rs->{
                 String slot=rs.getString("slot");
                 boolean basis=!basisSlot.isBlank();
                 if(basis && !slot.equals(basisSlot))return;
@@ -44,13 +52,24 @@ public class Reports {
                 String result=rs.getString("result");
                 Review review=rs.getString("verdict")==null?null:new Review(rs.getString("verdict"),rs.getString("note"));
                 var take=new Take(rs.getString("reused_id")==null?rs.getString("id"):rs.getString("reused_id"),slot,rs.getString("target_id"),rs.getString("status"),
-                        result==null?null:Json.read(result,Observation.class),rs.getString("caller"),
+                        result==null?null:observation(result,compact),rs.getString("caller"),
                         rs.getString("assistant"),rs.getString("mixed"),review);
                 Take a=old==null?null:old.a(), b=old==null?null:old.b();
                 if(basis || slot.equals("A"))a=take;else b=take;
                 data.put(key,new Row(key.sample(),rs.getString("title"),rs.getString("mode"),
                         rs.getString("fingerprint"),(Integer)rs.getObject("original_no"),key.round(),a,b,change(a,b)));
             },job);
+    }
+
+    // 无声题保留网关侧的生成、放行和撤回证据。其他题只取本页需要的字段。
+    private static Observation observation(String json,boolean compact){
+        var all=Json.read(json,Observation.class);
+        if(!compact)return all;
+        var trace=all.events()==null?null:all.events().stream().filter(e->e.type().startsWith("realtime.")&&
+                ("SILENT".equals(all.verdict())||Set.of("realtime.responding","realtime.chunk","realtime.gate.revoked",
+                        "realtime.gate.wait","realtime.gate.open","realtime.release").contains(e.type()))).toList();
+        return new Observation(all.verdict(),all.matched(),all.firstMs(),all.stopMs(),all.durationMs(),all.lagMs(),
+                null,all.answer(),all.error(),trace==null||trace.isEmpty()?null:trace,null);
     }
 
     static String change(Take a,Take b) {
@@ -88,17 +107,33 @@ public class Reports {
         return (int)Math.round(xs.get(lo)+(xs.get(hi)-xs.get(lo))*(i-lo));
     }
 
+    private List<Row> paired(Plan plan,String id,String candidate,boolean compact){
+        require(candidate.matches("[B-E]") && candidate.charAt(0)-65<Math.max(plan.targets().size(),2),"该版本不在计划中");
+        var table=new LinkedHashMap<Key,Row>();
+        attach(table,id,"",candidate,compact);
+        if(!plan.basis().isBlank())attach(table,plan.basis(),plan.basisSlot(),candidate,compact);
+        return new ArrayList<>(table.values());
+    }
+    // 回答复核只取已标注的题次，不下载逐帧事件、任务指令和整个执行计划。与原报告共用沿用基线和补跑配对。
+    public record AnswerIndex(String id,String title,int variants,Map<String,String> names,List<Row> rows){}
+    public AnswerIndex answers(String id,String candidate){
+        var plan=planner.get(id);
+        require("FIXED".equals(plan.scope())&&db.queryForObject("""
+            SELECT COUNT(*) FROM vl_job WHERE id=? AND status IN ('COMPLETED','PARTIAL','INTERRUPTED','CANCELLED','FAILED')
+            """,Integer.class,id)==1,"请选择已经结束的固定评测");
+        var rows=paired(plan,id,candidate,true);
+        Map<String,String> names=new LinkedHashMap<>();
+        rows.stream().flatMap(r->Stream.of(r.a(),r.b())).filter(Objects::nonNull).map(Take::target)
+                .distinct().forEach(key->{var t=targets.get(key);names.put(key,t.name()+" · "+t.revision());});
+        return new AnswerIndex(id,plan.title(),plan.targets().size(),names,rows);
+    }
     public Map<String,Object> report(String id,String candidate) {
         var plan=planner.get(id);
-        require(candidate.matches("[B-E]") && candidate.charAt(0)-65<Math.max(plan.targets().size(),2),"该版本不在计划中");
+        var rows=paired(plan,id,candidate,false);
         Map<String,Object> report=new LinkedHashMap<>(db.queryForMap("""
             SELECT id,title,mode,scope,status,notice,total,DATE_FORMAT(created,'%Y-%m-%dT%H:%i:%sZ') created
             FROM vl_job WHERE id=?
             """,id));
-        var table=new LinkedHashMap<Key,Row>();
-        attach(table,id,"",candidate);
-        if(!plan.basis().isBlank())attach(table,plan.basis(),plan.basisSlot(),candidate);
-        var rows=new ArrayList<>(table.values());
         boolean two=plan.targets().size()>=2 || !plan.basis().isBlank();
         List<Integer> waitsA=new ArrayList<>(),waitsB=new ArrayList<>();
         for(var row:rows){

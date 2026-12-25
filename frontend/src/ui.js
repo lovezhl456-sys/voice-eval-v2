@@ -81,6 +81,12 @@ export function reset(data={}){
 }
 let admin=''
 export function access(value){admin=value}
+export async function exampleAudio(hash,signal){
+ if(!/^[0-9a-f]{64}$/.test(hash))throw new Error('实录声道无效')
+ const response=await fetch('./api/answers/examples/audio/'+hash,{signal,cache:'no-store',headers:admin?{'X-Voice-Admin':admin}:{}})
+ if(!response.ok)throw new Error('实录声道不可用，请核对清单、挂载和管理权限')
+ return response.blob()
+}
 export async function apiFile(path,name){
  const headers={'X-Voice-Token':app.csrf}
  if(admin)headers['X-Voice-Admin']=admin

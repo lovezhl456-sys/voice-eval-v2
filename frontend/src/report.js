@@ -6,6 +6,7 @@ import {setDialog} from './library.js'
 import {ruleNote,labelScopes} from './shared/label-rules.js'
 import {readRecognition,recognitionLine,recognitionPair,recognitionTotals,recognitionFilters,byRecognition} from './analysis/recognition.js'
 import {evidence} from './analysis/gateway.js'
+import {recheckForReport} from './regression/recheck.js'
 
 let report,filter='all',focus=0,recognition=new Map(),textOnly=false
 const changes={REGRESSED:'退步',FIXED:'修复',STABLE:'保持',BOTH:'仍需改进',UNKNOWN:'证据不足',NONE:'—'}
@@ -45,13 +46,13 @@ export async function loadReport(id,initial,rev,refresh=false){
  const scope=labelScopes(r.plan.samples)
  const labeled=app.admin&&scope.any
  const ids=labeled&&scope.recognition.size&&!running?r.rows.filter(x=>scope.recognition.has(x.sample)).flatMap(x=>[x.a?.id,x.b?.id]):[]
- const identified=await readRecognition(ids,rev)
+ const [identified,recheck]=await Promise.all([readRecognition(ids,rev),recheckForReport(r)])
  if(app.revision!==rev)return
  recognition=identified;textOnly=scope.onlyText&&identified.size>0
  if(!recognition.size&&Object.hasOwn(recognitionFilters,filter))filter='all'
  let actionsHtml=demo?button('own','换成我的录音','upload','primary'):live?link('phone','电话接入','phone'):button('repeat','再次评测','repeat')
  if(!demo&&!live&&canReuse)actionsHtml+=button('compare','用此结果做基线','add','primary')
- if(labeled&&scope.timing&&!running)actionsHtml+=link('labels/timing/'+id+'~'+r.candidate,'时序复核','wave')
+ if(labeled&&scope.timing&&!running)actionsHtml+=link('labels/timing/'+id+'~'+r.candidate,'时序复核','wave')+link('labels/answers/'+id+'~'+r.candidate,'回答复核','ear')
  if(app.admin&&r.scope==='FIXED'&&!r.plan.basis&&!r.plan.selection&&!running)actionsHtml+=button('saveFromReport','保存为方案','sets')
  if(app.regressionEnabled&&app.admin&&r.scope==='FIXED'&&canReuse&&!running)actionsHtml+=link('regression/new/job~'+id+'~'+(r.plan.basis?'B':'A'),'创建回归计划','repeat','text')
  const tips=demo?'<div class="hint demo">'+chip('离线示例','blue')+' 合成提示音与时序仅用于演示，不代表真实模型成绩。'+(r.plan.basis?'本次只复测上一版的退步项。':'候选版有意模拟一次超时、一次答错和两次迟答。')+'</div>':''
@@ -64,7 +65,7 @@ export async function loadReport(id,initial,rev,refresh=false){
  main.innerHTML=title(r.title,routes[r.mode]+' · 计划 '+r.total+' 通 · '+(live?'自然来电单独归档':two?'按录音指纹、轮次配对':'基线已随任务保存'),running?link('jobs','全部任务','jobs'):actionsHtml)+(!running&&!live?'<div class="buttons gap">'+link('compare/'+r.id,'多路同题与验收','jobs')+(app.trends&&!demo?link('trends/job/'+id+'~'+(two?r.candidate:'A'),'版本趋势','jobs'):'')+link('calls/batch/'+r.id,'查看本批通话','ear')+'</div>':'')+tips+variants+
  (running?showProgress(r):'<div class="buttons gap">'+(demo&&r.status==='PARTIAL'?chip('示例已完成','green'):state(r.status))+'<span class="small">'+esc(demo&&r.status==='PARTIAL'?'已保留模拟超时记录':r.notice)+'</span>'+(r.plan.basis?link('report/'+r.plan.basis,'查看原报告','back','text'):'')+
  (!demo&&!live&&r.missing?.length?button('retryMissing','复测未完成项','repeat'):'')+'</div>')+
- (labeled?ruleNote(r.plan.rules,r.plan.samples,!running):'')+
+ recheck+(labeled?ruleNote(r.plan.rules,r.plan.samples,!running):'')+
  recognitionTotals(r,recognition)+
  (!textOnly&&!running&&!live&&first?'<div class="'+(two?'grid':'')+'">'+metrics(r.names[first.a?.target]||'基线',r.a,r,'A')+(two?metrics(r.names[first.b?.target]||'候选',r.b,r,r.candidate):'')+'</div>':'')+stable+
  '<section class="panel"><div class="panelHead"><h2>逐通复听</h2><div id="filters" class="tabs"></div></div><div id="details"></div></section>'+

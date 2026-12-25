@@ -3,6 +3,7 @@ package cn.voicelab.labeling;
 import cn.voicelab.audio.*;
 import cn.voicelab.common.*;
 import cn.voicelab.library.*;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.node.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,11 +15,18 @@ import static cn.voicelab.common.Problem.require;
 @Service
 public class LabelCases {
     public record Request(int version,int index,int fromMs,int toMs,String title,String expected,String instruction,String purpose,
-                          String waitMode,Integer resumeEndMs){}
+                          String waitMode,Integer resumeEndMs,
+                          @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean captureReply,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean finishPending){
+        Request withCapture(){
+            String name=title.length()<=148?title+" · 延长收音":title;
+            return new Request(version,index,fromMs,toMs,name,expected,instruction,purpose,waitMode,resumeEndMs,true,true);
+        }
+    }
     public record Save(Request request,String signature){}
     public record Saved(Sample sample,boolean existing,String family){}
     public record Preview(String title,String action,int startMs,int endMs,int durationMs,
-                          String expected,String instruction,String clip,String signature,String waitMode,Integer resumeEndMs){}
+                          String expected,String instruction,String clip,String signature,String waitMode,Integer resumeEndMs,boolean captureReply){}
     private record Conversion(Preview preview,short[] pcm,String rule,String family,String split,String source){}
     private final Labels labels;
     private final Library library;
@@ -90,8 +98,13 @@ public class LabelCases {
         if("pause".equals(waitMode))event.put("pauseOnly",true);
         if("reply".equals(waitMode)||"replyConfirmed".equals(waitMode))event.put("requireReply",true);
         if(resume!=null)event.put("resumeEnd",resume);
+        if(req.captureReply()){
+            require(response||wait&&event.path("requireReply").asBoolean(),"延长收音只适用于接话题或明确要求续说后接话的等待题");
+            event.put("captureReply",true);
+            if(!Boolean.FALSE.equals(req.finishPending()))event.put("finishPending",true);
+        }else require(req.finishPending()==null,"仅延长收音可等待已经开始的回答");
         String signature=Json.digest(List.of(id,req,key,rule,family));
-        var preview=new Preview(title,action,a-from,b-from,to-from,expected,instruction,key,signature,waitMode,resume);
+        var preview=new Preview(title,action,a-from,b-from,to-from,expected,instruction,key,signature,waitMode,resume,req.captureReply());
         return new Conversion(preview,part,Json.write(rule),family.get(0),family.get(1),source);
     }
 

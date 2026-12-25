@@ -38,4 +38,17 @@ if [ -n "${VOICE_LABEL_CONFIG:-}" ]; then
       "$VOICE_LABEL_SOCKET" "$VOICE_LABEL_CONFIG" "$$" &
   fi
 fi
+# 本机回答初筛可独立关闭。只在收到明确的核对任务后加载权重，和离线转写进程分开回收。
+if [ -n "${VOICE_ANSWER_CONFIG:-}" ] && [ -n "${VOICE_LABEL_SOCKET:-}" ]; then
+  judge_file=${VOICE_ANSWER_SERVER:-answer-worker/server.py}
+  judge_dir=$(dirname "$judge_file")
+  if [ -r "$VOICE_ANSWER_CONFIG" ] && [ -r "$judge_file" ] && [ -r "$judge_dir/engine.py" ] && [ -r "$judge_dir/verdict.py" ]; then
+    judge_sock_dir=$(mktemp -d /tmp/voice-answer.XXXXXXXX)
+    export VOICE_ANSWER_SOCKET="$judge_sock_dir/answers.sock"
+    env -i HOME="$HOME" PATH="/usr/bin:/bin" LANG="${LANG:-C}" TMPDIR="${TMPDIR:-/tmp}" \
+      "$VOICE_LABEL_PYTHON" -B -s -E "$judge_file" "$VOICE_ANSWER_SOCKET" "$VOICE_ANSWER_CONFIG" "$$" &
+  else
+    echo '本机回答判断配置不完整，保留实播转写与人工复听。' >&2
+  fi
+fi
 exec "$java_cmd" -Xmx768m -jar "$target" "$@"

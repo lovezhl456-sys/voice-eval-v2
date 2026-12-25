@@ -57,11 +57,6 @@ public final class TimingReview {
         for(var row:rows)calls.putIfAbsent(row.id(),row);
         return ids.stream().map(id->check(id,calls.get(id))).toList();
     }
-    private short[] verified(String id){
-        var wav=audio.file(id);
-        require(Json.hash(wav).equals(id),"音轨完整性核对失败");
-        return Audio.annotationTrack(wav);
-    }
     // 浏览器只取两排波峰。选中录音后才由音频控件读取要听的声道。
     private static int[] peaks(short[] pcm){
         int[] out=new int[360];
@@ -83,12 +78,8 @@ public final class TimingReview {
         if(!"DONE".equals(run.status())||run.observation()==null||run.caller()==null||run.assistant()==null)
             return new Check(id,action,start,end,run.source(),null,null,"未完成双轨采集，不纳入复算");
         try{
-            short[] caller=verified(run.caller()),bot=verified(run.assistant());
-            require(caller.length==bot.length && caller.length/16==run.observation().durationMs(),"通话时长与记录不符");
-            int length=sample.spec().durationMs()*16;
-            require(caller.length>=length && sample.spec().clips().size()==1 &&
-                    Json.hash(Audio.wav(Arrays.copyOf(caller,length))).equals(sample.spec().clips().getFirst()),
-                    "客户轨与冻结的用例选区不符");
+            var tracks=RecordedTracks.read(audio,sample.spec(),run.caller(),run.assistant(),run.observation().durationMs());
+            short[] caller=tracks.caller(),bot=tracks.assistant();
             var waves=new Waves(peaks(caller),peaks(bot));
             if(!TurnTiming.applies(sample))
                 return new Check(id,action,start,end,run.source(),null,waves,"ASR".equals(action)?"识别题沿用原始文字判据":"接话题沿用原始句末与回答判据");

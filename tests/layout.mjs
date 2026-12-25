@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 
 const root=resolve('backend/src/main/java/cn/voicelab')
 const graph=new Map()
-const layers={common:0,audio:1,library:2,labeling:3,control:2,systems:3,phone:4,evaluation:5,lab:5,jobs:6,migration:3,reports:7,regression:8,web:9}
+const layers={common:0,audio:1,library:2,labeling:3,control:2,systems:3,phone:4,evaluation:5,answers:5,lab:5,jobs:6,migration:3,reports:7,regression:8,web:9}
 const files=readdirSync(root,{recursive:true}).filter(x=>x.endsWith('.java'))
 for(const file of files){
  const mod=file.split('/')[0]
@@ -56,6 +56,13 @@ for(const file of ['server','predict','alignment','recognition']){
  assert.doesNotMatch(code,/https?:\/\/|sqlite|mysql|voice-eval-workbench|\.AF_INET|\brequests\.|shell=True|\/Users\//)
  if(file!=='server')assert.doesNotMatch(code,/subprocess|\bsocket\.|\bos\.system/)
 }
+assert.ok(start.includes('"$VOICE_ANSWER_SOCKET" "$VOICE_ANSWER_CONFIG" "$$"'),'回答复核须跟随本机启动器')
+for(const file of ['server','engine','verdict']){
+ const code=readFileSync('answer-worker/'+file+'.py','utf8')
+ assert.doesNotMatch(code,/https?:\/\/|sqlite|mysql|voice-eval-workbench|\.AF_INET|\brequests\.|shell=True|\/Users\//)
+ if(file!=='engine')assert.doesNotMatch(code,/subprocess|\bos\.system/)
+ else for(const key of ['socket.AF_UNIX','--offline','--no-webui','--no-slots','--no-mmproj-auto'])assert.ok(code.includes(key),'缺少本机运行约束 '+key)
+}
 const list=JSON.parse(readFileSync('benchmarks/five-way/sample.json','utf8')).cases
 assert.equal(createHash('sha256').update(list.map(x=>x.id).join('\n')).digest('hex'),'30367d3ac39e9974ef9d0c479f571574de839d570c4115f66d8c546d79093dc8')
-console.log('通过：Java 依赖方向、前端入口与模块、本机标注边界、原始 120 题顺序。')
+console.log('通过：Java 依赖方向、前端入口与模块、本机标注与回答核对边界、原始 120 题顺序。')

@@ -98,6 +98,8 @@ public class Planner {
             require(!s.source().equals("BENCH") || benchmarks,"请先启用公开基准");
         }
         List<String> disclosure=new ArrayList<>();
+        long extended=samples.stream().filter(cn.voicelab.evaluation.ReplyCapture::enabled).count();
+        if(extended>0)disclosure.add("含 "+extended+" 道延长收音用例。助手已起声或仍有待播内容时，最长保留到选区后 20 秒。接话仍按原观察窗和 3 秒标准判断。请留意通话时长与费用。");
         List<Target> list=new ArrayList<>();
         BigDecimal fee=BigDecimal.ZERO;
         boolean external=false;

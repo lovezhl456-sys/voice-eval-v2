@@ -123,7 +123,7 @@ export async function compareReferences(records,refresh){
  }
  next.onclick=()=>{
   const items=saved().map(r=>({id:r.id,version:r.saved.version,batch:r.batch,positions:[r.saved.index]}))
-  if(items.length&&!pending&&!selected.size)batchCases(items,()=>{},false,true).catch(fail)
+  if(items.length&&!pending&&!selected.size)batchCases(items,()=>{},'proof').catch(fail)
  }
  modal.addEventListener('close',()=>{if(changed&&location.hash==='#labels')refresh()},{once:true})
  controls()

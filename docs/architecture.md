@@ -195,3 +195,13 @@ flowchart LR
 8. [本机识别](../backend/src/main/java/cn/voicelab/systems/LocalRecognition.java) 通过共用的本机连接发送标注语种、运行版本和单声道选区。登记和运行各查一次身份。[识别进程](../label-worker/recognition.py) 只返回本次终稿和处理证据。分段路径在 Java 端再次核对各区间与原始 PCM，不准遗漏非零样点。
 9. [识别统计](../backend/src/main/java/cn/voicelab/reports/RecognitionMetrics.java) 仅从冻结判据和有效终稿生成字符数、编辑数和题次。比较与趋势复用各版及共同题次的分母。历史快照中缺少的字段维持未知。识别题没有助手起声，不计入时序分母。
 10. [预标效果](../backend/src/main/java/cn/voicelab/labeling/PrelabelEffects.java) 按请求读取原始候选与唯一原集参考。历史上传仅凭相同音轨作只读对照，不能获得原文保存签名。[字符比较](../backend/src/main/java/cn/voicelab/common/TranscriptScore.java) 由标注、回放判定及报告共用。调用方分别选择证据及有效分母。前端的 `labeling/transcript/evidence.js` 共用回听和文字高亮。
+
+## V9.10 实播与回答复核
+
+1. [ReplyCapture](../backend/src/main/java/cn/voicelab/evaluation/ReplyCapture.java) 控制接话题何时停止采集。`captureReply` 和 `finishPending` 随冻结判据进入指纹。`LabelWindow` 只接收原评分窗口内的有效发声帧。重算时沿用旧判据，延长的声轨和播放事件留给复听。
+2. [AnswerSources](../backend/src/main/java/cn/voicelab/answers/AnswerSources.java) 只接收实际通话编号。沿用基线和补跑时追到原始记录。核对标注版本、用途、语言、声道摘要、选区指纹、实际时长和选区外静音。[RecordedTracks](../backend/src/main/java/cn/voicelab/evaluation/RecordedTracks.java) 共用双轨校验。能量检测使用 20 毫秒去直流帧，100 毫秒内至少三帧有效值达到 100，提示检出持续声音。
+3. [AnswerApi](../backend/src/main/java/cn/voicelab/web/AnswerApi.java) 的读取与写入都要求管理员。`answers/batch` 返回按题配对的紧凑记录，不拉整份事件日志。`scan` 和 `preview` 每次不超过 24 通，`status` 和 `pulse` 每次不超过 120 项。`start` 重验录音和模型摘要。`control` 校验版本，跳过已经变化的项。人工意见 `review` 使用通话行锁和版本检查，旧意见不覆盖。
+4. [AnswerTasks](../backend/src/main/java/cn/voicelab/answers/AnswerTasks.java) 共用 `Dispatcher` 的媒体锁，既有通话、标注和复判优先。每组最多 48 个序号，转写、应答关系、必要时再次核对话题，逐阶段保存。每次领取后重新检查原证据。停止或异常退出后，已完成声道按音轨、角色、语种和转写器摘要复用。中断项要明确继续。
+5. [本机回答初筛](../answer-worker/) 仅接收双方转写、截尾标志和阶段控制字段。通过私有 Unix 套接字连接本机模型，受限结构只允许固定类别。提示式文本、缺失和矛盾证据保留不确定性。第二次核对与两路转写均不增加独立投票数。只读实录经独立配置挂载，语音依据不进入写接口。
+6. [回答复核前端](../frontend/src/analysis/answers/) 的 `desk` 管理筛选和页面生命周期，`data` 合并同一录音的版本，`detail` 与 `player` 分离以避免轮询打断声音，`listen` 支持隐藏提示连续复听，`actions` 与 `follow-up` 负责批量提交、审阅和复测草稿。进度请求只发送活动任务号，状态未变不重绘。
+7. [RunReports](../backend/src/main/java/cn/voicelab/regression/RunReports.java) 从按项补跑的父任务查回归轮次与原有门槛。沿用基线和同轮重采复用生成回归报告时的配对规则。`regression-recheck` 只给比较条件，按最新证据调用既有 `compare`。原回归轮次不重写。

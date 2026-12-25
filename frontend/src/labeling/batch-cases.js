@@ -15,6 +15,7 @@ function card(r,i){
  const state=r.saved?chip(r.saved.existing?'已复用':'已保存','green'):r.notice?chip('已跳过','amber'):
   r.ambiguous?chip('多个选区 · 逐项勾选','amber'):r.linked?chip('已有用例','blue'):chip('将创建')
  const limits=p?`<div class="batchCriteria">${chip(caseNames[p.action])} <span>原声 ${v.fromMs}–${v.toMs} ms · ${ms(p.durationMs)}</span>
+  ${p.captureReply?chip('延长收音','blue'):''}
   <span>${esc(reviewBy[r.reviewer]||'来源未登记')}</span>
   ${p.action==='WAIT'?`<span>${esc(waitSummary(p))}</span>`:''}</div>`:''
  return `<article class="batchCase">
@@ -32,14 +33,16 @@ function card(r,i){
   </article>`
 }
 
-export function batchCases(records,refresh,followUp=false,proof=false){
+export function batchCases(records,refresh,mode='normal'){
+ const proof=mode==='proof',capture=mode==='capture',followUp=capture||mode==='follow-up'
  if(!records.length||records.length>200)throw new Error('请勾选 1 至 200 份录音，超过 200 份可按批次筛选')
- dialog(followUp?'补测续说后的接话':'批量转用例',`<section id="batchCases">
+ dialog(capture?'另存延长收音用例':followUp?'补测续说后的接话':'批量转用例',`<section id="batchCases">
   <div class="batchMode" ${followUp||proof?'hidden':''}><label>检查内容<select aria-label="批量转题用途"><option value="timing">时序和动作</option><option value="text" ${proof?'selected':''}>原话识别</option></select></label>
    <span class="small">已选 ${records.length} 份录音。只带入已确认片段，已有用例沿用原选区和指令。</span></div>
-  ${followUp?`<p class="hint">沿用 ${records.length} 道等待题的原选区和指令。先核对是否等到续说结束，再看 3 秒内有没有接话。保存会单独建题或复用相同判据，原报告保持不变。需重新采集双方，暂不发起评测。</p>`:''}
+  ${capture?`<p class="hint">沿用 ${records.length} 题的客户选区、指令和判据。助手已起声或仍有待播内容时，播完后留 1.2 秒静音，最晚到选区后 20 秒。原题、原判保留，保存后需另行提交评测。</p>`:followUp?`<p class="hint">沿用 ${records.length} 道等待题的原选区和指令。先核对是否等到续说结束，再看 3 秒内有没有接话。保存会单独建题或复用相同判据，原报告保持不变。需重新采集双方，暂不发起评测。</p>`:''}
   ${proof?`<p class="hint">只预览本轮校对已确认的原话。训练录音不转题，识别参考不会加入任务指令。</p>`:''}
   <label class="inline batchReply" hidden><input type="checkbox" id="batchReply">等待题加测续说结束后 3 秒内接话<span class="small">单独建题，保留原判据</span></label>
+  <label class="inline batchReply" hidden><input type="checkbox" id="batchCapture">延长收音<span class="small">仅限要求接话的题，已起声或仍有待播内容时最多录到选区后 20 秒</span></label>
   <div class="batchBar"><label class="inline"><input type="checkbox" id="batchAll" disabled>勾选无歧义的用例</label>
    <span id="batchCount" aria-live="polite"></span></div>
   <div class="batchOptions" tabindex="0" role="group" aria-label="用例预览"></div>
@@ -49,6 +52,7 @@ export function batchCases(records,refresh,followUp=false,proof=false){
  </section>`,'listen batchDialog')
  const host=modal.querySelector('#batchCases'),box=host.querySelector('.batchOptions')
  const purpose=host.querySelector('select'),all=host.querySelector('#batchAll'),reply=host.querySelector('#batchReply')
+ const extend=host.querySelector('#batchCapture')
  const note=host.querySelector('#batchNote'),count=host.querySelector('#batchCount')
  const action=key=>host.querySelector('[data-act="'+key+'"]')
  const submit=action('saveBatchCases'),plan=action('draftReg'),run=action('draftEval')
@@ -68,6 +72,8 @@ export function batchCases(records,refresh,followUp=false,proof=false){
   purpose.disabled=proof||followUp||!!pending||!!picked
   reply.closest('label').hidden=followUp||purpose.value!=='timing'||!reply.checked&&!rows.some(r=>r.preview?.action==='WAIT')
   reply.disabled=!!pending||!!picked
+  extend.closest('label').hidden=followUp||purpose.value!=='timing'||!extend.checked&&!rows.some(r=>r.preview?.action==='REPLY'||r.preview?.waitMode?.startsWith('reply'))
+  extend.disabled=!!pending||!!picked
   run.hidden=!picked
   run.disabled=!!pending||picked>400
   if(plan){plan.hidden=run.hidden;plan.disabled=run.disabled}
@@ -92,8 +98,8 @@ export function batchCases(records,refresh,followUp=false,proof=false){
     const subset=records.slice(offset,offset+16)
     const positions=proof?Object.fromEntries(subset.map(r=>[r.id,r.positions])):undefined
     const entries=subset.map(({id,version})=>({id,version}))
-    const part=followUp?await api(endpoint+'/follow-up',records.slice(offset,offset+16).map(({id,version,index,sample})=>({id,version,index,sample}))):
-     await api(endpoint+'/preview',{purpose:purpose.value,entries,positions,requireReply:reply.checked})
+    const part=followUp?await api(endpoint+'/'+mode,subset.map(({id,version,index,sample})=>({id,version,index,sample}))):
+     await api(endpoint+'/preview',{purpose:purpose.value,entries,positions,requireReply:reply.checked,captureReply:extend.checked})
     if(ticket!==sequence||!live())return
     const groups=new Map()
     for(const r of part)if(r.preview)groups.set(group(r),(groups.get(group(r))||0)+1)
@@ -141,8 +147,9 @@ export function batchCases(records,refresh,followUp=false,proof=false){
   const row=rows[Number(e.target.dataset.item)]
   if(row&&checked(row)){row.selected=e.target.checked;message();controls()}
  }
- purpose.onchange=()=>{reply.checked=false;load()}
- reply.onchange=load
+ purpose.onchange=()=>{reply.checked=extend.checked=false;load()}
+ reply.onchange=()=>{if(!reply.checked)extend.checked=false;load()}
+ extend.onchange=load
  submit.onclick=save
  function next(reg){
   const samples=accepted()

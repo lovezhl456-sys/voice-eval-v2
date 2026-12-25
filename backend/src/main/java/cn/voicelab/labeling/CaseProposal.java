@@ -56,7 +56,7 @@ final class CaseProposal {
         String title=doc.path("title").asText();
         if(title.codePointCount(0,title.length())>65)title=title.substring(0,title.offsetByCodePoints(0,65));
         title+=" · "+NAMES.get(act)+" · "+String.format(Locale.ROOT,"%.2f s",end/1000.0);
-        return new Request(doc.path("version").asInt(),index,text?start:from,text?end:to,title,"","",purpose,wait?"auto":null,null);
+        return new Request(doc.path("version").asInt(),index,text?start:from,text?end:to,title,"","",purpose,wait?"auto":null,null,false,null);
     }
 
     static Request existing(int version,int index,String purpose,Sample sample,int from,int to){
@@ -67,6 +67,7 @@ final class CaseProposal {
         String mode=!wait?null:event.path("pauseOnly").asBoolean()?"pause":event.has("resumeEnd")?
                 (reply?"replyConfirmed":"confirmed"):(reply?"reply":"auto");
         Integer until=wait&&event.has("resumeEnd")?from+event.path("resumeEnd").asInt():null;
-        return new Request(version,index,from,to,sample.title(),spec.expected(),spec.instruction(),purpose,mode,until);
+        return new Request(version,index,from,to,sample.title(),spec.expected(),spec.instruction(),purpose,mode,until,event.path("captureReply").asBoolean(),
+                event.path("captureReply").asBoolean()?event.path("finishPending").asBoolean():null);
     }
 }

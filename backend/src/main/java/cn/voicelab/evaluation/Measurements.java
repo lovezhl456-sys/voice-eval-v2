@@ -16,7 +16,7 @@ final class Measurements {
     private final int[] ends, voices;
     private int index;
     int first=-1, last=-1, second=-1, oldEnd=-1, after=-1;
-    private boolean overlap;
+    private boolean overlap,waitingForAudio;
 
     Measurements(Sample sample,Timeline log){
         this(sample,log,TurnTiming.LEGACY);
@@ -45,6 +45,21 @@ final class Measurements {
 
     boolean observedThrough(int frameStart){
         return window==null?frameStart>=observationEnd():frameStart+FRAME_MS>=window.endMs;
+    }
+
+    boolean finishCapture(int at,java.util.function.BooleanSupplier busy){
+        if(!observedThrough(at))return false;
+        if(labeled==null||!ReplyCapture.enabled(metadata.path("labelEvent")))return true;
+        boolean pending=metadata.path("labelEvent").path("finishPending").asBoolean();
+        boolean active=busy.getAsBoolean();
+        if(pending&&last<0&&active&&!waitingForAudio){
+            waitingForAudio=true;
+            log.add("label.buffering","原观察窗内未起声，继续采集待播回答。之后的首声不会计为按时接话");
+        }
+        var end=ReplyCapture.end(at,sample.spec().durationMs(),last,active,pending);
+        if(end==null)return false;
+        log.record(new Timeline.Event(at+FRAME_MS,"label.capture."+end.name(),end.note));
+        return true;
     }
 
     void input(short[] x,int clip,int at){

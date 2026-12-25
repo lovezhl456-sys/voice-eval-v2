@@ -30,7 +30,7 @@ export async function timing(section,rev){
  const choices=Object.fromEntries(Array.from({length:pages},(_,i)=>[i,(i*32+1)+'–'+Math.min(indexed.length,(i+1)*32)+' / '+indexed.length]))
  choices.all='全批复核 · '+indexed.length+' 题次'
  const report='report/'+job.id+'/all?vs='+slot
- main.innerHTML=title('时序复核','用留存双轨核对抢答、停声和附和。只读复算，不重拨，不改原报告。',back+link(report,'原报告','jobs'))+
+ main.innerHTML=title('时序复核','用留存双轨核对抢答、停声和附和。只读复算，不重拨，不改原报告。',back+link('labels/answers/'+job.id+'~'+slot,'回答复核','ear')+link(report,'原报告','jobs'))+
  `<div class="tvSetup panel">
  <label class="tvBatch">批次<select id="tvBatch">${options(Object.fromEntries(batches),job.id)}</select></label>
  ${job.plan.targets.length>2?`<select id="tvSlot" aria-label="对照版本">${options(Object.fromEntries(job.plan.targets.slice(1).map((id,i)=>[String.fromCharCode(66+i),'对照 '+String.fromCharCode(66+i)])),slot)}</select>`:''}

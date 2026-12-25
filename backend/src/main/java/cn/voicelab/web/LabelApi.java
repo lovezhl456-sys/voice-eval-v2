@@ -96,6 +96,9 @@ public class LabelApi {
     @PostMapping("/batch-cases/follow-up") public Object followUp(@RequestBody List<BatchCases.Waiting> rows){
         return batch.followUp(rows);
     }
+    @PostMapping("/batch-cases/capture") public Object capture(@RequestBody List<BatchCases.Waiting> rows){
+        return batch.capture(rows);
+    }
     @PostMapping("/batch-cases") public Object batchSave(@RequestBody List<BatchCases.Selection> selections){
         return batch.save(selections);
     }

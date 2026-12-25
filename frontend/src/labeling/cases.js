@@ -36,6 +36,8 @@ export async function previewCase(doc,index,listen,asr=false){
   ${waiting?`<div class="labGrid"><label>等待检查范围<select name="waitMode">${options(waitModes,'auto')}</select></label>
     <label id="confirmedEnd" hidden>续说终点（原声毫秒）<input type="number" name="resumeEndMs" disabled min="${item.untilMs+60}" max="${end}" value="${candidate?.endMs??''}" required></label></div>
    <p id="waitHint" class="small"></p>`:''}
+  ${act==='REPLY'||waiting?`<label class="inline" id="captureOption"><input type="checkbox" name="captureReply">延长收音
+   <span class="small">已起声或仍有待播内容时，最多录到选区后 20 秒。接话标准仍为 3 秒。</span></label>`:''}
   <p class="small">只投递客户声道，保留停顿。回放最长 120 秒。${!asr&&length>120000?'长录音已预选前后文，请核对上下文是否完整。':''}</p>
   <div class="buttons">${button('listenCase','试听客户选区','play')}${button('stopCase','停止试听',null,'text')}
    ${!asr&&end<length&&length-from<=120000?button('restoreTail','保留至原声末尾 · '+ms(length),null,'text'):''}
@@ -49,16 +51,19 @@ export async function previewCase(doc,index,listen,asr=false){
  let token=0,reviewed=null
  const value=()=>({version:doc.version,index,purpose:asr?'text':'timing',title:fields.title.value,fromMs:+fields.fromMs.value,toMs:+fields.toMs.value,
     expected:fields.expected?.value||'',instruction:fields.instruction.value,
+    ...(fields.captureReply?.checked?{captureReply:true,finishPending:true}:{}),
     ...(waiting?{waitMode:fields.waitMode.value}:{}),...(['confirmed','replyConfirmed'].includes(fields.waitMode?.value)?{resumeEndMs:+fields.resumeEndMs.value}:{})})
  function updateWait(){
   if(!waiting)return
   const mode=fields.waitMode.value
+  $('#captureOption').hidden=fields.captureReply.disabled=!mode.startsWith('reply')
+  if(fields.captureReply.disabled)fields.captureReply.checked=false
   $('#confirmedEnd').hidden=fields.resumeEndMs.disabled=!['confirmed','replyConfirmed'].includes(mode)
   fields.resumeEndMs.max=fields.toMs.value
   $('#waitHint').textContent=`停顿 ${item.endMs}–${item.untilMs} ms。`+({
    auto:'只检查等待。向后找 480 ms，续说内停顿达 600 ms 就截止。沉默也可能通过。',
    confirmed:'核对指定句末前是否一直等待，不要求之后回答。',
-   reply:'自动定位续说结束。此后须在 3 秒内接话，观察到选区结束后 5.5 秒。请避开无关的下一句。',
+   reply:'自动定位续说结束。此后须在 3 秒内接话，默认观察到选区后 5.5 秒。请避开无关的下一句。',
    replyConfirmed:'指定句末前要等待，句末后须在 3 秒内接话。选区不要包含无关的后一句。',
    pause:'只检查这段停顿，用户后续说话期间的插话不会计入。'
   })[mode]
@@ -83,6 +88,7 @@ export async function previewCase(doc,index,listen,asr=false){
   box.innerHTML=`<div class="labelRule"><b>${esc(p.title)}</b>
   <p>回放 ${ms(p.durationMs)} · ${caseNames[p.action]} · 相对回放 ${p.startMs}${p.endMs===p.startMs?'':'–'+p.endMs} ms</p>
   ${waiting?'<p>'+esc(waitSummary(p))+'</p>':''}
+  ${p.captureReply?'<p>延长收音 · 助手播完后保留 1.2 秒静音，最晚到选区后 20 秒。超过 120 秒的整轨需人工复听。</p>':''}
   <p>${asr?'只核对最终识别文字':p.expected?'回答包含「'+esc(p.expected)+'」':'仅判断时序'} · ${p.instruction?'含自定义任务指令':'不带额外指令'}</p>
   <small>保存只创建或复用用例，不提交任务，不加入回归计划。</small></div>`
   submit.disabled=false

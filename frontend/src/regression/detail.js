@@ -146,7 +146,7 @@ export async function runDetail(key,rev){
   </section>`)+
   (tasks.length?`<section class="panel"><div class="panelHead"><h2>原始任务</h2><span class="small">${r.status==='RUNNING'?'后台执行中，结束后自动生成报告。':'点击任务查看原声或按项补跑。'}</span></div>
   ${rows(['任务','状态','完成','操作'],tasks.map(t=>`<tr><td class="name">${link('report/'+t.id,t.title,null,'text')}<p>${esc(t.notice)}</p></td>
-   <td>${state(t.status)}</td><td>${t.done} / ${t.total}</td><td><div class="buttons">${controls({...t,scope:'FIXED'})}${canCheck?link('labels/timing/'+t.id,'时序复核','wave','text'):''}${recognition?link('report/'+t.id+'/recognition','识别结果','ear','text'):''}${link('report/'+t.id,'查看任务','arrow','text')}</div></td></tr>`).join(''),'regTable')}</section>`:'')
+   <td>${state(t.status)}</td><td>${t.done} / ${t.total}</td><td><div class="buttons">${controls({...t,scope:'FIXED'})}${canCheck?link('labels/timing/'+t.id,'时序复核','wave','text')+link('labels/answers/'+t.id,'回答复核','ear','text'):''}${recognition?link('report/'+t.id+'/recognition','识别结果','ear','text'):''}${link('report/'+t.id,'查看任务','arrow','text')}</div></td></tr>`).join(''),'regTable')}</section>`:'')
  bindRound(data)
  if($('#regReportVersion'))$('#regReportVersion').onchange=e=>go('regression/run/'+id+'~'+e.target.value)
  if(r.status==='RUNNING')watch(id,rev,JSON.stringify(data.tasks))

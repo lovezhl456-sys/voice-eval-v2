@@ -116,6 +116,7 @@ actions.preview=async()=>{
  (p.basis?'<p>基线 A 引用原任务的 '+esc(p.basisSlot)+' 版，保留其历史记录。</p>':'')+
  (p.selection?'<details open><summary>本次执行明细</summary><div class="scrollRows">'+p.steps.filter(s=>!s.reuse).map(s=>'<p>'+esc(app.samples.find(x=>x.id===s.sample)?.title)+' · '+s.slot+' · 第 '+s.round+' 遍</p>').join('')+'</div></details>':'')+
  labels.map((t,i)=>'<p><strong>'+versionRole(p,i)+esc(t.name+' · '+t.revision)+'</strong>　'+connectors[t.kind]+'</p>').join('')+
+ (!p.external?(p.disclosure||[]).map(d=>'<p>'+esc(d)+'</p>').join(''):'')+
  (p.external?'<h3>数据与费用授权</h3>'+p.disclosure.map(d=>'<p>'+esc(d)+'</p>').join('')+
  '<label>本批预算上限（美元）<input required type="number" min="'+p.estimate+'" max="10000" step="0.000001" name="budget" value="'+p.estimate+'"></label>'+
  '<p class="small">按单通上限预留 $'+p.estimate+'。上游费用以服务方为准，请使用无业务副作用的测试系统。</p>'+

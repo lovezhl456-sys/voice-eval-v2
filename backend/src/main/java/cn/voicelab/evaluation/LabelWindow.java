@@ -15,6 +15,7 @@ final class LabelWindow {
     private final String action,reference;
     private final TurnTiming extended;
     final int through;
+    private final int lastScoredFrame;
     private final List<Integer> voiced=new ArrayList<>();
 
     LabelWindow(Sample sample,JsonNode rule,Timeline log,String rules,boolean offlineAsr){
@@ -30,6 +31,8 @@ final class LabelWindow {
             case "WAIT"->200;
             default->1200;
         };
+        // 原规则在第一个达到观察终点的完整帧结束。延长收音留下的后续声音仅作复听证据。
+        lastScoredFrame=ReplyCapture.enabled(rule)?((through+FRAME_MS-1)/FRAME_MS)*FRAME_MS:Integer.MAX_VALUE;
         String name=switch(action){
             case "ASR" -> "仅核对最终识别文字";
             case "WAIT" -> rule.path("requireReply").asBoolean()?"等待至续说结束，再核对是否于 3 秒内接话":extended!=null&&!rule.path("pauseOnly").asBoolean()
@@ -41,7 +44,10 @@ final class LabelWindow {
         mark(start,"criterion",name+" · "+start+"–"+end+" ms");
     }
     void input(int at){if(extended!=null)extended.input(at);}
-    void voiced(int at){if(extended!=null)extended.output(at);else voiced.add(at);}
+    void voiced(int at){
+        if(at>lastScoredFrame)return;
+        if(extended!=null)extended.output(at);else voiced.add(at);
+    }
     private void mark(int at,String type,String text){log.record(new Timeline.Event(at,"label."+type,text));}
     Observation finish(int duration,int lag,String error,String heard,String answer){
         var turns=new ArrayList<Observation.Timing>();

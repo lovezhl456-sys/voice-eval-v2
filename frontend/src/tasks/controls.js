@@ -38,8 +38,8 @@ actions.resumeTask=async id=>{
  dialog('核对剩余通话',`<form id="resumeTask">
   <h3>${esc(data.title)}</h3><p>${routes[data.mode]} · 原计划 ${data.total} 通</p>
   <div class="hint"><b>仅继续 ${data.remaining} 通</b> · 剩余最高预留 USD ${data.estimate}<p>保留已完成的结果，失败项不会自动重试。继续后重新排队，不增加原授权上限。</p></div>
-  ${data.external?data.disclosure.map(text=>'<p>'+esc(text)+'</p>').join('')+
-   '<label class="inline"><input type="checkbox" name="authorized" required>确认剩余录音的发送范围及费用</label>':''}
+  ${(data.disclosure||[]).map(text=>'<p>'+esc(text)+'</p>').join('')}
+  ${data.external?'<label class="inline"><input type="checkbox" name="authorized" required>确认剩余录音的发送范围及费用</label>':''}
   <div class="buttons end">${button('close','保持暂停')}<button class="primary">确认继续</button></div></form>`)
  $('#resumeTask').onsubmit=e=>{
   e.preventDefault()

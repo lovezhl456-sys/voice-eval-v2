@@ -7,6 +7,7 @@ import {newRound,root} from '../quality/forms.js'
 import {outcome} from '../quality/choice.js'
 import {editor} from '../labeling/editor.js'
 import {timing} from '../analysis/timing.js'
+import {answers} from '../analysis/answers/desk.js'
 import {batchCases} from '../labeling/batch-cases.js'
 import {compareReferences} from '../labeling/transcript/reference.js'
 import {effect} from '../labeling/transcript/effect.js'
@@ -39,6 +40,7 @@ const picker=(items,v,text)=>options({'':text,...Object.fromEntries([...new Set(
 
 export async function labels(id,version,rev){
  if(!app.admin){main.innerHTML=empty('语料标注需要管理权限','解锁后查看本机授权语料。',button('unlock','管理授权'));return}
+ if(id==='answers')return answers(version,rev)
  if(id==='timing')return timing(version,rev)
  if(id==='originals')return originals(rev)
  if(id==='effect')return effect(version,rev)
@@ -59,7 +61,7 @@ export async function labels(id,version,rev){
  progress=new Map(jobs.tasks.map(t=>[t.annotation,t]))
  const present=new Set(records.map(r=>r.id))
  selected=new Set([...selected].filter(k=>present.has(k)&&!working(progress.get(k))))
- main.innerHTML=title('语料标注','复核原声里的关键时刻，生成评测用例。',link('labels/timing','时序复核','wave')+link('labels/quality','标注质检','ear')+link('labels/policies','自动采纳','sets')+(app.originalRecordings?link('labels/originals','选现有原声','wave'):'')+button('newLabels','新建标注批次','add','primary'))+
+ main.innerHTML=title('语料标注','复核原声里的关键时刻，生成评测用例。',link('labels/timing','时序复核','wave')+link('labels/answers','回答复核','ear')+link('labels/quality','标注质检','ear')+link('labels/policies','自动采纳','sets')+(app.originalRecordings?link('labels/originals','选现有原声','wave'):'')+button('newLabels','新建标注批次','add','primary'))+
   `<section class="panel labelInventory">
    <div class="spread pad"><div>${chip(available?'本机语音引擎已连接':'基础分段与手工标注',available?'green':'amber')} <span id="labelCount" class="small"></span></div>
    <div class="buttons">${button('clearLabels','清空勾选',null,'text')}${button('sampleLabels','发起抽审','ear')+button('batchLabels','批量预标','wave')+button('reviewSelected','连续复核','ear')+button('convertSelected','批量转用例','library')}</div></div>

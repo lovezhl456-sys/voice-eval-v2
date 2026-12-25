@@ -138,7 +138,7 @@ public class Playback {
             log.check();
             if(ended<0 || index+1<clips.size())continue;
             if(metric.observationEnd()>0){
-                if(metric.observedThrough(ms))return clock.lag();
+                if(metric.finishCapture(ms,session::busy))return clock.lag();
                 continue;
             }
             if(hold && ms-lastEnd>=3200) return clock.lag();

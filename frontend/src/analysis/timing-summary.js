@@ -59,7 +59,7 @@ export function showSummary(list,job,part,candidate){
  const follow=modal.querySelector('[data-act="reviewFollow"]')
  if(follow){
   if(waitCases.size>200){follow.disabled=true;follow.textContent='请先筛选至 200 题以内'}
-  else follow.onclick=()=>batchCases([...waitCases.values()],()=>{},true)
+  else follow.onclick=()=>batchCases([...waitCases.values()],()=>{},'follow-up')
  }
  const plan=modal.querySelector('[data-act="reviewReg"]')
  if(plan)plan.onclick=()=>preparePlan(samples,title,true)

@@ -3,6 +3,7 @@ import {labels} from './catalog/labels.js'
 import {releaseListen} from './labeling/listen.js'
 import {canLeaveGuide} from './labeling/guide.js'
 import {leaveTiming} from './analysis/timing.js'
+import {leaveAnswers} from './analysis/answers/desk.js'
 import {replay} from './analysis/replay.js'
 import {roles} from './lab/roles.js'
 import {study} from './lab/study.js'
@@ -95,6 +96,7 @@ async function route(){
  const rev=++app.revision
  releaseListen()
  leaveTiming()
+ leaveAnswers()
  main.setAttribute('aria-busy','true')
  main.inert=true
  clearTimeout(poll)

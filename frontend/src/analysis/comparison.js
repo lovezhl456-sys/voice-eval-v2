@@ -3,6 +3,7 @@ import {exportReport} from './share.js'
 import {errorRate,recognitionOnly,reportColumns,timingCount} from '../shared/asr-metrics.js'
 import {letters,focusPanel,focusControls,matchesIssue,note,retrySelected} from './findings.js'
 import {setDialog} from '../library.js'
+import {recheck,recheckNote} from '../regression/recheck.js'
 
 const thresholds={minInputs:['最少独立输入',20],passPct:['最低达标率 %',80],regressions:['最多新增退步',0],failurePct:['执行失败上限 %',5],unknownPct:['待核上限 %',0],latencyDeltaMs:['首声 P95 最多增加 ms',300],maxCost:['已记录费用上限 USD',''],minHearing:['最少人工复听通数','']}
 let batches=[],result,query,filter='',needle='',page=0,saved=false,chosen=[]
@@ -58,20 +59,26 @@ function controls(){
  $('#addVersion').disabled=chosen.length===5
 }
 export async function compare(id,rev,section){
- const [list,history]=await Promise.all([api('batches'),api('decisions')])
+ const retry=/^recheck-([a-f0-9-]{36})-([B-E])$/.exec(id||'')
+ if(id?.startsWith('recheck-')&&!retry)throw new Error('请从补跑任务进入对比')
+ const [list,history,source]=await Promise.all([api('batches'),api('decisions'),retry?recheck(retry[1],retry[2]):null])
  if(app.revision!==rev)return
  generation++
  batches=list;query=null;result=null;dirty=false
- const original=lookup(id)||list[0]
+ if(retry&&(!source||!source.request.lines.every(x=>lookup(x.job)?.slots[x.slot])))
+  throw new Error('没有找到完整的补跑记录与原回归门槛，请回到原始任务确认')
+ const original=lookup(retry?retry[1]:id)||list[0]
  const auto=/^run-([a-f0-9-]{36})-(\d+)-(\d+)$/.exec(id||'')
  const frozen=auto||id&&history.some(h=>h.id===id)
  originalNumbers=new Map(app.samples.map(s=>[s.id,s.originalNo]))
  const memory=window.history.state?.voiceComparison
  restoring=memory?.path===location.hash?memory:null
+ if(source)restoring={...restoring,request:source.request}
  saved=auto?'automatic':!!frozen
  chosen=defaultLines(original)
  main.innerHTML=title('版本对比与验收','按原始输入指纹和重复轮次配对，可直接比较已有批次，不会发起新的模型调用。',(auto?link('regression/run/'+auto[1]+'~'+auto[2],'返回回归报告','back'):'')+(app.trends?link('trends','版本趋势','jobs'):'')+link('calls','通话记录','ear'))+
- (original?`<details class="panel pad" ${frozen?'':'open'}><summary>选择 2 至 5 个版本</summary><form id="analyse"><div id="versions" class="stack gap"></div>
+ (source?recheckNote(source):'')+
+ (original?`<details class="panel pad" ${frozen||source?'':'open'}><summary>选择 2 至 5 个版本</summary><form id="analyse"><div id="versions" class="stack gap"></div>
  <div class="buttons gap"><button id="addVersion" type="button" data-act="compareAdd">增加版本</button>${button('wholeBatch','并列首批所有版本')}</div>
  <label id="compareRange" hidden>原基线与复测的比较范围<select name="range">${options({FOLLOWUP:'按本次复测的题目和遍次',ALL:'完整并集，未复测项按缺测处理'})}</select></label>
  <div class="labGrid gap">

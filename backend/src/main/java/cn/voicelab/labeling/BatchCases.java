@@ -11,9 +11,9 @@ import static cn.voicelab.common.Problem.require;
 // 仅组织已确认的输入，所有转题仍由单题服务复核版本、授权、同源关系和签名。
 @Service
 public class BatchCases {
-    public record Query(List<LabelTasks.Entry> entries,String purpose,boolean requireReply,Map<String,List<Integer>> positions){
+    public record Query(List<LabelTasks.Entry> entries,String purpose,boolean requireReply,Map<String,List<Integer>> positions,boolean captureReply){
         Query(List<LabelTasks.Entry> entries,String purpose,boolean requireReply){
-            this(entries,purpose,requireReply,null);
+            this(entries,purpose,requireReply,null,false);
         }
     }
     public record Waiting(String id,int version,int index,String sample){}
@@ -35,6 +35,7 @@ public class BatchCases {
                 "每次预览 1 至 20 份录音");
         require("text".equals(query.purpose())||"timing".equals(query.purpose()),"请选择时序或转写");
         require(!query.requireReply()||"timing".equals(query.purpose()),"识别题不判断接话");
+        require(!query.captureReply()||"timing".equals(query.purpose()),"识别题不延长收音");
         if(query.positions()!=null)require("text".equals(query.purpose())&&query.entries().size()==query.positions().size(),
                 "请逐份指定本次已确认的转写片段");
         var result=new ArrayList<Choice>();
@@ -81,10 +82,10 @@ public class BatchCases {
                         var unique=new LinkedHashMap<String,Choice>();
                         for(var item:linked){
                             Choice c=choice(ref,doc,i,query,item);
-                            if(!query.requireReply()||c.preview()==null){result.add(c);continue;}
+                            if(!query.requireReply()&&!query.captureReply()||c.preview()==null){result.add(c);continue;}
                             var req=c.request();
                             String key=Json.digest(Arrays.asList(req.fromMs(),req.toMs(),req.waitMode(),req.resumeEndMs(),
-                                    req.expected(),req.instruction()));
+                                    req.expected(),req.instruction(),req.captureReply(),req.finishPending()));
                             unique.merge(key,c,(a,b)->a.linked().isEmpty()?b:a);
                         }
                         result.addAll(unique.values());
@@ -107,11 +108,16 @@ public class BatchCases {
                 // 已有等待题保留原题和选区。追加的接话要求必须作为另一题重新预览和保存。
                 request=new LabelCases.Request(request.version(),i,request.fromMs(),request.toMs(),
                         request.title().codePointCount(0,request.title().length())<=150?request.title()+" · 续说后接话":request.title(),
-                        request.expected(),request.instruction(),purpose,request.resumeEndMs()==null?"reply":"replyConfirmed",request.resumeEndMs());
+                        request.expected(),request.instruction(),purpose,request.resumeEndMs()==null?"reply":"replyConfirmed",request.resumeEndMs(),false,null);
+                linked=null;
+            }
+            var item=doc.path("items").path(i);
+            if(query.captureReply()&&!request.captureReply()&&("REPLY".equals(item.path("action").asText())
+                    ||request.waitMode()!=null&&request.waitMode().startsWith("reply"))){
+                request=request.withCapture();
                 linked=null;
             }
             var preview=cases.preview(ref.id(),request);
-            var item=doc.path("items").path(i);
             return new Choice(ref.id(),ref.version(),title,i,item.path("reviewSources").path(purpose).asText("unspecified"),
                     "text".equals(purpose)?item.path("text").asText():"",linked==null?"":linked.sample(),request,preview,"");
         }catch(Problem problem){
@@ -121,31 +127,40 @@ public class BatchCases {
 
     // 从复听页按原用例定位。只增强所选的等待事件，不能夹带该录音的其他确认点或其他裁剪。
     public List<Choice> followUp(List<Waiting> entries){
-        require(entries!=null&&!entries.isEmpty()&&entries.size()<=20,"请一次选择 1 至 20 道等待题");
+        return variant(entries,false);
+    }
+    public List<Choice> capture(List<Waiting> entries){
+        return variant(entries,true);
+    }
+    private List<Choice> variant(List<Waiting> entries,boolean capture){
+        require(entries!=null&&!entries.isEmpty()&&entries.size()<=20,"请一次选择 1 至 20 道原题");
         var result=new ArrayList<Choice>();
         var seen=new HashSet<String>();
         for(var entry:entries){
             require(entry!=null&&entry.id()!=null&&entry.version()>0&&entry.index()>=0&&entry.sample()!=null&&
-                    seen.add(entry.sample()),"原等待题缺失或重复，请重新选择");
+                    seen.add(entry.sample()),"原用例缺失或重复，请重新选择");
             String title="";
             try{
                 var doc=labels.get(entry.id(),0,false);
                 title=doc.path("title").asText();
                 require(doc.path("version").asInt()==entry.version(),"标注已有新版本，请回查原始标注");
                 var item=doc.path("items").path(entry.index());
-                require(ReviewScope.has(item,"timing")&&"WAIT".equals(item.path("action").asText()),"仅已确认的等待题可补测接话");
+                require(ReviewScope.has(item,"timing"),"须先确认题目的时序和动作");
                 var priors=db.query("""
                     SELECT position_no,sample_id,start_ms,end_ms FROM vl_label_case
                     WHERE annotation_id=? AND version=? AND position_no=? AND sample_id=?
                     """,(r,n)->new Prior(r.getInt(1),r.getString(2),r.getInt(3),r.getInt(4)),
                         entry.id(),entry.version(),entry.index(),entry.sample());
-                require(priors.size()==1,"没有找到对应的等待题选区，请重新选择");
+                require(priors.size()==1,"没有找到对应的原始选区，请重新选择");
                 var sample=library.get(entry.sample());
                 var event=Json.parse(sample.spec().rule()).path("labelEvent");
-                require("WAIT".equals(event.path("action").asText())&&!event.path("requireReply").asBoolean(),
-                        "请选取尚未要求接话的等待题");
+                String action=event.path("action").asText();
+                require(action.equals(item.path("action").asText()),"原题与已确认的动作不一致");
+                if(capture)require(!event.path("captureReply").asBoolean()&&("REPLY".equals(action)||
+                        "WAIT".equals(action)&&event.path("requireReply").asBoolean()),"请选取需要回答且尚未延长收音的用例");
+                else require("WAIT".equals(action)&&!event.path("requireReply").asBoolean(),"请选取尚未要求接话的等待题");
                 var ref=new LabelTasks.Entry(entry.id(),entry.version());
-                var c=choice(ref,doc,entry.index(),new Query(List.of(ref),"timing",true),priors.getFirst());
+                var c=choice(ref,doc,entry.index(),new Query(List.of(ref),"timing",!capture,null,capture),priors.getFirst());
                 if(c.preview()!=null)
                     require(sample.spec().clips().equals(List.of(c.preview().clip())),"原选区音频不一致，请回查原始标注");
                 result.add(c);

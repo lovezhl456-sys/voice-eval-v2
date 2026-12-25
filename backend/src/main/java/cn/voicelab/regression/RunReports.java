@@ -23,6 +23,42 @@ public class RunReports {
         this.comparisons=comparisons;this.planner=planner;this.db=db;
     }
     public record Pair(Comparisons.Request request,Map<String,Object> report) {}
+    private static Comparisons.Request pairRequest(RegressionSpec.Settings settings,String job,String slot){
+        Line reference=settings.rerun()?new Line(job,"A"):settings.baseline();
+        return new Comparisons.Request(List.of(reference,new Line(job,slot)),settings.gate(),"",
+                settings.rerun()?"ALL":"FOLLOWUP");
+    }
+
+    public record Recheck(String origin,String run,int version,int added,int reused,Comparisons.Request request){}
+    // 只沿用“复测未完成项”任务链。把旧任务选为基线再换系统或缩小样本时，不能套用旧结论或验收范围。
+    @Transactional(readOnly=true)
+    public List<Recheck> recheck(String id,String slot){
+        require(slot!=null&&slot.matches("[B-E]"),"请核对候选位置");
+        var job=planner.get(id);
+        if(job.selection()==null||!"FIXED".equals(job.scope())||job.steps()==null)return List.of();
+        if(db.queryForObject("SELECT COUNT(*) FROM vl_job WHERE id=? AND status IN ('COMPLETED','PARTIAL')",
+                Integer.class,id)!=1)return List.of();
+        String origin=id;
+        var seen=new HashSet<String>();
+        for(var step=job;step.selection()!=null;step=planner.get(origin)){
+            if(!seen.add(origin)||seen.size()>64||step.selection().job().equals(step.basis()))return List.of();
+            origin=step.selection().job();
+        }
+        var rows=db.queryForList("""
+                SELECT r.id,r.report_no,r.spec FROM vl_reg_task t JOIN vl_reg_run r ON t.run_id=r.id
+                WHERE t.job_id=? AND r.report_no>0
+                """,origin);
+        if(rows.size()!=1)return List.of();
+        var row=rows.getFirst();
+        var settings=Json.read(row.get("spec").toString(),Definition.class).settings();
+        if(settings.baseline()==null||settings.gate()==null)return List.of();
+        if(settings.rerun()){
+            if(slot.charAt(0)-'A'>=job.targets().size()||!job.basis().isEmpty())return List.of();
+        }else if(!slot.equals("B")||!settings.baseline().equals(new Line(job.basis(),job.basisSlot())))return List.of();
+        int reused=(int)job.steps().stream().filter(Plan.Step::reuse).count();
+        return List.of(new Recheck(origin,row.get("id").toString(),((Number)row.get("report_no")).intValue(),
+                job.total(),reused,pairRequest(settings,id,slot)));
+    }
 
     public List<Map<String,Object>> tasks(String run){
         return db.queryForList("""
@@ -63,7 +99,6 @@ public class RunReports {
         var affected=new HashSet<String>();
         var severe=new HashSet<String>();
         var manualKeys=new HashSet<String>();
-        Line reference=settings.baseline();
         BigDecimal cost=BigDecimal.ZERO;
         int charged=0;
         var revisions=new ArrayList<String>();
@@ -78,12 +113,9 @@ public class RunReports {
                 if(value!=null){cost=cost.add(BigDecimal.valueOf(value));charged++;}
             }
             if(settings.baseline()==null)continue;
-            if(settings.rerun())reference=new Line(job,"A");
             int candidates=settings.rerun()?plan.targets().size()-1:1;
             for(int i=0;i<candidates;i++){
-                var line=new Line(job,Character.toString(66+i));
-                var request=new Comparisons.Request(List.of(reference,line),settings.gate(),"",
-                        settings.rerun()?"ALL":"FOLLOWUP");
+                var request=pairRequest(settings,job,Character.toString(66+i));
                 var result=comparisons.analyze(request);
                 var summary=(Map<?,?>)((List<?>)result.get("columns")).get(1);
                 lost+=count(summary,"regressed");fixed+=count(summary,"fixed");

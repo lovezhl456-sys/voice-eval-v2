@@ -155,7 +155,7 @@ export async function guide(rev){
   releaseListen()
   sessionStorage.removeItem(key);go('labels')
  }
- ctl('guideConvert').onclick=()=>busy(ctl('guideConvert'),()=>batchCases(saved(),()=>{},false,proof))
+ ctl('guideConvert').onclick=()=>busy(ctl('guideConvert'),()=>batchCases(saved(),()=>{},proof?'proof':'normal'))
  ctl('guideKeys').onclick=()=>dialog('连续复核快捷键',`<div class="labelKeys"><p>Alt / ⌥ ＋ P　${proof?'听原片段':'听前后文'}，Esc 停止试听</p>
   <p>Alt / ⌥ ＋ ${proof?'1、2　使用主转写或对照文字':'1、2、3、4　依次选接话、等待、打断或附和'}</p>
   <p>Ctrl / ⌘ ＋ 回车　确认并保存本条${proof?'转写':'时序'}</p><p>Alt / ⌥ ＋ ↓　跳过本条，稍后可回看</p>

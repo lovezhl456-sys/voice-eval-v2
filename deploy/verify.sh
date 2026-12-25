@@ -13,6 +13,7 @@ node tests/label-match.mjs
 sh -n deploy/start.sh
 if command -v python3 >/dev/null 2>&1; then
   (cd label-worker && python3 -B -m unittest discover -s tests)
+  (cd answer-worker && python3 -B -m unittest discover -s tests)
 fi
 for file in frontend/src/*.js frontend/src/*/*.js frontend/src/*/*/*.js tests/*.mjs tests/*.cjs tests/quality/*.mjs tests/quality/*.cjs tests/support/*.cjs tests/support/*.mjs; do
   node --check "$file"
@@ -27,6 +28,11 @@ jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/labeling.c
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/labeling/batch-cases.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/timing.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/timing.css'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/answers.css'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/answers/desk.js'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/answers/listen.js'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/answers/experiment.js'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/regression/recheck.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/label-editor.css'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/labeling/guide.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/labeling/turn-zoom.js'
@@ -73,6 +79,7 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/quality/policies.mjs
   node tests/quality/replay.mjs
   node tests/timing-ui.cjs
+  node tests/answer-ui.cjs
   node tests/quality/desktop.cjs
   node tests/quality/bridge.cjs
   node tests/workspace.cjs

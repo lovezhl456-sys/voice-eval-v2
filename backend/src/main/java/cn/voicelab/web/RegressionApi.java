@@ -19,6 +19,11 @@ public class RegressionApi {
         this.access=access;this.book=book;this.queue=queue;this.spec=spec;this.index=index;this.reports=reports;this.permits=permits;
     }
     @GetMapping("/regression-plans") public Object plans(){return book.list();}
+    @GetMapping("/regression-recheck/{job}") public Object recheck(@PathVariable String job,
+            @RequestParam(defaultValue="B") String candidate,HttpServletRequest req){
+        access.requireAdmin(req);
+        return reports.recheck(job,candidate);
+    }
     @GetMapping("/regression-plans/overview") public Object overview(){return index.dashboard();}
     @GetMapping("/regression-plans/{id}") public Object plan(@PathVariable String id,HttpServletRequest req){
         return index.plan(id,access.admin(req));
