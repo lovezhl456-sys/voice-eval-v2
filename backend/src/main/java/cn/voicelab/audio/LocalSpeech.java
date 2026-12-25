@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,10 +46,10 @@ public final class LocalSpeech {
         try(var channel=SocketChannel.open(StandardProtocolFamily.UNIX)){
             var data=new Frames(channel);
             long timeout=TimeUnit.SECONDS.toNanos(main.length==0?30:240);
+            var finished=new CountDownLatch(1);
             Thread guard=Thread.startVirtualThread(()->{
                 try{
-                    while(channel.isOpen()){
-                        Thread.sleep(500);
+                    while(channel.isOpen()&&!finished.await(500,TimeUnit.MILLISECONDS)){
                         if(stopped.getAsBoolean()||System.nanoTime()-data.last>timeout){
                             channel.close();
                             return;
@@ -64,7 +65,15 @@ public final class LocalSpeech {
                 out.writeInt(head.length);out.writeInt(main.length*2);out.writeInt(other.length*2);
                 out.write(head);out.write(Audio.raw(main));out.write(Audio.raw(other));out.flush();
                 return receiver.receive(data);
-            }finally{guard.interrupt();}
+            }finally{
+                // 停止检查可能正在使用持有媒体锁的数据库连接。中断虚拟线程会连带关闭连接。
+                finished.countDown();
+                boolean interrupted=false;
+                while(guard.isAlive()){
+                    try{guard.join();}catch(InterruptedException ex){interrupted=true;}
+                }
+                if(interrupted)Thread.currentThread().interrupt();
+            }
         }catch(IOException e){
             if(stopped.getAsBoolean())throw new CancellationException();
             throw new Problem("本机引擎中断或超时，请核对服务状态和处理器版本。已完成的记录保留");

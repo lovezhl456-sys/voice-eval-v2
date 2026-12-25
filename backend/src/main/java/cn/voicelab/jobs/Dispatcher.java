@@ -83,8 +83,21 @@ public class Dispatcher {
             });
             if(id!=null) execute(id,c);
             else if(!closing)return labeling.dispatch(()->closing);
-        } finally {lock(c,"SELECT RELEASE_LOCK(?)",name);}
+        } finally {release(c,name);}
         return false;
+    }
+
+    private void release(Connection c,String name)throws SQLException{
+        // 连接池代理可能仍然打开，直到下一次查询才报告底层断连。只处理连接异常，保留其他 SQL 错误。
+        try{
+            if(!c.isClosed()){
+                lock(c,"SELECT RELEASE_LOCK(?)",name);
+                return;
+            }
+        }catch(SQLException e){
+            if(e.getSQLState()==null||!e.getSQLState().startsWith("08"))throw e;
+        }
+        LOG.warn("媒体执行锁连接已关闭");
     }
 
     private boolean lock(Connection c,String sql,String name)throws SQLException{
@@ -103,26 +116,29 @@ public class Dispatcher {
         return closing || !Set.of("RUNNING","PAUSING").contains(db.queryForObject("SELECT status FROM vl_job WHERE id=?",String.class,id));
     }
 
-    private BooleanSupplier stopSignal(String id,Connection lock){
-        return new BooleanSupplier(){
-            long check;
-            boolean stop;
-            public synchronized boolean getAsBoolean() {
-                if(stop || closing || Thread.currentThread().isInterrupted())return true;
-                long now=System.nanoTime();
-                if(now-check>200_000_000L){
-                    check=now;
-                    try {stop=!lock.isValid(1) || stopping(id);}
-                    catch(SQLException e){stop=true;}
-                }
-                return stop;
+    private final class StopSignal implements BooleanSupplier {
+        private final String id;
+        private final Connection lock;
+        private long check;
+        private boolean stop;
+        private volatile boolean lostLock;
+        StopSignal(String id,Connection lock){this.id=id;this.lock=lock;}
+        public synchronized boolean getAsBoolean() {
+            if(stop || closing || Thread.currentThread().isInterrupted())return true;
+            long now=System.nanoTime();
+            if(now-check>200_000_000L){
+                check=now;
+                try {lostLock=!lock.isValid(1);}
+                catch(SQLException e){lostLock=true;}
+                stop=lostLock || stopping(id);
             }
-        };
+            return stop;
+        }
     }
 
     private record Item(String id,String sample,String target) {}
     private void execute(String id,Connection lock){
-        var stop=stopSignal(id,lock);
+        var stop=new StopSignal(id,lock);
         try {
             Plan plan=batches.validated(id);
             var rows=db.query("""
@@ -170,7 +186,9 @@ public class Dispatcher {
             // 预检期间未建立新会话。当前项已放回原计划，只有显式继续才会再次领取。
             return;
         }catch(CancellationException ex){
-            finish(id,"INTERRUPTED","执行已中断，未自动重拨");
+            finish(id,"INTERRUPTED",stop.lostLock
+                    ?"数据库连接中断，无法继续持有执行锁。已保留完成项，请核对后只补未完成项"
+                    :"执行已中断，未自动重拨");
         }catch(Exception e){
             LOG.warn("评测中断，异常类型 {}", e.getClass().getSimpleName());
             finish(id,"INTERRUPTED",Problem.reason(e));
