@@ -170,3 +170,15 @@ flowchart LR
 3. [LabelEngine](../backend/src/main/java/cn/voicelab/labeling/LabelEngine.java) 在 Java 内处理能量分段，或通过私有 Unix 套接字给[本机处理器](../label-worker/server.py)发送语种、已处理数和 PCM。后者只返回模型与分段信息、对侧发声区间及候选片段。Java 校验时间、数量和文字后生成待审建议。只在基版未变且无任何片段的记录上首次填充，否则保存在对照记录中。页面以定时查询同步进度，未保存表单不会自动刷新。
 4. [LabelCases](../backend/src/main/java/cn/voicelab/labeling/LabelCases.java) 核对用途、版本、人工动作与原声，生成预览摘要。保存时加锁重算，调用 Library 按原有指纹去重，冻结回放判据、同源组和标注出处。来源及备注不进入题目配对键。用例复用已有评测预检与授权。
 5. [LabelWindow](../backend/src/main/java/cn/voicelab/evaluation/LabelWindow.java) 在测量侧读取 labelEvent v1 和实际播报帧，回放侧仍按原速发送选定的客户音频。原有非标注题不启用此判据。判定区间、实播证据与不确定结果见[标注操作](labeling.md)。
+
+## V9.8 质检、校准与应用边界
+
+以一次盲审为例。[ReviewCatalog](../backend/src/main/java/cn/voicelab/labeling/quality/ReviewCatalog.java) 汇总最新版本并合并有关联的来源。[ReviewRounds](../backend/src/main/java/cn/voicelab/labeling/quality/ReviewRounds.java) 抽取并锁定原始版本、片段、音频窗口和复核对象。相同抽审请求号可查回任务。独立入口另行加载，主工作台的材料、任务或答案不进入该页面。
+
+[ReviewDesk](../backend/src/main/java/cn/voicelab/labeling/quality/ReviewDesk.java) 在服务器裁切 PCM。提交号绑定席位、当前样本、阶段及复核代号。话轮初判只交付到判断点的声音，初判成功后才发放带后文的窗口。两席完成并锁定后才显示分歧和对照材料。第三人裁决只写独立意见，带回工作区需再次核对原件版本。初判、最终判断和裁决分别追加，打开页面至提交的间隔不能当作净人工工时。
+
+[DisputeReplay](../backend/src/main/java/cn/voicelab/labeling/DisputeReplay.java) 使用评测执行器的媒体锁，在通话之后、普通预标之前领取单个请求。数据库只在领取和结果保存时更新。复判只接受本次任务认可的前缀或完整授权窗口、语种和处理方式，不接收参考结论。中断不重发，裁决完成后跳过仍在排队的任务。结果不写入两席意见。
+
+[策略服务](../backend/src/main/java/cn/voicelab/labeling/quality/PolicyService.java) 只处理内部字段。[证据核对](../backend/src/main/java/cn/voicelab/labeling/quality/Evidence.java) 按语言、场景、音质、来源、字段、模型和规则版本区分策略。模型及软件版本摘要在合并本次分段信息前计算，单份录音的断点指纹另存。旧任务缺少模型版本就不能参与放行。启用必须通过证据核验和显式确认。新增预标完成后才尝试应用，失败保留机器草稿。入选项独立保存，读取时重查当前策略、样本和版本。抽检异常时撤回本组，下一轮不复用已抽过的组。
+
+[人工审核记录](../backend/src/main/java/cn/voicelab/labeling/ReviewScope.java) 按时序、文本和完整审核追踪。机器采纳无法授权转题或训练。识别题参考只用于测量端，按最终 ASR 文字计算标准化字符级编辑距离。没有最终识别文字转复听，不能凭回答或纯时序认定识别命中。既有题保持自己的配对指纹和原判据。详见[操作和适用限制](label-quality.md)。

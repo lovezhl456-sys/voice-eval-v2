@@ -2,6 +2,7 @@ package cn.voicelab.labeling;
 
 import cn.voicelab.audio.*;
 import cn.voicelab.common.*;
+import cn.voicelab.labeling.quality.PolicyService;
 import com.fasterxml.jackson.databind.node.*;
 import java.util.*;
 import java.util.concurrent.CancellationException;
@@ -20,18 +21,24 @@ public class LabelRunner {
     private final Labels labels;
     private final AudioStore audio;
     private final LabelTasks tasks;
-    public LabelRunner(JdbcTemplate db,TransactionTemplate tx,LabelEngine engine,Labels labels,AudioStore audio,LabelTasks tasks){
+    private final PolicyService policies;
+    private final DisputeReplay replays;
+    public LabelRunner(JdbcTemplate db,TransactionTemplate tx,LabelEngine engine,Labels labels,AudioStore audio,LabelTasks tasks,PolicyService policies,DisputeReplay replays){
+        this.replays=replays;
+        this.policies=policies;
         this.db=db;this.tx=tx;this.engine=engine;this.labels=labels;this.audio=audio;this.tasks=tasks;
     }
     private record Ticket(String id,String doc,int base,String engine,int done,String fingerprint){}
     // 由媒体执行器在持有实例独占锁时调用。重启后不能擅自重发正在处理的录音。
     public void recover(){
+        replays.recover();
         db.update("""
             UPDATE vl_label_task SET state='INTERRUPTED',notice='服务中断，请核对后继续'
             WHERE state='RUNNING'
             """);
     }
     public void dispatch(BooleanSupplier closing){
+        if(replays.dispatch(closing))return;
         Ticket t=tx.execute(status->{
             var queue=db.query("""
                 SELECT id,annotation_id,base_version,engine,done,metadata->>'$.fingerprint' fingerprint
@@ -54,6 +61,14 @@ public class LabelRunner {
             engine.predict(t.engine(),doc.path("lang").asText(),a,b,t.done(),sink,
                     ()->closing.getAsBoolean()||!running(t.id()));
             tx.executeWithoutResult(s->finish(t));
+            try{
+                policies.incoming(t.doc());
+            }catch(RuntimeException e){
+                db.update("""
+                    UPDATE vl_label_task SET notice='建议已保留，自动采纳未完成，请到标注质检核对'
+                    WHERE id=? AND state='COMPLETED'
+                    """,t.id());
+            }
         }catch(CancellationException ex){
             fail(t,"INTERRUPTED","处理已中断，请核对后继续");
         }catch(Exception ex){

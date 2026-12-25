@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>独立盲审 · 语音评测</title>
+  <link rel="icon" href="./wave.svg">
+  <link rel="stylesheet" href="./styles/base.css">
+  <link rel="stylesheet" href="./styles/quality.css">
+  <script type="module" src="./src/quality/desk.js"></script>
+</head>
+<body class="blindDesk">
+  <main>
+    <div class="qDeskBrand"><img alt="" src="./wave.svg"><strong>语音评测</strong><span>独立盲审</span><button class="ghost" id="deskTheme">切换明暗</button></div>
+    <section class="panel pad" id="reviewDesk">
+      <h1>用自己的席位开始</h1>
+      <p>每人只使用分配给自己的入口。判断时不看模型建议和另一位的意见。提交后保留原判断。</p>
+      <form id="identify">
+        <label>复核人代号<input name="reviewer" required maxlength="60" autocomplete="off" placeholder="每次返回请用同一代号"></label>
+        <label id="needAdmin" hidden>管理授权<input name="manager" type="password" autocomplete="off"></label>
+        <button class="primary" disabled>开始独立复核</button>
+      </form>
+    </section>
+    <p role="alert" id="deskError"></p>
+  </main>
+</body>
+</html>

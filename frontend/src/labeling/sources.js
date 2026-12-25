@@ -1,4 +1,5 @@
 import {app,$,esc,api,button,options,dialog,modal,busy,go,toast,player} from '../ui.js'
+import {profileFields,profileValue} from '../quality/forms.js'
 import {wav} from '../shared/sound.js'
 import {splits,description,engineChoices,enqueue} from './jobs.js'
 
@@ -60,7 +61,8 @@ function bindFiles(area){
  return prepare
 }
 
-export function begin(available,run=''){
+export function begin(available,route=''){
+ const [run,turn,at]=String(route||'').split('~')
  dialog('新建标注批次',`<form id="labelCreation">
   <div class="labGrid">
    <label>录音来源<select name="kind">${options({sample:'用例库 · 自有录音',file:'新录音 · 单轨或同步双轨',call:'通话记录 · 自有或来电'},run?'call':app.samples.some(s=>s.source==='USER')?'sample':'file')}</select></label>
@@ -74,6 +76,7 @@ export function begin(available,run=''){
    <label>录音语言<select name="lang">${options({zh:'中文',id:'印尼语',en:'英语',ja:'日语',ko:'韩语',yue:'粤语',vi:'越南语',th:'泰语',other:'其他语言代码'},'zh')}</select></label>
    <label>用途<select name="split">${options(splits,'evaluation')}</select></label>
   </div>
+  <details class="qProfileBox"><summary>录音条件与同源分组（用于试算）</summary>${profileFields()}</details>
   <label id="customLanguage" hidden>语言代码<input name="code" maxlength="30" placeholder="例如 fr"></label>
   <label>来源与授权范围<input required name="rights" maxlength="250" placeholder="例如 自有测试录音，仅供本机评测"></label>
   <label class="inline" id="trainRight" hidden><input type="checkbox" name="allowed">已获训练授权，允许导出完整审核通过的片段。训练材料不能转评测用例。</label>
@@ -114,7 +117,7 @@ export function begin(available,run=''){
    }
    draw();return
   }
-  area.innerHTML=`<div class="buttons"><input id="callSearch" placeholder="任务、用例或通话编号" value="${esc(run)}">${button('findSource','搜索通话')}</div>
+  area.innerHTML=`${run?'<p class="qCallout">带入原通话 · '+(at!=null?'复听位置 '+esc(at)+' ms':turn?'第 '+esc(turn)+' 轮':'优先定位已记录的异常事件')+'。须重新确认时序和动作。</p>':''}<div class="buttons"><input id="callSearch" placeholder="任务、用例或通话编号" value="${esc(run)}">${button('findSource','搜索通话')}</div>
    <label>最近 100 条匹配的完整通话<select name="run" required></select></label><div id="sourceAudio" class="labGrid"></div>`
   const select=f.run,btn=area.querySelector('button')
   const fetchCalls=async()=>{
@@ -137,7 +140,7 @@ export function begin(available,run=''){
   e.preventDefault()
   busy(e.submitter,async()=>{
    const kind=f.kind.value,mode=f.engine.value
-   const settings={name:f.name.value,lang:f.lang.value==='other'?f.code.value:f.lang.value,assignee:f.assignee.value,
+   const settings={...profileValue(f),name:f.name.value,lang:f.lang.value==='other'?f.code.value:f.lang.value,assignee:f.assignee.value,
     split:f.split.value,rights:f.rights.value,allowed:f.allowed.checked,samples:[...selected]}
    if(kind==='sample'&&!selected.size)throw new Error('请先选择用例库中的录音')
    if(kind==='sample'&&mode!=='manual'){
@@ -148,12 +151,12 @@ export function begin(available,run=''){
    if(kind==='file'){
     const files=await prepare()
     const data=new FormData()
-    for(const k of ['name','lang','split','rights','assignee','allowed'])data.set(k,String(settings[k]))
+    for(const k of ['name','lang','split','rights','assignee','allowed','quality','scene','speaker'])data.set(k,String(settings[k]))
     data.set('title',f.title.value);data.set('customer',files[0])
     if(files[1])data.set('peer',files[1])
     result=await api('labels/tracks',data)
    }else if(kind==='sample')result=await api('labels',settings)
-   else result=await api('labels/calls',{settings,run:f.run.value})
+   else result=await api('labels/calls',{settings,run:f.run.value,turn:run===f.run.value&&turn?+turn:null,atMs:run===f.run.value&&at!=null?+at:null})
    if(mode!=='manual'){
     try{await enqueue(result.ids.map(id=>({id,version:1})),mode)}
     catch(error){toast('录音已建档，预标未确认。'+error.message)}

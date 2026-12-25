@@ -4,35 +4,45 @@ import {connect} from './listen.js'
 import {renderForm} from './form.js'
 import {inspectSuggestions,wordText} from './suggestions.js'
 import {watch,ms,finished,splits,status,moves} from './jobs.js'
-import {showCases,canConvert,caseSource} from './cases.js'
+import {editProfile,newRound,conditions,root} from '../quality/forms.js'
+import {outcome} from '../quality/choice.js'
+import {showCases,canConvert,canRecognize,caseSource} from './cases.js'
 
 let lastId='',position=0,filter='all'
 export async function editor(id,anchor,rev){
  const [ver,requested]=String(anchor||'0').split('~')
  const url='labels/'+id
- const [result,jobs,history,cases]=await Promise.all([api(url+'?version='+(Number(ver)||0)),api('labels/prelabel'),api(url+'/prelabel'),api(url+'/cases')])
+ const applying=ver==='apply'&&requested
+ const [result,jobs,history,cases,picks,advice]=await Promise.all([api(url+'?version='+(Number(ver)||0)),api('labels/prelabel'),api(url+'/prelabel'),api(url+'/cases'),api(root+'picks?annotation='+encodeURIComponent(id)),applying?api(root+'advice/'+requested+'?annotation='+encodeURIComponent(id)):null])
  const active=()=>rev===app.revision
  if(!active())return
  const d=result.data,items=d.items,old=d.version!==result.versions[0].version
- if(id!==lastId){position=0;filter='all';lastId=id}
- if(requested!==undefined){position=Math.max(0,Number(requested)||0);filter='all'}
+ const source=d.sourceCall
+ const nearest=()=>items.reduce((best,p,i)=>Math.abs(p.endMs-source.atMs)<Math.abs(items[best].endMs-source.atMs)?i:best,0)
+ if(id!==lastId){position=source&&items.length?nearest():0;filter='all';lastId=id}
+ if(source&&items.length&&d.proposal&&!old&&position===0&&!anchor&&items.every(p=>p.machine))position=nearest()
+ if(requested!==undefined){position=advice?Math.max(0,advice.task.index):Math.max(0,Number(requested)||0);filter='all'}
  position=Math.min(position,Math.max(0,items.length-1))
  const done=items.filter(finished).length
  const tracks=[{name:'客户',id:d.track},{name:'对侧',id:d.other}]
  main.innerHTML=title(d.title,d.batch+' · '+d.lang+' · '+(splits[d.split]||d.split)+' · '+(d.assignee||'未分配'),
-  link('labels','标注库','back')+(old?'':button('assignLabel','分配'))+(cases.length?button('priorCases','关联用例 · '+cases.length,'library'):'')+
+  link('labels','标注库','back')+link('labels/quality','质检','ear')+(old?'':button('assignLabel','分配'))+(cases.length?button('priorCases','关联用例 · '+cases.length,'library'):'')+
   (d.allowed&&d.split==='train'?button('exportLabel','导出训练包','archive'):'') )+
   `<section class="panel labelAudio" id="labelAudio"><div class="spread">
     <div>${chip(d.other?'同步双轨':'单轨')} ${ms(d.durationMs)}　${chip(d.allowed?'训练需审核':'禁止训练导出',d.allowed?'green':'amber')} <span class="small">${esc(d.rights)}</span></div>
     <select aria-label="标注版本" id="revisionPick">${options(Object.fromEntries(result.versions.map(v=>[v.version,'v'+v.version+(v.version===result.versions[0].version?' · 当前':' · 只读')])),String(d.version))}</select></div>
    ${waveform(tracks)}<div class="labelClip"><span id="clipStatus" aria-live="polite"></span>${button('stopLabelClip','停止试听',null,'text')}</div></section>
+   ${source?`<section class="qCallout qSource"><div><b>${esc(source.kind)} · ${source.atMs} ms</b><p>原记录只用于定位，请按原声重新判断。</p></div><div class="buttons">${button('hearSource','听原位置','ear')+(old?'':button('draftSource','按位置起草','add'))+link('calls/'+source.run+'/'+source.turn,'回查原通话')}</div></section>`:''}
+   ${advice?`<section class="qCallout qSource"><div><b>复核意见 · ${esc(outcome[advice.decision.value])}</b><p>${esc(advice.decision.text||advice.decision.note)}　仅填入草稿，确认后再保存。</p></div>${button('applyReview','将意见填入草稿','check')}</section>`:''}
    <section class="panel labelJobBar" id="predictionBar"></section>
+   <div class="qMeta"><span>${d.quality?esc(conditions[d.quality]+' · '+d.scene+(d.speaker?' · 同源 '+d.speaker:'')):'未登记录音条件 · 保留人工复核'}</span>
+   <div class="buttons">${old?'':button('profileDoc','录音条件',null,'text')+button('sampleDoc','本录音抽审','ear','text')}</div></div>
    <div class="labelDesk annotationDesk">
     <section class="panel labelQueue">
      <div class="spread"><h2>片段 · ${items.length}</h2>${old?'':button('newSegment','新增','add','text')}</div>
      <div class="meter"><i style="width:${100*done/(items.length||1)}%"></i></div>
      <div class="spread"><span class="small">已处理 ${done} / ${items.length}</span>
-      <select id="segmentFilter" aria-label="筛选片段">${options({all:'全部片段',pending:'未处理',risk:'有疑点',pause:'含停顿',...(caseSource(d)?{ready:'可转用例'}:{}),done:'已处理'},filter)}</select></div>
+      <select id="segmentFilter" aria-label="筛选片段">${options({all:'全部片段',pending:'未处理',risk:'有疑点',pause:'含停顿',...(caseSource(d)?{ready:'可转用例'}:{}),...(picks.some(p=>p.version===d.version)?{internal:'内部已采纳'}:{}),done:'已处理'},filter)}</select></div>
      <div class="scrollRows" id="segments"></div>
     </section>
     <section class="panel pad" id="labelEmpty" hidden>
@@ -45,8 +55,9 @@ export async function editor(id,anchor,rev){
  const reload=()=>go(url)
  const dirty=()=>!!editing?.dirty()
  const matches=(v)=>filter==='all'||filter==='pending'&&!finished(v)||filter==='done'&&finished(v)||
+   filter==='internal'&&picks.some(p=>p.version===d.version&&p.itemIndex===items.indexOf(v))||
    filter==='risk'&&v.risks?.length||filter==='pause'&&v.pauses?.length||
-   filter==='ready'&&canConvert(d,v)
+   filter==='ready'&&(canConvert(d,v)||canRecognize(d,v))
  function renderQueue(){
   const container=$('#segments'),scroll=container.scrollTop
   const listing=items.map((v,i)=>({v,i})).filter(({v})=>matches(v))
@@ -95,7 +106,8 @@ export async function editor(id,anchor,rev){
  }
  function select(i,focus=false){
   position=i;mark(focus)
-  editing=renderForm(d,{index:i,old,listen,saved,add,inspect,existing:(start,end)=>{
+  const adopted=picks.filter(p=>p.version===d.version&&p.itemIndex===i)
+  editing=renderForm(d,{index:i,old,listen,saved,add,inspect,adopted,audit:()=>newRound([d],i),existing:(start,end)=>{
    filter='all';$('#segmentFilter').value=filter;renderQueue()
    select(items.findIndex(p=>p.action==='WAIT'&&p.endMs===start&&p.untilMs===end&&p.status==='timing'))
   }})
@@ -137,6 +149,31 @@ export async function editor(id,anchor,rev){
  }
  $('#revisionPick').onchange=e=>go(url+'/'+e.target.value)
  const on=(k,cb)=>{const b=main.querySelector('[data-act="'+k+'"]');if(b)b.onclick=()=>busy(b,cb)}
+ on('sampleDoc',()=>newRound([d]))
+ on('profileDoc',()=>editProfile(d))
+ on('draftSource',()=>{
+  const to=Math.min(d.durationMs,source.atMs||2000)
+  add({startMs:Math.max(0,to-3000),endMs:to,action:'',tail:'unknown',intent:'unknown',status:'pending',notes:'按复听位置起草，请重新核对时间及动作'})
+ })
+ on('hearSource',()=>{
+  if(items.length){filter='all';$('#segmentFilter').value=filter;renderQueue();select(nearest())}
+  return listen.seek(Math.max(0,source.atMs-3000),Math.min(d.durationMs,source.atMs+2200))
+ })
+ on('applyReview',()=>{
+  if(dirty())throw Error('请先保存或放弃当前草稿')
+  const {task:t,decision:v,subject}=advice
+  const fields={status:'pending',notes:v.note||'来自独立复核'}
+  if(subject==='TURN')Object.assign(fields,{action:v.value,untilMs:v.value==='WAIT'?items[t.index]?.untilMs||'':''})
+  if(subject==='TEXT')Object.assign(fields,{text:v.text,words:''})
+  if(v.startMs!=null)Object.assign(fields,{startMs:v.startMs,endMs:v.endMs,words:''})
+  if(subject==='GAP'&&v.value==='SPEECH')add(fields)
+  else if(t.index>=0){
+   if(v.value==='NONE')fields.status='deferred'
+   filter='all';$('#segmentFilter').value=filter;renderQueue();select(t.index)
+   if(dirty())throw Error('目标片段已有草稿，请先处理')
+   editing.fill(fields)
+  }
+ })
  on('assignLabel',async()=>{
   const assignee=window.prompt('将这份录音分配给谁？',d.assignee)
   if(assignee){await api(url,{version:d.version,assignee});if(active())reload()}

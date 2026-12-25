@@ -1,4 +1,4 @@
-import {app,esc,button,chip,options,rows,millis,outcomes,modes,empty} from '../ui.js'
+import {app,esc,link,button,chip,options,rows,millis,outcomes,modes,empty} from '../ui.js'
 import {setDialog} from '../library.js'
 import {retrySelected} from '../analysis/findings.js'
 
@@ -21,8 +21,10 @@ function cell(v,legacy,i,n){
  const flags=[v.review?'听评待核':'',v.severe?'严重错误':'',v.change==='退步'?'相对参照退步':'',v.reused?'复用':''].filter(Boolean)
  const hint=[text,legacy?'历史文字证据':outcomes[v.verdict],...flags,v.hit==null?'无可判文字':v.hit?'文字命中':'文字未命中',...v.waits.map(millis)].filter(Boolean).join(' · ')
  const tag=chip(text,tone(v,legacy))
+ const label=!legacy&&app.admin&&v.id&&!v.reused&&v.verdict&&v.verdict!=='ERROR'&&qualifies(v,'issue')&&
+     app.samples.some(s=>s.id===v.sample&&s.source==='USER')?link('labels/from/'+v.id,'标注复测',null,'text'):''
  const details=v.id?`<a data-row-key="tr-${i}-${n}" aria-label="第 ${i+1} 个题次，第 ${n+1} 条记录，${esc(hint)}，复听" title="${esc(hint)}" href="#${legacy?'detail':'calls'}/${esc(v.id)}">${tag}</a>`:tag
- return `<td>${details}<small>${esc(flags.join(' · '))}</small></td>`
+ return `<td>${details}<small>${esc(flags.join(' · '))}</small>${label}</td>`
 }
 export function matrix(seg,v,legacy){
  const current=seg.points[v.at].point

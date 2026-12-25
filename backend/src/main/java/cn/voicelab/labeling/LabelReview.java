@@ -53,6 +53,7 @@ public class LabelReview {
                 """,Integer.class,req.task(),doc.path("id").asText(),req.suggestion())==1,"该建议不属于当前录音");
             value.put("suggestion",req.task()).put("suggestionIndex",req.suggestion());
         }
+        ReviewScope.record(value,old);
         return value;
     }
 

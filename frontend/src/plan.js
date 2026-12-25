@@ -26,7 +26,7 @@ export function plan(){
    (locked||inbound)?button('clearDraft','另建评测','add'):openRecipes()+link('phone','电话接入','phone'))+
  '<div class="plan"><div><section class="panel pad"><div class="spread"><h2>1　'+(inbound?'接听设置':'选择录音')+'</h2>'+
  (samples.length&&!locked&&!inbound?link('library','更换录音',null,'text'):'')+'</div>'+sampleHtml+
- (!inbound&&labeled.length?'<p class="hint">含 '+labeled.length+' 道标注时序题。只投递客户声道，按已确认的区间判分。请选可边听边答的系统，整段 WAV 不适用。</p>':'')+
+ (!inbound&&labeled.length?'<p class="hint">含 '+labeled.length+' 道标注用例。只投递客户声道，按已确认的时序或识别参考判分。请选可边听边答的系统，整段 WAV 不适用。</p>':'')+
  (!inbound&&!locked&&groups.length?'<div class="preset"><b>快捷选题</b>'+groups.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':'')+
  '<label>评测方式<select id="mode" '+(locked||inbound?'disabled':'')+'>'+options(path,draft.mode)+'</select></label>'+
  (['PHONE','PCMA'].includes(draft.mode)?'<p class="hint">内置系统经本机 SIP 和双向 RTP 回环。选择 SIP 测试分机才会呼叫已登记的对端。</p>':'')+

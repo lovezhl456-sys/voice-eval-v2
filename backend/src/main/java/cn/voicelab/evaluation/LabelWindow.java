@@ -11,7 +11,7 @@ final class LabelWindow {
     private final Sample sample;
     private final Timeline log;
     private final int start,end;
-    private final String action;
+    private final String action,reference;
     final int through;
     private final List<Integer> voiced=new ArrayList<>();
 
@@ -20,8 +20,10 @@ final class LabelWindow {
         start=rule.path("start").asInt();
         end=rule.path("end").asInt();
         action=rule.path("action").asText();
-        through=sample.spec().durationMs()+switch(action){case "REPLY"->5500;case "WAIT"->200;default->1200;};
+        reference=rule.path("reference").asText("");
+        through=sample.spec().durationMs()+switch(action){case "REPLY","ASR"->5500;case "WAIT"->200;default->1200;};
         String name=switch(action){
+            case "ASR" -> "仅核对最终识别文字";
             case "WAIT" -> "等待，区间内不可开始回答";
             case "REPLY" -> "完整结束后接话";
             case "STOP" -> "打断，核对旧回答停声";
@@ -38,7 +40,15 @@ final class LabelWindow {
         String verdict="REVIEW";
         if(duration<through&&error.isBlank())error="未完成标注用例的回放与观察";
         if(!error.isBlank())verdict="ERROR";
-        else if(action.equals("REPLY")){
+        else if(action.equals("ASR")){
+            var score=TranscriptScore.compare(reference,heard);
+            if(score!=null){
+                hit=score.edits()==0;
+                verdict=hit?"PASS":"WRONG";
+                mark(end,"recognition","识别编辑距离 "+score.edits()+" / 参考字符 "+score.length()+" · 字符错误率 "+
+                        String.format(Locale.ROOT,"%.1f%%",100.0*score.edits()/score.length()));
+            }else mark(end,"noTranscript","缺少可核对的最终识别文字，请复听");
+        }else if(action.equals("REPLY")){
             Integer at=voiced.isEmpty()?null:voiced.getFirst();
             delay=at==null?null:at-start;
             turns.add(new Observation.Timing(1,start,at,delay));

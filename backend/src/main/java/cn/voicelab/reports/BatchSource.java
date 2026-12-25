@@ -22,7 +22,7 @@ public class BatchSource {
 
         public boolean needsReview(){return review.pending()||review.flagged()||review.rejected()||review.severe();}
         Boolean timing(){
-            if("V8".equals(verdict) || !status.equals("DONE") || Set.of("REVIEW","NO_OVERLAP").contains(verdict))return null;
+            if(metrics.containsKey("transcriptOnly") || "V8".equals(verdict) || !status.equals("DONE") || Set.of("REVIEW","NO_OVERLAP").contains(verdict))return null;
             return Set.of("PASS","TIMELY","WRONG").contains(verdict);
         }
 
@@ -157,6 +157,8 @@ public class BatchSource {
         for(var e:obs.events())if(e.type().startsWith("metric.") && e.text().matches("[0-9]{1,8}"))
             groups.computeIfAbsent(e.type().substring(7),s->new IntSummaryStatistics()).accept(Integer.parseInt(e.text()));
         Map<String,Integer> summary=new TreeMap<>();
+        if(obs.events().stream().anyMatch(e->e.type().equals("label.recognition")||e.type().equals("label.noTranscript")))
+            summary.put("transcriptOnly",1);
         groups.forEach((key,values)->summary.put(key,key.equals("heap")?values.getMax():(int)Math.round(values.getAverage())));
         return summary;
     }

@@ -79,9 +79,10 @@ class Predictor:
         peer = self.regions(other, 120)
         # 转写窗口和停顿检测独立。内段短停顿作为复核点，不把一句话拆成一堆独立识别请求。
         stamp = fingerprint(self.cfg)
+        revision = stamp.hexdigest()
         stamp.update(json.dumps([lang, full, detail, peer], separators=(",", ":")).encode())
         yield dict(total=len(full), fingerprint=stamp.hexdigest(), peer=peer,
-                   algorithm="Silero VAD · Qwen3-ASR · Smart Turn", speechMs=260, pauseMs=120)
+                   algorithm="Silero VAD · Qwen3-ASR · Smart Turn", speechMs=260, pauseMs=120, revision=revision)
         for i, (start, end) in enumerate(full):
             if i < skip:
                 continue

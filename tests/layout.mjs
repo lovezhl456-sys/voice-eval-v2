@@ -40,6 +40,13 @@ for(const name of modules){
  }
 }
 visit(join(ui,'main.js'))
+const reviewPage=readFileSync('frontend/label-review.html','utf8')
+assert.ok(reviewPage.includes('./src/quality/desk.js')&&!reviewPage.includes('./src/main.js'))
+const blind=join(ui,'quality/desk.js')
+visit(blind)
+assert.deepEqual([...graph.get(blind)], [join(ui,'quality/choice.js')])
+assert.ok(!graph.has(join(ui,'quality/choice.js')),'独立盲审不能读取工作台其他模块')
+assert.doesNotMatch(readFileSync(blind,'utf8'),/bootstrap|api\/audio|prelabel|vl_annotation/)
 for(const f of modules)assert.ok(seen.has(join(ui,f)),'前端入口未引用 '+f)
 // 可选处理器只能走私有的本机套接字，不能依赖旧工作台、数据库或调用外部服务。
 const start=readFileSync('deploy/start.sh','utf8')

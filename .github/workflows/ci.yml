@@ -63,6 +63,12 @@ jobs:
           node tests/materials.mjs
           node tests/labels.mjs
           node tests/label-ui.cjs
+          node tests/quality/rounds.mjs
+          node tests/quality/exclusions.mjs
+          node tests/quality/policies.mjs
+          node tests/quality/replay.mjs
+          node tests/quality/desktop.cjs
+          node tests/quality/bridge.cjs
           node tests/workspace.cjs
           node tests/microphone.cjs
           node tests/decisions.mjs

@@ -13,7 +13,7 @@ import static cn.voicelab.common.Problem.require;
 // 只冻结人已核对的事件及相对时间。模型转写、对侧音轨和标注备注都不进入被测系统。
 @Service
 public class LabelCases {
-    public record Request(int version,int index,int fromMs,int toMs,String title,String expected,String instruction){}
+    public record Request(int version,int index,int fromMs,int toMs,String title,String expected,String instruction,String purpose){}
     public record Save(Request request,String signature){}
     public record Preview(String title,String action,int startMs,int endMs,int durationMs,
                           String expected,String instruction,String clip,String signature){}
@@ -35,10 +35,13 @@ public class LabelCases {
         require(Set.of("evaluation","dev","holdout").contains(d.path("split").asText())&&!d.path("allowed").asBoolean(),
                 "训练材料不能转为评测用例，请改选独立评测来源");
         var item=d.path("items").path(req.index());
-        require(Set.of("timing","approved").contains(item.path("status").asText())&&!item.path("machine").asBoolean(),
-                "请先人工确认该片段的时序或完整标注");
-        String action=item.path("action").asText("");
-        require(Set.of("REPLY","WAIT","STOP","CONTINUE").contains(action),"请先核对并保存助手预期动作，旧版标签不能推定动作");
+        String purpose=Objects.toString(req.purpose(),"timing");
+        require(Set.of("timing","text").contains(purpose),"请选择话轮或转写评测");
+        boolean asr=purpose.equals("text");
+        require(ReviewScope.has(item,purpose),asr?"请先人工确认原话":"请先人工确认时序并保存助手动作");
+        ReviewScope.clearForUse(db,id,req.version(),req.index(),asr?"TEXT":"TURN");
+        String action=asr?"ASR":item.path("action").asText("");
+        require(Set.of("REPLY","WAIT","STOP","CONTINUE","ASR").contains(action),"请先核对并保存助手预期动作");
         int from=req.fromMs(),to=req.toMs();
         int start=item.path("startMs").asInt(),end=item.path("endMs").asInt();
         boolean response=action.equals("REPLY"), wait=action.equals("WAIT");
@@ -48,7 +51,8 @@ public class LabelCases {
         require(from<=start&&to>=b&&end>start&&b>=a&&(!wait||b-a>=20),"回放范围必须包含已确认的片段和判定区间");
         if(wait&&b<d.path("durationMs").asInt())
             require(to>=Math.min(d.path("durationMs").asInt(),b+300),"请保留停顿后的原声，至少再带入 300 毫秒");
-        if(!wait&&!response)require(start-from>=200,"插话或附和用例须保留前面的提问，让助手有机会开始播报");
+        if(asr)require(from==start&&to==end&&!Labels.normal(item.path("text").asText()).isEmpty(),"识别题只回放已确认原话的完整片段，参考文字不能为空");
+        if(!asr&&!wait&&!response)require(start-from>=200,"插话或附和用例须保留前面的提问，让助手有机会开始播报");
         String title=Problem.label(req.title(),160,"用例名称");
         String expected=Objects.toString(req.expected(),"").strip(),instruction=Objects.toString(req.instruction(),"").strip();
         require(expected.length()<=400&&instruction.length()<=1000,"预期答案或任务指令过长");
@@ -66,7 +70,8 @@ public class LabelCases {
         String source=d.path("source").asText();
         var family=family(source,track,key,d.path("split").asText());
         var rule=Json.MAPPER.createObjectNode();
-        rule.putObject("labelEvent").put("v",1).put("action",action).put("start",a-from).put("end",b-from);
+        var event=rule.putObject("labelEvent").put("v",1).put("action",action).put("start",a-from).put("end",b-from);
+        if(asr)event.put("reference",item.path("text").asText());
         String signature=Json.digest(List.of(id,req,key,rule,family));
         var preview=new Preview(title,action,a-from,b-from,to-from,expected,instruction,key,signature);
         return new Conversion(preview,part,Json.write(rule),family.get(0),family.get(1),source);

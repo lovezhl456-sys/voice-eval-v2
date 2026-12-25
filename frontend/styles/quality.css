@@ -1,0 +1,68 @@
+/* 标注抽审与只供独立复核人查看的片段页。 */
+.qNav,.qMeta,.qAutoSearch,.qSource,.qReviewFlags,.qDeskBrand,.qToolbar,.qLog{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.qNav{flex-direction:row;border-bottom:1px solid var(--line);padding-bottom:12px;margin:0 0 20px;overflow:auto}
+.qNav a{font-weight:600}
+.qNav .selected{color:var(--accent);background:var(--tint);border-color:transparent}
+.qMetrics,.qSteps,.qGate,.qPair,.qProfile,.qAnswers,.qVote{display:grid;gap:16px;min-width:0}
+.qMetrics{grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);padding:22px 10px;border:1px solid var(--line);border-radius:15px;margin-bottom:20px}
+.qMetrics section{padding:0 18px;color:var(--sub);font-size:14px}
+.qMetrics section+section{border-left:1px solid var(--line)}
+.qMetrics strong,.qGate strong{display:block;font-size:26px;font-weight:650;color:var(--fg);font-variant-numeric:tabular-nums;margin:2px 0}
+.qSteps{grid-template-columns:repeat(3,minmax(0,1fr));padding:12px}
+.qSteps b{font-size:15px;color:var(--accent)}
+.qSteps p,.qGate p,.qLog,p.qPrompt{font-size:14px;line-height:1.7;color:var(--sub);margin:6px 0 0}
+.qName{max-width:380px;white-space:normal;overflow-wrap:anywhere}
+.qCallout{background:var(--tint);border:1px solid var(--line);padding:13px 16px;border-radius:10px;margin:12px 0;overflow-wrap:anywhere}
+.qCallout p,.qMeta,.qProfileBox p{font-size:13px;color:var(--sub)}
+.qCallout p{margin:3px 0}
+.qWarning{padding:12px;background:var(--sand);color:var(--amber);border-radius:9px}
+.qGate{grid-template-columns:minmax(0,1fr) 156px 110px;align-items:center;background:var(--soft);padding:18px 22px;border-radius:12px;gap:24px;margin:17px 0}
+.qGate .meter,.qPolicy details,.qProfileBox,.qAnswers{margin-top:14px}
+.qGate>div+div{padding-left:20px;border-left:1px solid var(--line)}
+.qGate small,.qMetrics small{font-size:13px;color:var(--sub)}
+.qGate strong{font-size:22px}
+.qPolicy h3{font-size:18px;margin:0 0 5px}
+.qPolicy p,.qLog{overflow-wrap:anywhere}
+.qPair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:14px}
+.qProfile{grid-template-columns:1fr 1.3fr 1.3fr}
+.qProfileBox{border:1px solid var(--line);border-radius:10px;padding:10px 13px}
+.qProfileBox summary{color:var(--accent);font-size:14px;cursor:pointer}
+.qProfile label{margin:12px 0 3px}
+.qSource,.qMeta,.qToolbar{justify-content:space-between}
+.qMeta{margin:-3px 0 10px;padding:0 6px}
+.qMeta button{min-height:28px;padding:4px 7px}
+.qToolbar,.qAutoSearch{padding:0 24px}
+.qAutoSearch{margin:0 0 14px}
+.qAutoSearch select{max-width:200px}
+.qReviewFlags{margin-top:10px}
+.qLog,.qVote{border-bottom:1px solid var(--line);padding:9px 0}
+.qVote{grid-template-columns:140px minmax(0,1fr) 92px;gap:12px;font-size:14px;align-items:center;overflow-wrap:anywhere}
+.qVote small{text-align:right}
+.qClip{border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin:15px 0}
+.qClip label{margin:7px 0}
+.qClip audio{width:100%;height:42px}
+.qAnswers{grid-template-columns:repeat(auto-fit,minmax(126px,1fr));padding:0;border:0;gap:8px}
+.qAnswers legend{font-weight:600;margin-bottom:8px}
+.qAnswers label{flex-direction:row;gap:8px;align-items:center;background:var(--soft);border-radius:10px;border:1px solid var(--line);padding:11px 12px;margin:0;cursor:pointer}
+.qAnswers label:has(:checked){background:var(--tint);color:var(--accent);border-color:var(--accent)}
+.qAnswers input{min-height:0;width:16px;height:16px;accent-color:var(--brand);margin:0}
+.blindDesk{min-width:820px}
+.blindDesk main{max-width:1020px;padding:32px 40px}
+.qDeskBrand{margin:0 auto 22px}
+.qDeskBrand img{width:35px}
+.qDeskBrand strong{font-size:19px}
+.qDeskBrand span{border-left:1px solid var(--line);padding-left:12px;font-weight:550;color:var(--sub)}
+.qDeskBrand button{margin-left:auto}
+#reviewDesk{padding:28px 34px}
+#reviewDesk h1{font-size:24px;margin:12px 0 6px}
+#reviewDesk p{line-height:1.75;color:var(--sub)}
+#reviewDesk:has(#identify){max-width:600px;margin:7vh auto 0}
+#deskError{color:var(--red);margin:16px auto;max-width:660px}
+#identify{margin-top:24px}
+#identify button{width:100%}
+#changePolicy h3{overflow-wrap:anywhere}
+@media(max-width:1200px){.qMetrics{gap:4px}.qMetrics section{padding:0 12px}.qGate{gap:14px;grid-template-columns:minmax(0,1fr) 138px 90px}.qProfile{grid-template-columns:1fr 1fr}.qProfile label:last-child{grid-column:1/-1}}
+#disputeCheck{margin:16px 0;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+#disputeCheck summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.qCheckItem{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;overflow-wrap:anywhere}
+#recheckBody .buttons{margin-top:10px}

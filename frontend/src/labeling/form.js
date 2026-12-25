@@ -1,8 +1,9 @@
 import {$,esc,options,button,chip,api,busy,toast} from '../ui.js'
+import {outcome} from '../quality/choice.js'
 import {bindDraft} from '../shared/drafts.js'
 import {intents,tails,status,moves} from './jobs.js'
 import {wordText,pointSummary,pauseCard} from './suggestions.js'
-import {previewCase,canConvert,caseSource} from './cases.js'
+import {previewCase,canRecognize,canConvert,caseSource} from './cases.js'
 
 const reviewStates={pending:'待审核',timing:'确认时序 · 可转用例',transcribed:'确认转写',approved:'完整审核通过',listened:'已复听',deferred:'待商议',excluded:'排除'}
 const endpoints={startMs:'开始位置',endMs:'结束位置'}
@@ -27,10 +28,14 @@ export function renderForm(doc,context){
  area.innerHTML=`<form id="saveLabel" class="labelForm">
  <div class="spread"><h2>${clipTitle} ${original?chip(assign):''} ${original?chip(status[v.status]||'待核'):''}</h2>
  <div class="buttons">${button('clipPlay','复听区间','play','text')}${button('contextPlay','听前后文','ear','text')}
+ ${original&&editable?button('auditSegment','盲审此段','ear','text'):''}
+ ${original&&editable&&canRecognize(doc,v)?button('makeAsr','生成识别用例','arrow'):''}
  ${original&&editable&&canConvert(doc,v)?button('makeCase','生成评测用例','arrow','primary'):''}</div></div>
+ ${original&&v.reviews?`<div class="qReviewFlags" aria-label="已确认用途">${[['timing','时序'],['text','转写'],['complete','完整审核']].map(([key,label])=>chip(label+(v.reviews[key]?'已确认':'未确认'),v.reviews[key]?'green':'')).join('')}</div>`:''}
  ${original?`<div class="labelHints"><span>${esc(pointSummary(doc.other?v:{...v,overlapMs:null}))}</span>${riskNotes(v)}
  ${v.suggestion?button('originalPredict','查看原建议',null,'text'):''}</div>`:''}
  ${editable&&v.pauses?.length?`<details class="labelPauses" open><summary>停顿候选 · ${v.pauses.length} 处</summary>${v.pauses.map(pauseCard).join('')}</details>`:''}
+ ${context.adopted.map(x=>`<div class="qCallout">内部采纳 · ${x.field==='TAG'?esc(outcome[x.prediction.tag]):'边界 '+x.prediction.startMs+'–'+x.prediction.endMs+' ms'}　仅供检索与定位，未由人确认。</div>`).join('')}
  <fieldset ${old?'disabled':''}>
  <input type="hidden" name="task"><input type="hidden" name="suggestion">
  <div class="labelTimes">
@@ -61,7 +66,7 @@ export function renderForm(doc,context){
   $('#purposeHint').textContent=({
    timing:convertible?'核对助手动作，保存后可转评测，无需逐词录入。':'训练材料不能转为评测用例。仅确认时序仍不能导出训练包。',
    approved:convertible?'完整审核要求核对转写和词时间。转用例还需选择并保存助手动作。':'非噪声片段需要完整转写和逐词时间。仅训练组获准后可导出。',
-   transcribed:'仅确认文本，不能用于时序评测或训练导出。'
+   transcribed:convertible?'确认原话后可以生成识别用例。时序和训练审核分别核对。':'只确认原话，训练导出仍需完整通过。'
   })[f.status.value]||'保留待核或排除状态，不会进入用例或训练包。'
  }
  const dirty=()=>Boolean(form.querySelector('.draftHint:not([hidden]),.draftConflict:disabled'))
@@ -109,6 +114,8 @@ export function renderForm(doc,context){
  function clean(){
   if(dirty())throw new Error('先保存或放弃当前草稿，以免使用旧标注')
  }
+ hook('auditSegment',()=>{clean();context.audit()})
+ hook('makeAsr',()=>{clean();previewCase(doc,index,listen.audio,listen.seek,true)})
  hook('makeCase',()=>{clean();previewCase(doc,index,listen.audio,listen.seek)})
  async function boundary(operation){
   clean()

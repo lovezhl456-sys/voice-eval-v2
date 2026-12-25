@@ -7,10 +7,14 @@ import static cn.voicelab.common.Problem.require;
 
 // 计算器只能提交候选信号，不能决定人工状态、权限或用例内容。
 final class LabelPrediction {
-    record Meta(int total,String fingerprint,List<List<Integer>> peer,String algorithm,int speechMs,int pauseMs) {
+    record Meta(int total,String fingerprint,List<List<Integer>> peer,String algorithm,int speechMs,int pauseMs,String revision) {
+        Meta(int total,String fingerprint,List<List<Integer>> peer,String algorithm,int speechMs,int pauseMs){
+            this(total,fingerprint,peer,algorithm,speechMs,pauseMs,Json.digest("energy-v1"));
+        }
         void validate(int duration) {
             require(total>=0&&total<=5000&&fingerprint!=null&&fingerprint.matches("[0-9a-f]{64}"),
                     "预标结果过多或模型信息不完整，请缩短录音");
+            require(revision==null||revision.matches("[0-9a-f]{64}"),"预标引擎版本无效");
             Problem.label(algorithm,100,"预标方式");
             require(peer!=null && peer.size()<=10000,"对侧区间异常");
             int last=0;

@@ -26,6 +26,7 @@ public class LabelApi {
     }
     @PostMapping public Object create(@RequestBody Labels.Import input){return labels.create(input);}
     @PostMapping("/{id}") public Object edit(@PathVariable String id,@RequestBody Labels.Edit edit){return labels.edit(id,edit);}
+    @PostMapping("/{id}/profile") public Object profile(@PathVariable String id,@RequestBody Labels.Profile body){return labels.profile(id,body);}
     @GetMapping("/prelabel") public Object overview(){return tasks.overview();}
     @PostMapping("/prelabel") public Object submit(@RequestBody LabelTasks.Submit cmd){return tasks.start(cmd);}
     @GetMapping("/{id}/prelabel") public Object history(@PathVariable String id){return tasks.history(id);}
@@ -40,8 +41,10 @@ public class LabelApi {
     @PostMapping("/tracks") public Object upload(@RequestParam String title,@RequestParam String name,
             @RequestParam String lang,@RequestParam String rights,@RequestParam String assignee,@RequestParam String split,
             @RequestParam(defaultValue="false") boolean allowed,@RequestParam MultipartFile customer,
+            @RequestParam(defaultValue="") String quality,@RequestParam(defaultValue="") String scene,
+            @RequestParam(defaultValue="") String speaker,
             @RequestParam(required=false) MultipartFile peer)throws IOException{
-        return sources.upload(new Labels.Import(name,lang,split,rights,allowed,assignee,List.of()),title,
+        return sources.upload(new Labels.Import(name,lang,split,rights,allowed,assignee,List.of(),quality,scene,speaker),title,
                 customer.getBytes(),peer==null?null:peer.getBytes());
     }
     @GetMapping("/calls") public Object calls(@RequestParam(defaultValue="") String q){return sources.calls(q);}
