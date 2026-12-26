@@ -9,12 +9,14 @@ const criteria={
  CONTINUE:'客户发出附和时必须有旧回答在播。若因此清空播报则标为误停，缺少重叠证据时不判通过。',
  STOP:'客户打断时须有旧回答在播。核对旧回答是否在 800 毫秒内停止，缺少停播证据时转复听。'
 }
-export function preparePlan(sample,title,regression=false){
+export function preparePlan(sample,title,regression=false,basis=''){
  const samples=[...new Set(Array.isArray(sample)?sample:[sample])]
  if(!samples.length||samples.length>400)throw new Error('请选取 1 至 400 条不同的用例')
  const ask=samples.length===1&&!regression?'要用这条用例新建评测吗？':'要用 '+samples.length+' 题重建评测草稿吗？'
  if((draft.samples?.length||draft.targets?.length||draft.basis||draft.title)&&!window.confirm(ask+'已有选题和系统选择会重置。'))return
- reset({samples,title:title.slice(0,95)});if(modal.open)modal.close();go(regression?'regression/new/draft':'new')
+ reset({samples,title:title.slice(0,95),...(basis&&!regression?{basis,basisSlot:'A'}:{})})
+ if(modal.open)modal.close()
+ go(regression?'regression/new/draft':'new')
 }
 
 export async function previewCase(doc,index,listen,asr=false){

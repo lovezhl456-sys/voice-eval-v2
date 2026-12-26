@@ -1,3 +1,7 @@
+import {validation,leaveValidation} from './lab/validation/index.js'
+import {issues} from './trends/issues/index.js'
+import {trace,leaveTrace} from './analysis/trace/index.js'
+import {endpoint} from './analysis/endpoint/index.js'
 import {app,$,main,modal,actions,esc,icon,empty,button,link,api,go,busy,active,requestId,toast} from './ui.js'
 import {labels} from './catalog/labels.js'
 import {releaseListen} from './labeling/listen.js'
@@ -17,7 +21,7 @@ import {jobs,jobsRefresh} from './tasks/feed.js'
 import {library,sets,clearLibrary} from './library.js'
 import {systems,phone} from './systems.js'
 import {plan} from './plan.js'
-import {loadReport} from './report.js'
+import {loadReport} from './analysis/report/index.js'
 import {calls,blind} from './analysis/hearing.js'
 import {compare} from './analysis/comparison.js'
 import {trends} from './trends/index.js'
@@ -25,7 +29,7 @@ import {materials} from './catalog/materials.js'
 import {archive} from './archive.js'
 import {rememberRow,restoreRow} from './shared/position.js'
 
-const routes={home:['总览','home'],new:['新建评测','add'],library:['用例库','library'],jobs:['评测任务','jobs'],sets:['回归集','sets'],bench:['公开基准','library'],labels:['语料标注','sets'],compare:['对比与验收','jobs'],calls:['通话记录','ear'],blind:['盲评校准','ear'],duplex:['双 AI 对练','wave'],live:['实时对话','play'],hear:['录音裁判','ear'],study:['对练与裁判报告','jobs'],models:['模型中心','gear'],targets:['语音系统','target'],phone:['电话接入','phone'],replay:['弱网复演','wave'],archive:['历史报告','archive']}
+const routes={validation:['专项验证','check'],issues:['问题追踪','sets'],home:['总览','home'],new:['新建评测','add'],library:['用例库','library'],jobs:['评测任务','jobs'],sets:['回归集','sets'],bench:['公开基准','library'],labels:['语料标注','sets'],compare:['对比与验收','jobs'],calls:['通话记录','ear'],blind:['盲评校准','ear'],duplex:['双 AI 对练','wave'],live:['实时对话','play'],hear:['录音裁判','ear'],study:['对练与裁判报告','jobs'],models:['模型中心','gear'],targets:['语音系统','target'],phone:['电话接入','phone'],replay:['弱网复演','wave'],archive:['历史报告','archive']}
 const theme=$('#theme')
 theme.value=localStorage.getItem('voice-appearance')||'system'
 const pref=matchMedia('(prefers-color-scheme: dark)')
@@ -37,7 +41,7 @@ function activity(count=Number(app.jobs[0]?.activeCount||0)){
  $('#active').hidden=!count
 }
 function navigation(current){
- const selected=['report','regression'].includes(current)?'jobs':current==='trends'?'compare':routes[current]?current:'archive'
+ const selected=['report','regression'].includes(current)?'jobs':current==='trace'?'calls':current==='endpoint'?'labels':current==='trends'?'compare':routes[current]?current:'archive'
  const item=id=>`<a href="#${id}" ${id===selected?'aria-current="page"':''}>${icon(routes[id][1],18)}${routes[id][0]}${id==='library'&&app.samples.length?'<small>'+app.samples.length+'</small>':''}</a>`
  const sections=[
   ['语料与复核',['bench','sets','labels','blind']],
@@ -45,7 +49,7 @@ function navigation(current){
   ['接入与配置',['targets','models','phone','replay']]
  ]
  const nav=$('#nav')
- nav.innerHTML=['home','new','jobs','compare','calls','library',...(app.archives?['archive']:[])].map(item).join('')+
+ nav.innerHTML=['home','new','jobs','compare',...(app.trends?['issues']:[]),'calls',...(app.admin?['validation']:[]),'library',...(app.archives?['archive']:[])].map(item).join('')+
   sections.map(([name,keys])=>{
    const closed=sessionStorage.getItem('nav:'+name)==='closed'&&!keys.includes(selected)
    return `<details ${closed?'':'open'}><summary>${name}</summary>${keys.map(item).join('')}</details>`
@@ -54,7 +58,7 @@ function navigation(current){
   sessionStorage.setItem('nav:'+group.querySelector('summary').textContent,group.open?'open':'closed')
  })
  $('#nav a[aria-current]')?.scrollIntoView({block:'nearest'})
- $('#section').textContent=current==='report'?'评测报告':current==='regression'?'回归计划':current==='trends'?'版本趋势':routes[selected][0]
+ $('#section').textContent=current==='trace'?'全链路时间轴':current==='endpoint'?'判停策略分析':current==='report'?'评测报告':current==='regression'?'回归计划':current==='trends'?'版本趋势':routes[selected][0]
  document.title=$('#section').textContent+' · 语音评测工作台'
  $('#access').textContent=app.admin?'管理权限已启用':'普通访问'
  $('#unlock').hidden=app.admin
@@ -94,6 +98,8 @@ function schedule(current,id,rev,prior=null){
 async function route(){
  if(!canLeaveGuide()){history.replaceState(history.state,'','#labels/guide');return}
  const rev=++app.revision
+ leaveTrace()
+ leaveValidation()
  releaseListen()
  leaveTiming()
  leaveAnswers()
@@ -120,6 +126,10 @@ async function route(){
    case 'targets':systems(id);break
    case 'calls':await calls(id,section,rev);break
    case 'blind':await blind(id,section,rev);break
+   case 'validation':await validation(id,section,rev);break
+   case 'issues':await issues(id,section,rev);break
+   case 'trace':await trace(id,section,rev);break
+   case 'endpoint':await endpoint(id,rev);break
    case 'trends':await trends(id,section,rev);break
    case 'compare':await compare(id?decodeURIComponent(id):id,rev,section?decodeURIComponent(section):'');break
    case 'labels':await labels(id,section,rev);break

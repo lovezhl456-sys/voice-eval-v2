@@ -111,6 +111,11 @@ final class TrendMetrics {
             RecognitionMetrics.summarize(result,keys.stream().map(items::get).toList(),common.recognition());
             result.put("timely",timely);result.put("barge",barge);result.put("stops",stops);
             result.put("feedback",back);result.put("mistakes",mistakes);result.put("noOverlap",noOverlap);
+            result.put("sampleCount",keys.stream().map(items::get).filter(Objects::nonNull).map(Entry::fingerprint).distinct().count());
+            result.put("small",worst.size()<DecisionScope.WARNING_SIZE);
+            result.put("behaviorUnknown",errors+missing+unknown);
+            result.put("behaviorScored",done-unknown);
+            result.put("cancelled",keys.stream().map(items::get).filter(Objects::nonNull).filter(e->"CANCELLED".equals(e.status())).count());
             result.put("inputs",worst.size());result.put("passed",worst.values().stream().filter(Boolean::booleanValue).count());
             result.put("reviewed",checked);result.put("manual",manual);result.put("rejected",rejected);result.put("severe",severe);
             result.put("billable",billable);result.put("reused",reused);result.put("charged",charged);result.put("cost",charged>0?cost:null);

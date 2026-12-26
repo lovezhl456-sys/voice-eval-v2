@@ -12,7 +12,10 @@ import static cn.voicelab.common.Problem.require;
 public class Jobs {
     private final JdbcTemplate db;
     private final Planner planner;
-    public Jobs(JdbcTemplate db,Planner planner){this.db=db;this.planner=planner;}
+    private final HoldoutAudit holdouts;
+    public Jobs(JdbcTemplate db,Planner planner,HoldoutAudit holdouts){
+        this.db=db;this.planner=planner;this.holdouts=holdouts;
+    }
 
     @Transactional
     public Plan.Ticket submit(Plan.Submit body,boolean admin) {
@@ -24,7 +27,7 @@ public class Jobs {
             require(body.budget()!=null && body.budget().scale()<=6 && body.budget().compareTo(plan.estimate())>=0
                     && body.budget().compareTo(BigDecimal.valueOf(10000))<=0,"预算不足或超过批次上限");
         }
-        var ticket=enqueue(plan,body.requestId());
+        var ticket=enqueue(plan,body.requestId(),body.holdoutStamp());
         if(plan.external()) db.update("""
             INSERT INTO vl_authorization(job_id,budget,reserved,signature,disclosure)
             VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE job_id=job_id
@@ -33,9 +36,9 @@ public class Jobs {
     }
 
     @Transactional
-    public Plan.Ticket demo(String basis,String requestId){return enqueue(planner.demo(basis),requestId);}
+    public Plan.Ticket demo(String basis,String requestId){return enqueue(planner.demo(basis),requestId,null);}
 
-    private Plan.Ticket enqueue(Plan plan,String requestId) {
+    private Plan.Ticket enqueue(Plan plan,String requestId,String stamp) {
         require(requestId!=null && requestId.matches("[a-zA-Z0-9_-]{12,80}"),"请使用新的请求编号");
         String job=UUID.randomUUID().toString();
         db.update("""
@@ -50,6 +53,7 @@ public class Jobs {
             require(Json.read(ticket.get("plan").toString(),Plan.class).signature().equals(plan.signature()),"此提交编号属于其他计划");
             return new Plan.Ticket(existing);
         }
+        holdouts.record(job,plan,stamp);
         List<Object[]> rows=new ArrayList<>();
         List<Object[]> reused=new ArrayList<>();
         int index=0;

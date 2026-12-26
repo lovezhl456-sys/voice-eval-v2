@@ -17,13 +17,14 @@ export async function recent(desk){
  host.onclick=e=>{if(e.target.closest('a'))modal.close()}
 }
 
-export function chooseRetest(calls){
+export function chooseRetest(calls,job){
  const available=new Set(app.samples.filter(s=>s.fromLabel).map(s=>s.id)),items=new Map()
  for(const v of calls){
   if(!v.scan.required||!available.has(v.pair.sample))continue
   const id=v.pair.sample
-  if(!items.has(id))items.set(id,{id,title:v.pair.title,notes:[]})
+  if(!items.has(id))items.set(id,{id,title:v.pair.title,notes:[],targets:new Set()})
   const item=items.get(id)
+  for(const take of v.pair.versions)item.targets.add(take.take.target)
   item.notes.push('#'+v.pair.n+' '+v.side+' · '+summary(v))
  }
  const list=[...items.values()]
@@ -33,8 +34,11 @@ export function chooseRetest(calls){
   <label class="inline"><input type="checkbox" id="ansAgainAll" checked>选择全部 ${list.length} 道用例</label>
   <div class="ansChoices">${list.map((v,i)=>`<label class="inline"><input type="checkbox" data-retest="${i}" checked>
    <span>${esc(v.title)}<small>${esc(v.notes.join(' / '))}</small></span></label>`).join('')}</div>
-  <p class="small">只创建草稿，不继承系统、授权、排期或人工意见，不会自动重拨。</p>
+  <p class="small" id="ansAgainEstimate" role="status"></p>
+  <p class="small" id="ansReuseEstimate"></p>
+  <p class="small">全量重跑按当前对照的原版本各一次估算。草稿不继承系统选择、授权、排期或人工意见。新选版本和费用以预检为准，不会自动重拨。</p>
   <div class="buttons end"><span id="ansAgainCount" aria-live="polite"></span>
+  ${job.reuseA?'<button data-mode="basis">引用 A，只测候选</button>':''}
   ${app.regressionEnabled?'<button data-mode="reg">创建回归草稿</button>':''}
   <button data-mode="eval" class="primary">新建评测草稿</button></div>
  </section>`)
@@ -42,7 +46,17 @@ export function chooseRetest(calls){
  const boxes=[...host.querySelectorAll('[data-retest]')],buttons=[...host.querySelectorAll('[data-mode]')]
  const checked=()=>boxes.filter(x=>x.checked).map(x=>list[Number(x.dataset.retest)].id)
  function sync(){
-  const n=checked().length
+  const ids=new Set(checked()),n=ids.size
+  const rows=list.filter(v=>ids.has(v.id))
+  const total=rows.reduce((sum,row)=>sum+row.notes.length,0)
+  const versions=rows.flatMap(row=>[...row.targets].map(id=>app.targets.find(t=>t.id===id)))
+  const available=versions.every(t=>t&&t.enabled&&t.reserve!=null&&Number.isFinite(Number(t.reserve)))
+  const cost=available?versions.reduce((sum,t)=>sum+Math.round(Number(t.reserve)*1e6),0)/1e6:null
+  host.querySelector('#ansAgainEstimate').textContent=n?'选中记录 '+total+' 通，合并同题后 '+n+' 题。预计重跑 '+versions.length+
+    ' 通，'+(cost==null?'原配置不完整，需重新预检':'按原配置预留 $'+cost+'。'):'请选择要复测的题目。'
+  host.querySelector('#ansReuseEstimate').textContent=!n?'':job.reuseA?
+   '跨批对照可引用原任务 A 版 '+n+' 通，只需新测候选 '+n+' 通。候选费用选定版本后预检。':
+   '本次按题去重，无法直接引用 A 版。可在原报告按实际版本和遍次核对。'
   all.checked=n===list.length;all.indeterminate=!!n&&n<list.length
   host.querySelector('#ansAgainCount').textContent='已选 '+n+' 题'
   for(const b of buttons)b.disabled=n===0
@@ -50,7 +64,8 @@ export function chooseRetest(calls){
  host.onchange=e=>{if(e.target===all)for(const x of boxes)x.checked=all.checked;sync()}
  for(const b of buttons)b.onclick=()=>busy(b,()=>{
   const samples=checked()
-  preparePlan(samples,'回答复测 · '+samples.length+' 题',b.dataset.mode==='reg')
+  const basis=b.dataset.mode==='basis'&&job.reuseA?job.id:''
+  preparePlan(samples,(basis?'回答复测 · 引用 A · ':'回答复测 · ')+samples.length+' 题',b.dataset.mode==='reg',basis)
  })
  sync()
 }

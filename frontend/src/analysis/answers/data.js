@@ -1,22 +1,32 @@
 import {api,outcomes,statuses} from '../../ui.js'
 import {same} from '../../shared/text-diff.js'
-import {continuation} from '../continuation.js'
+import {continuation,recheckSignal} from '../continuation.js'
+import {preparation,frameEvidence} from './performance.js'
+import {generic,missedDetail,withdrawal,opinions,quality,qualityName,changes,compareCode,joint,timely,checkTask,contentLoss} from './quality.js'
+export {opinions}
 
 export const recognizer=t=>t?.model==='sense'?'SenseVoice':'Qwen3-ASR'
 export const altStatus=v=>v.other?.result?.advice?.status||''
 
 export const route=(job,slot='B',run='')=>'labels/answers/'+job+'~'+slot+(run?'~'+run:'')
-export const categories={DIRECT:'回应了问题',CLARIFY:'追问或说明限制',GENERAL:'泛答或应和',OFF_TOPIC:'疑似跑题',UNKNOWN:'暂不能判断'}
-export const opinions={...categories,OFF_TOPIC:'答非所问',NO_AUDIO:'没听到回答'}
+export const categories={DIRECT:'回应了问题',CLARIFY:'追问或说明限制',GENERAL:'泛答或应和',OFF_TOPIC:'疑似跑题',UNKNOWN:'暂不能判断',PARTIAL:'疑似漏条件'}
 export const channels={BOTH:'声音和文字都有',AUDIO_ONLY:'有声无文字',TEXT_ONLY:'有文字未检出声音',NO_AUDIO:'未检出声音',UNAVAILABLE:'证据不足'}
 export const running=t=>['QUEUED','RUNNING'].includes(t?.state)
 export const resumable=t=>['INTERRUPTED','FAILED','PAUSED'].includes(t?.state)
-export const correctTime=v=>['PASS','TIMELY'].includes(v.take.result?.verdict)
+export const correctTime=timely
 export const machine=v=>v.complete?.result?.advice?.status||''
-export const comparable=v=>!!(machine(v)&&v.human&&v.human.decision!=='NO_AUDIO')
-export const disagreed=v=>comparable(v)&&v.human.decision!==machine(v)
+export const comparable=v=>!!(machine(v)&&v.human&&!['NO_AUDIO','CHECK_TASK'].includes(v.human.decision))
+export const disagreed=v=>comparable(v)&&compareCode(v.human.decision)!==machine(v)
 export const risk=v=>v.scan.required&&v.scan.evidence&&correctTime(v)&&(
- v.conflict||['GENERAL','OFF_TOPIC','UNKNOWN'].includes(machine(v))||['NO_AUDIO','TEXT_ONLY'].includes(v.scan.channel))
+ v.conflict||missedDetail(v)||generic(v)||quality(v)==='miss'||['OFF_TOPIC','UNKNOWN'].includes(machine(v))||['NO_AUDIO','TEXT_ONLY'].includes(v.scan.channel))
+// 只要一侧需要复查，同一题次的另一侧也进入候选范围。后续仍与用户选的版本、关键词取交集。
+function needsCheck(v){
+ if(!v.scan.required)return false
+ if(!v.scan.evidence||!correctTime(v)||v.scan.cut)return true
+ if(v.human)return quality(v)!=='ok'
+ return !v.sameJudge||risk(v)
+}
+const reviewPair=v=>v.scan.required&&v.pair.versions.some(needsCheck)
 // 最大偏差不等于起声时的偏差，只用于提示临界复测。不从原始接话时延中扣减。
 export function timingBorder(v){
  const {lagMs,firstMs}=v.take.result||{}
@@ -41,15 +51,21 @@ export function summary(v){
 }
 export function color(v){
  if(!v.scan.required)return ''
- if(v.human)return v.human.decision==='OFF_TOPIC'||v.human.decision==='NO_AUDIO'?'red':'blue'
+ if(v.human)return quality(v)==='miss'?'red':quality(v)==='pending'?'amber':'blue'
  if(running(v.task))return 'blue'
  if(v.conflict)return 'amber'
  if(v.task?.state==='FAILED'||machine(v)==='OFF_TOPIC'||['NO_AUDIO','TEXT_ONLY'].includes(v.scan.channel))return 'red'
- if(!v.scan.ready||v.scan.cut||['GENERAL','UNKNOWN'].includes(machine(v)))return 'amber'
+ if(!v.scan.ready||v.scan.cut||['GENERAL','PARTIAL','UNKNOWN'].includes(machine(v)))return 'amber'
  return ''
 }
 export function priority(v){
  if(!v.scan.required)return -5
+ if(regressed(v))return 17
+ if(contentLoss(v))return 16
+ if(!v.human&&withdrawal(v))return 15
+ if(!v.human&&missedDetail(v))return 14
+ if(!v.human&&correctTime(v)&&generic(v))return 13
+ if(!v.human&&v.scan.assistant?.maxGapMs>=1000)return 12
  if(v.human)return -1
  if(v.task?.state==='FAILED')return 11
  if(machine(v)==='OFF_TOPIC')return correctTime(v)?10:8
@@ -61,6 +77,7 @@ export function priority(v){
  if(v.scan.channel==='AUDIO_ONLY')return 4
  return !v.task?3:1
 }
+export const regressed=v=>v.side!=='A'&&(v.pair.change==='REGRESSED'||changes(v)==='lost'||contentLoss(v)==='confirmed')
 export const tabs=[
  ['required','要求回答',v=>v.scan.required],['risk','按时仍有疑点',risk],
  ['topic','疑似跑题',v=>machine(v)==='OFF_TOPIC'],['cut','末尾有风险',v=>v.scan.cut],
@@ -68,15 +85,33 @@ export const tabs=[
 ]
 export const scopes=[
  ['all','全部通话',()=>true],['conflict','两路分类有分歧',v=>v.conflict],
+ ['reviewPair','疑点题 · 同题对听',reviewPair],
+ ['spotCheck','抽查其余应答题',v=>v.scan.required&&!reviewPair(v)],
+ ['regressed','新增退步 · 原判、回答或综合',regressed],
+ ['contentLoss','内容退步线索 · 待复听',v=>contentLoss(v)==='suggested'],
+ ['timelyGeneric','按时但泛答',v=>correctTime(v)&&generic(v)],
  ['earlyPause','停顿内抢答',v=>continuation(v.take.result)?.stage==='pause'],
  ['earlySpeech','续说时抢答',v=>continuation(v.take.result)?.stage==='speech'],
  ['waitContinued','检测到续说并继续听',v=>!!continuation(v.take.result)?.continued],
- ['withdrawnSilent','已撤回但未接话',v=>v.scan.required&&v.take.result?.verdict==='SILENT'&&v.take.result.events?.some(e=>e.type==='realtime.gate.revoked')],
+ ['waitReported','续说 · 有整句复核记录',v=>recheckSignal(v.take.result)==='reported'],
+ ['waitUnreported','续说 · 未见整句复核记录',v=>recheckSignal(v.take.result)==='unreported'],
+ ['withdrawnSilent','已撤回但未接话',withdrawal],
+ ['joint','按时且已确认有效',joint],['contentPending','内容仍待核',v=>quality(v)==='pending'],
+ ['checkTask','原题是否要求实答',checkTask],
+ ['contentFail','确认无效或无声',v=>quality(v)==='miss'],
+ ['partial','疑似漏答或漏条件',missedDetail],['generic','泛答或仅应声',generic],
+ ['combinedLost','按时且有效 · 新增退步',v=>changes(v)==='lost'],
+ ['combinedFixed','按时且有效 · 已修复',v=>changes(v)==='fixed'],
  ['waitFallback','短段识别超时或不可用',v=>v.take.result?.events?.some(e=>e.type==='realtime.gate.fallback')],
  ['format','忽略格式后文字一致，分类不同',v=>v.conflict&&!v.different],
  ['alternate','已有两路转写',v=>!!v.other],['textdiff','两路转写有差异',v=>v.different],
  ['bothTopic','均提示疑似跑题',v=>v.sameJudge&&machine(v)==='OFF_TOPIC'&&altStatus(v)==='OFF_TOPIC'],['ready','可在本机核对',v=>v.scan.ready],
  ['lateAudio','观察窗结束后才有声',afterWindow],
+ ['longGap','回答中途空白 ≥ 1 秒',v=>v.scan.assistant?.maxGapMs>=1000],
+ ['slowFrame','报告单帧耗时 ≥ 1 秒',v=>frameEvidence(v).frame>=1000],
+ ['waitRelease','有上通释放等待记录',v=>frameEvidence(v).idle!=null],
+ ['rechecked','本通执行了静音自检',v=>v.take.result?.events?.some(e=>e.type==='realtime.preload')],
+ ['recentProbe','沿用近期静音自检',v=>v.take.result?.events?.some(e=>e.type==='realtime.probe.reused')],
  ['timingBorder','接话临界 · 关注调度偏差',timingBorder],
  ['pending','待启动',v=>v.scan.ready&&!v.task],['active','排队或处理中',v=>v.tasks.some(running)],
  ['paused','暂停或需重试',v=>v.tasks.some(resumable)],['silent','未检出持续声音',v=>['NO_AUDIO','TEXT_ONLY'].includes(v.scan.channel)],
@@ -90,7 +125,7 @@ export const scopes=[
 export function group(job,slot,checks){
  const known=new Map(checks.map(x=>[x.id,x]))
  return job.rows.map((row,n)=>{
-  const pair={n:n+1,sample:row.sample,round:row.round,title:row.title,group:row.group||'',versions:[]}
+  const pair={n:n+1,sample:row.sample,round:row.round,title:row.title,group:row.group||'',change:row.change,versions:[]}
   for(const [take,side] of [[row.a,'A'],[row.b,slot]]){
    if(!take)continue
    const scan=known.get(take.id)
@@ -108,21 +143,24 @@ const index=(items,prop)=>{
  }
  return map
 }
+export function classify(v,tasks){
+ // 固定显示顺序，后台完成时间和重开页面不会反转两个识别器。内容版本不同则保留分列，不合并。
+ const complete=tasks.filter(t=>t.state==='DONE'&&t.result)
+ const one=model=>complete.find(t=>(t.model||'qwen')===model&&t.result.advice)||complete.find(t=>(t.model||'qwen')===model)
+ const qwen=one('qwen'),sense=one('sense')
+ v.complete=(qwen?.result.advice||!sense?.result.advice)?(qwen||sense):sense
+ v.other=qwen&&sense?(v.complete===qwen?sense:qwen):null
+ v.sameJudge=!!(machine(v)&&altStatus(v)&&v.complete.judge&&v.complete.judge===v.other.judge)
+ v.conflict=v.sameJudge&&machine(v)!==altStatus(v)
+}
 export function merge(calls,data){
  const tasks=index(data.tasks,'run'),reviews=index(data.reviews||[],'id')
  for(const v of calls){
   const saved=tasks.get(v.id)||[]
   v.tasks=saved.filter(t=>v.scan.evidence&&t.evidence===v.scan.evidence)
   v.task=v.tasks[0]
-  // 固定显示顺序，后台完成时间和重开页面不会反转两个识别器。内容版本不同则保留分列，不合并。
-  const complete=v.tasks.filter(t=>t.state==='DONE'&&t.result)
-  const one=model=>complete.find(t=>(t.model||'qwen')===model&&t.result.advice)||complete.find(t=>(t.model||'qwen')===model)
-  const qwen=one('qwen'),sense=one('sense')
-  v.complete=(qwen?.result.advice||!sense?.result.advice)?(qwen||sense):sense
-  v.other=qwen&&sense?(v.complete===qwen?sense:qwen):null
+  classify(v,v.tasks)
   v.text=v.complete?.result||v.task?.result
-  v.sameJudge=!!(machine(v)&&altStatus(v)&&v.complete.judge&&v.complete.judge===v.other.judge)
-  v.conflict=v.sameJudge&&machine(v)!==altStatus(v)
   v.different=!!v.other&&['customer','assistant'].some(k=>!same(v.text[k].text,v.other.result[k].text))
   v.reviews=reviews.get(v.id)||[]
   v.human=v.reviews.find(r=>r.evidence===v.scan.evidence)
@@ -168,12 +206,16 @@ export const firstTask=t=>t?statuses[t.state]||t.state:'未启动'
 export function exportRows(calls){
  // 脱敏表只输出位置、计数与结构化分类，不带录音标识、姓名、题名或任何原文。
  return [['题次','遍次','版本','原判','接话ms','调度最大偏差ms','临界复查','是否需答','声音与系统文字','助手起声ms','助手声音ms','距末尾ms','末尾风险',
-  '处理状态','转写器','转写版本','内容核对版本','机器初筛','机器依据代码','对照转写器','对照转写版本','对照判断版本','对照初筛','转写差异','同版初筛分歧','人工版本','人工意见','人工意见引用机器记录','人工与主表初筛分歧'],
+  '处理状态','转写器','转写版本','内容核对版本','机器初筛','机器依据代码','对照转写器','对照转写版本','对照判断版本','对照初筛','转写差异','同版初筛分歧','人工版本','人工意见','人工意见引用机器记录','人工与主表初筛分歧',
+  '设置到就绪ms','静音自检','助手最长内部空白ms','空白起点ms','起声后首秒有声ms','回答质量','按时且有效','漏条件线索','泛答线索','内容退步','上通释放等待ms','报告最慢单帧ms'],
  ...calls.map(v=>[v.pair.n,v.pair.round,v.side,outcome(v),v.take.result?.firstMs,v.take.result?.lagMs,timingBorder(v)?'是':'',v.scan.required?'是':'否',
   v.scan.required?channels[v.scan.channel]:'',v.scan.assistant?.firstMs,v.scan.assistant?.activeMs,v.scan.assistant?.tailMs,
   v.scan.assistant?.firstMs!=null?v.scan.cut?'是':'否':'',v.task?firstTask(v.task):'',v.complete?recognizer(v.complete):'',v.complete?.asr?.slice(0,12),
   v.complete?.judge?.slice(0,12),categories[machine(v)],v.complete?.result?.advice?.code,
   v.other?recognizer(v.other):'',v.other?.asr?.slice(0,12),v.other?.judge?.slice(0,12),categories[altStatus(v)],
   v.other?v.different?'是':'否':'',v.sameJudge?v.conflict?'是':'否':'',v.human?.version,opinions[v.human?.decision],
-  v.human?v.human.task?'是':'否':'',comparable(v)?disagreed(v)?'是':'否':''])]
+  v.human?v.human.task?'是':'否':'',comparable(v)?disagreed(v)?'是':'否':'',preparation(v).ms,preparation(v).probe,
+  v.scan.assistant?.maxGapMs,v.scan.assistant?.gapAtMs,v.scan.assistant?.firstSecondActiveMs,qualityName(v),
+  !v.scan.required?'':quality(v)==='pending'?'待核':joint(v)?'是':'否',missedDetail(v)?'是':'',generic(v)?'是':'',
+  ({confirmed:'已确认',suggested:'初筛待核'})[contentLoss(v)]||'',frameEvidence(v).idle,frameEvidence(v).frame])]
 }

@@ -20,7 +20,7 @@ public final class AnswerSources {
                        int clipMs,int durationMs,Signal customer,Signal assistant,String channel,boolean cut,
                        String evidence,boolean ready,String notice){}
     record Input(String id,String sample,String fingerprint,Sample.Spec spec,String lang,Source source,
-                 String status,String caller,String assistant,int durationMs,boolean reported,boolean permitted,
+                 String status,String caller,String assistant,String mixed,int durationMs,boolean reported,boolean permitted,
                  String captureEnd){}
     record Checked(Scan scan,Input input,RecordedTracks tracks){}
 
@@ -30,6 +30,10 @@ public final class AnswerSources {
             "请一次选择 1 至 "+limit+" 个不同的通话");
     }
     public List<Scan> scan(List<String> ids){return inspect(ids,false);}
+    public boolean uniqueSource(Scan scan){
+        return scan.source()!=null&&db.queryForObject(
+                "SELECT COUNT(*) FROM vl_label_case WHERE sample_id=?",Integer.class,scan.sample())==1;
+    }
     List<Scan> inspect(List<String> ids,boolean strict){
         validate(ids,24);
         var inputs=load(ids);
@@ -45,9 +49,9 @@ public final class AnswerSources {
         validate(Collections.singletonList(id),1);
         return read(id,load(List.of(id)).get(id));
     }
-    private Map<String,Input> load(List<String> ids){
+    Map<String,Input> load(List<String> ids){
         var all=db.query("""
-                SELECT r.id,r.status,r.caller,r.assistant,r.result->>'$.durationMs' duration_ms,
+                SELECT r.id,r.status,r.caller,r.assistant,r.mixed,r.result->>'$.durationMs' duration_ms,
                   LENGTH(TRIM(COALESCE(r.result->>'$.answer',''))) > 0 AND JSON_TYPE(r.result->'$.answer')='STRING' reported,
                   s.id sid,s.fingerprint,s.spec,c.annotation_id,c.version,c.position_no,c.start_ms,c.end_ms,
                   CASE WHEN s.spec->>'$.rule' LIKE '%"captureReply":true%' THEN
@@ -64,7 +68,7 @@ public final class AnswerSources {
                     Json.read(rs.getString("spec"),Sample.Spec.class),rs.getString("lang"),
                     new Source(rs.getString("annotation_id"),rs.getInt("version"),rs.getInt("position_no"),
                             rs.getInt("start_ms"),rs.getInt("end_ms")),rs.getString("status"),
-                    rs.getString("caller"),rs.getString("assistant"),rs.getInt("duration_ms"),
+                    rs.getString("caller"),rs.getString("assistant"),rs.getString("mixed"),rs.getInt("duration_ms"),
                     rs.getBoolean("reported"),rs.getBoolean("permitted"),
                     Objects.toString(rs.getString("capture_end"),"").replace("label.capture.","")),ids.toArray());
         var inputs=new HashMap<String,Input>();
@@ -80,7 +84,10 @@ public final class AnswerSources {
                 x==null?0:x.spec().durationMs(),x==null?0:x.durationMs(),null,null,"UNAVAILABLE",false,"",false,reason);
         return new Checked(scan,x,null);
     }
-    private Checked read(String id,Input x){
+    private Checked read(String id,Input x){return read(id,x,null);}
+    // 只读概览允许复用已核验的声音测量，提交、预览、人工复核始终重读完整音轨。
+    record Measurement(Signal customer,Signal assistant){}
+    Checked read(String id,Input x,Measurement measured){
         if(x==null||!x.permitted())return unavailable(id,null,"",false,false,"未找到唯一语种且允许评测的标注回放");
         String action="";
         boolean required=false,extended=false;
@@ -97,10 +104,14 @@ public final class AnswerSources {
             });
             require("DONE".equals(x.status())&&x.caller()!=null&&x.assistant()!=null,"未完成双轨采集");
             require(x.source().toMs()-x.source().fromMs()==x.spec().durationMs(),"标注选区与用例时长不符");
-            var tracks=RecordedTracks.read(audio,x.spec(),x.caller(),x.assistant(),x.durationMs());
-            tracks.checkPadding();
-            var q=Signal.of(tracks.clip());
-            var a=Signal.of(tracks.assistant());
+            RecordedTracks tracks=null;
+            if(measured==null){
+                tracks=RecordedTracks.read(audio,x.spec(),x.caller(),x.assistant(),x.durationMs());
+                tracks.checkPadding();
+                measured=new Measurement(Signal.of(tracks.clip()),Signal.of(tracks.assistant()));
+            }
+            var q=measured.customer();
+            var a=measured.assistant();
             String channel=a.audible()?(x.reported()?"BOTH":"AUDIO_ONLY"):(x.reported()?"TEXT_ONLY":"NO_AUDIO");
             String token=Json.digest(Arrays.asList("answer-v1",id,x.sample(),x.fingerprint(),x.spec().clips(),x.spec().rule(),
                     x.caller(),x.assistant(),x.durationMs(),x.lang(),x.source()));

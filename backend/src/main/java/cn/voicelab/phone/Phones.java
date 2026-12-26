@@ -24,7 +24,7 @@ public class Phones {
     }
 
     public Live answer(Target target,Timeline log,BooleanSupplier stopped) {
-        try(Session engine=connections.open(target,log,"",stopped); Receiver server=new Receiver(cfg,false,engine,log,stopped,"")){
+        try(Session engine=connections.open(target,log,"",stopped); Receiver server=new Receiver(cfg,false,engine,log,stopped,"",log.trace)){
             server.serve();
             return new Live(server.caller.samples(),server.assistant.samples(),server.lag());
         }catch(IOException e){throw new Problem("来电监听端口不可用，请检查 SIP 和 RTP 设置");}
@@ -36,7 +36,7 @@ public class Phones {
         Session engine=connections.open(target,events,instruction,stopped);
         Receiver receiver;
         String callKey=Sip.nonce();
-        try {receiver=new Receiver(cfg,true,engine,events,stopped,callKey);}
+        try {receiver=new Receiver(cfg,true,engine,events,stopped,callKey,log.trace);}
         catch(IOException e){engine.close();throw new Problem("本机 SIP/RTP 端口被占用");}
         FutureTask<Void> inbound=new FutureTask<>(()->{
             try(receiver;engine){ receiver.serve();return null; }

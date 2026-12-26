@@ -1,0 +1,12 @@
+.trialTabs {display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--line);margin:0 0 18px}
+.trialTabs a {display:inline-flex;align-items:center;gap:8px;padding:9px 4px 11px;color:var(--sub);font-weight:550;border-bottom:3px solid transparent;margin-bottom:-1px}
+.trialTabs a[aria-current],.trialTabs a:hover {color:var(--accent);border-color:var(--brand);text-decoration:none}
+.trialStamp {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;color:var(--blue);background:var(--ice);border-radius:12px;margin-bottom:16px}
+.trialStamp span {font-size:13px;white-space:nowrap}
+.trialHistory,.trialForm {display:grid;gap:12px}
+.trialEntry {display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px}
+.trialEntry:hover {background:var(--soft);text-decoration:none}
+.trialEntry span,.trialStamp strong {overflow-wrap:anywhere}
+.trialForm select {width:100%;max-width:100%}
+#validationBody {min-width:0}
+#validationBody .panel {min-width:0}

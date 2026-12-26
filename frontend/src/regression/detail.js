@@ -1,5 +1,6 @@
 import {app,$,main,actions,go,button,link,empty,api,title,chip,esc,state,dialog,modal,rows,busy,toast} from '../ui.js'
 import {plansPath,runsPath,money,stamp,badge,planFacts,planName,origin,runName,reportsUrl} from './shared.js'
+import {decisionPanel,scopeBadge} from '../analysis/decision/index.js'
 import {regTable} from './dashboard.js'
 import {bindPlan,bindRound,permitView} from './commands.js'
 import {controls} from '../tasks/controls.js'
@@ -106,12 +107,13 @@ function perPair(pair,i,id,version,taskIndex){
  const shared=r.rows.filter(x=>x.calls.every(v=>v?.status==='DONE'&&v.hit!=null))
  const baselineHits=shared.filter(x=>x.calls[0].hit).length,candidateHits=shared.filter(x=>x.calls[1].hit).length
  return `<article class="panel pad regPair"><div class="spread"><h3>${esc(c.system)}</h3>
- ${badge(r.rows.length<20&&c.decision.endsWith('通过')&&c.decision!=='不通过'?'小样检查':c.decision)}</div>
+ ${badge(scopeBadge(r.scopeAnalysis?.columns[1],c.decision))}</div>
  <p>完成 ${c.completed} / ${c.planned} · ${recognitionOnly(c)?'原话识别，不计时序':`共同有效首声 ${r.commonTurns} 个话轮 · 时序达标 ${timingCount(c)}`}</p>
  ${c.asrPlanned?`<p>${c.commonAsr==null?'此版报告未记录字符统计，可到识别结果查看':c.commonAsr?`共同可判识别题 ${c.commonAsr} 题次 · 字符错误率从 ${errorRate(baseline,true)} 到 ${errorRate(c,true)}`:'缺少共同可判的识别终稿'}</p>`:''}
  <p>独立输入达标 ${c.worstPass} / ${c.inputs} · 最低要求 ${r.gate.passPct}% · 至少 ${r.gate.minInputs} 个独立输入</p>
  <p>${shared.length?'共同可判 '+shared.length+' 题次 · 基线命中 '+baselineHits+' · 候选命中 '+candidateHits:'两版没有共同可判的文字'}${c.judged?' · 候选文字命中 '+c.hit+' / '+c.judged:''}</p>
  <p class="small">${esc([...c.blocks,...c.pending].join('、')||'达到当前设定条件')}</p>
+ ${r.scopeAnalysis?decisionPanel(r.scopeAnalysis):'<p class="hint">旧报告未保存分栏依据。保留原有结论。</p>'}
  <div class="buttons">${issues.filter(([,n])=>n).map(([k,n])=>link(href+'/'+k,(k==='failed'?'失败':k==='manual'?'听评异常':k)+' '+n,null,'findingLink')).join('')}
  ${link(href,'查看同题报告','arrow','text')}${app.regressionEnabled&&app.admin&&task?.state==='COMPLETED'?button('regBaseline:'+task.index+'-'+c.line.slot,'设为下轮基线',null,'text'):''}</div></article>`
 }
@@ -121,7 +123,7 @@ function resultBox(data,report,version){
  return `<section class="panel pad"><div class="spread"><h2>${esc(report.signal)}　${badge(report.decision)}</h2>
  <div class="buttons"><select aria-label="报告修订" id="regReportVersion">${history.map(x=>`<option value="${x.version}" ${x.version===version?'selected':''}>报告 r${x.version} · ${stamp(x.created)}</option>`).join('')}</select>
  ${app.admin?button('regRecompute','按最新听评重算','repeat','text'):''}</div></div>
- <div class="regNumbers">${[['新增退步',report.regressed],['修复',report.fixed],['听评异常',report.manual],['待核',report.unknown],['新增通数',report.total]].map(([k,n])=>`<div><span>${k}</span><strong>${report.pairs.length||k==='新增通数'?n:'—'}</strong></div>`).join('')}</div>
+ <div class="regNumbers">${[['原规则新增退步',report.regressed],['原规则修复',report.fixed],['听评异常',report.manual],['待核',report.unknown],['新增通数',report.total]].map(([k,n])=>`<div><span>${k}</span><strong>${report.pairs.length||k==='新增通数'?n:'—'}</strong></div>`).join('')}</div>
  <p>${report.small?'小样仅作回归检查。':''}${report.pairs.length?((report.affected!=null?'合计 '+report.affected+' 个异常题次（去重），其中严重错误 '+report.severe+' 个。':'')+'各项分候选统计，自动结论未经过人工验收。'):'采集结束，请检查原始结果。'}</p>
  <p class="small">预留 ${money(d.estimate)} · 实报 ${money(report.cost)} · 已上报 ${report.charged} / ${report.total} 通 · 未上报 ${report.total-report.charged} 通</p>
  ${app.regressionEnabled&&!report.pairs.length&&data.tasks[0].status==='COMPLETED'&&app.admin?button('regBaseline:0-A','将本次结果设为基线','target','primary'):''}

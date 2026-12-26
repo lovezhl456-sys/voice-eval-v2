@@ -2,6 +2,10 @@ import {api,dialog,modal,chip,busy,fail,toast,esc,options,date,statuses} from '.
 import {batchCases} from '../../labeling/batch-cases.js'
 import {download} from '../../shared/export.js'
 import {chooseRetest} from './follow-up.js'
+import {bindChecklist,checklistFields,explain} from './checklist.js'
+import {performanceTable} from './performance.js'
+import {holdoutNote} from '../../shared/holdout.js'
+import {choices,qualityTable} from './quality.js'
 import {timingBorder,recognizer,altStatus,candidate,unique,running,resumable,opinions,categories,machine,correctTime,exportRows,comparable,disagreed} from './data.js'
 
 const short=t=>esc(t?.slice(0,12)||'未启用')
@@ -10,6 +14,7 @@ const taskLabel=t=>recognizer(t)+' '+short(t.asr)+(t.judge?' · 内容 '+short(t
 const on=(key,fn)=>{const b=modal.querySelector(key);if(b)b.onclick=()=>busy(b,fn)}
 const fmt=r=>'v'+r.version+' · '+esc(r.reviewer)+' · '+date(r.created)
 const versions=v=>v.reviews.map(r=>`<article class="ansRecord"><b>${esc(opinions[r.decision])}　${fmt(r)}</b>
+  ${r.checklist?'<p>'+explain(r.checklist)+'</p>':''}
   <p>${esc(r.note||'未填说明')}</p><small>${r.task?'参考核对记录 '+short(r.task)+(r.otherTask?'、'+short(r.otherTask):''):'按原声复核'}${r.evidence===v.scan.evidence?'':' · 依据已变'}</small></article>`).join('')
 
 export function historyOf(v){
@@ -28,6 +33,8 @@ export function historyOf(v){
   }).join('')||'<p>尚未使用本机模型</p>'}</section>`)
 }
 
+// 只在当前页会话的内存里保留草稿，按原声依据隔离；不把姓名和复核意见写入浏览器存储。
+const opinionsInProgress=new Map()
 export function review(v,desk){
  let base=v.reviews[0]?.version||0
  const seen=v.complete?.id||null,other=v.other?.id||null
@@ -38,14 +45,47 @@ export function review(v,desk){
   <p>${esc(v.text?.customer.text||'客户原声请见录音')}<br>${esc(v.text?.assistant.text||'请据实际播报核对')}</p>
   <audio controls preload="metadata" aria-label="复核时重听实播" src="./api/audio/${esc(v.take.mixed||v.take.assistant)}"></audio>
   <label>复核人<input name="reviewer" required maxlength="80" value="${esc(desk.reviewer||'')}" autocomplete="off" placeholder="姓名或工作代号"></label>
-  <label>只看实际听到的回答<select name="decision" required>${options({'':'选择复听结论',...opinions},'')}</select></label>
+  <label>只看实际听到的回答<select name="decision" required>${options({'':'选择复听结论',...choices},'')}</select></label>
+  <p class="small">请核对对象、最后补充的条件和每一问。只在确需更多信息时选必要澄清。录音不完整又无法确认的选无法判断。</p>
   <label>说明（选填）<textarea name="note" rows="3" maxlength="800" placeholder="例如，关键数字听错、只录到开头或需要前文"></textarea></label>
+  ${checklistFields}
   <div id="ansRevision"></div>
   <div class="buttons end"><button type="button" data-act="close">取消</button><button class="primary">另存为 v${base+1}</button>
   ${desk.hasNext(v)?'<button type="submit" name="advance">保存并看下一通</button>':''}</div>
  </form>`)
  const form=modal.querySelector('#answerOpinion'),submit=form.querySelector('.primary')
+ const checklist=bindChecklist(form)
  const advance=form.querySelector('[name=advance]')
+ const key=[desk.job.id,v.id,v.scan.evidence].join('~')
+ const draft=opinionsInProgress.get(key)
+ let committed=false,edited=!!draft
+ const sound=form.querySelector('audio')
+ const cue=draft?.position??desk.playhead?.(v)
+ if(cue!=null)sound.addEventListener('loadedmetadata',()=>{if(Number.isFinite(cue)&&cue>=0&&cue<sound.duration*1000)sound.currentTime=cue/1000},{once:true})
+ function retain(){
+  if(committed||!edited)return
+  const locked=draft&&submit.hidden
+  opinionsInProgress.set(key,{base:locked?draft.base:base,seen:locked?draft.seen:seen,other:locked?draft.other:other,fields:Object.fromEntries(new FormData(form)),checklist:checklist.value(),position:Math.round(sound.currentTime*1000)})
+ }
+ form.addEventListener('input',()=>{edited=true;retain()})
+ form.addEventListener('change',()=>{edited=true;retain()})
+ form.addEventListener('click',e=>{if(e.target.closest('[data-mark],[data-unmark]')){edited=true;retain()}})
+ modal.addEventListener('close',()=>{sound.pause();retain()},{once:true})
+ const hint=document.createElement('p')
+ hint.className='small';hint.textContent='未保存的意见仅在此页面中暂存，刷新或关闭浏览器页面后清除。'
+ form.querySelector('.buttons.end').before(hint)
+ if(draft){
+  for(const field of ['reviewer','decision','note'])form.elements.namedItem(field).value=draft.fields[field]||''
+  checklist.restore(draft.checklist)
+  hint.textContent='已恢复本页未提交的复核草稿。'
+  if(draft.base!==base||draft.seen!==seen||draft.other!==other){
+   submit.hidden=true
+   if(advance)advance.hidden=true
+   const box=form.querySelector('#ansRevision')
+   box.innerHTML='<p role="alert">意见版本或初筛依据已更新，请先核对草稿与最新记录。</p>'+versions(v)+'<button type="button">已核对，继续编辑</button>'
+   box.querySelector('button').onclick=()=>{box.replaceChildren();submit.hidden=false;if(advance)advance.hidden=false;retain();submit.focus()}
+  }
+ }
  form.onsubmit=e=>{
   e.preventDefault()
   if(submit.hidden||submit.disabled)return
@@ -53,9 +93,10 @@ export function review(v,desk){
   if(advance)advance.disabled=true
   busy(submit,async()=>{
    const data=Object.fromEntries(new FormData(form))
-   const body={...data,version:base,run:v.id,evidence:v.scan.evidence,task:seen,otherTask:other}
+   const body={...data,version:base,run:v.id,evidence:v.scan.evidence,task:seen,otherTask:other,checklist:checklist.value()}
    try{
     const r=await api('answers/review',body)
+    committed=true;opinionsInProgress.delete(key)
     if(!desk.alive())return
     desk.reviewer=data.reviewer
     if(form.isConnected)modal.close()
@@ -199,7 +240,8 @@ export function start(calls,desk){
  }
 }
 
-export function compare(calls,archive){
+export function compare(calls,desk){
+ const {archive}=desk
  const sides=[...new Set(calls.map(v=>v.side))].sort()
  const count=(a,fn)=>a.filter(fn).length
  const metric=(name,fn)=>`<tr><td>${name}</td>${sides.map(s=>`<td>${count(calls.filter(v=>v.side===s),fn)}</td>`).join('')}</tr>`
@@ -211,7 +253,19 @@ export function compare(calls,archive){
  const common=aligned.flat()
  const pairedN=aligned.length
  const topic=v=>machine(v)==='OFF_TOPIC'
- dialog('回答核对汇总',`<section id="ansSummary"><p class="hint">${archive?'只读实录':'本次筛选'} · ${calls.length} 通 · ${new Set(calls.map(v=>v.pair.n)).size} 个题次。各行可交叉，缺证据不计作直接回应。</p>
+ const knownMiss=v=>v.scan.required&&machine(v)&&['PARTIAL','GENERAL','OFF_TOPIC'].includes(v.human?.decision)
+ const overlooked=v=>knownMiss(v)&&['DIRECT','CLARIFY'].includes(machine(v))
+ const subsets=[]
+ const open=(rows,label)=>rows.length?
+  `<button type="button" class="ansDrill" title="回听这 ${rows.length} 通" data-subset="${subsets.push(rows)-1}">${esc(label)}</button>`:label
+ const quality=qualityTable(calls,sides,open),performance=performanceTable(calls,sides,open)
+ const sections={...(quality?{quality:'回答质量'}:{}),audit:'初筛与复听',...(performance?{performance:'准备与播报'}:{})}
+ dialog('回答核对汇总',`<section id="ansSummary"><div class="ansSections"><div class="tabs">
+  ${Object.entries(sections).map(([key,name])=>`<button type="button" data-panel="${key}">${name}</button>`).join('')}
+  </div><span class="small">${archive?'只读实录':desk.partial?'本页筛选':'当前筛选'} · ${new Set(calls.map(v=>v.pair.n)).size} 题次 · ${calls.length} 通</span></div>
+  ${quality?'<div data-summary="quality">'+quality+holdoutNote(desk.job.cohort)+'</div>':''}
+  <div data-summary="audit">
+  <h3>声音、转写与初筛</h3>
   <table><thead><tr><th>按通数统计</th>${sides.map(s=>'<th>'+esc(s)+'</th>').join('')}</tr></thead>
   <tbody>${metric('要求回答',v=>v.scan.required)}${metric('未检出持续声音',v=>['TEXT_ONLY','NO_AUDIO'].includes(v.scan.channel))}
   ${metric('疑似截尾或到上限',v=>v.scan.cut)}${metric('已有初筛',v=>!!machine(v))}
@@ -221,16 +275,42 @@ export function compare(calls,archive){
   ${metric('两路均有转写',v=>!!v.other)}${metric('两路文字有差异',v=>v.different)}
   ${metric('同版模型 · 两种转写分类不同',v=>v.conflict)}${metric('其中忽略格式后文字一致',v=>v.conflict&&!v.different)}${metric('两路均提示疑似跑题',v=>v.sameJudge&&machine(v)==='OFF_TOPIC'&&altStatus(v)==='OFF_TOPIC')}
   ${archive?'':metric('人工已复核',v=>!!v.human)+metric('人工判答非所问',v=>v.human?.decision==='OFF_TOPIC')+
-    metric('有主表初筛且人工听到回答',comparable)+metric('其中人工与主表初筛不同',disagreed)}</tbody></table>
+    metric('有主表初筛且人工听到回答',comparable)+metric('其中人工与主表初筛不同',disagreed)+
+    metric('有初筛，人工判漏答、泛答或跑题',knownMiss)+
+    '<tr><td>其中初筛为回应或追问 · 漏检线索</td>'+sides.map(s=>{
+      const rows=calls.filter(v=>v.side===s&&knownMiss(v)),misses=rows.filter(overlooked)
+      return '<td>'+(rows.length?open(misses,misses.length+' / '+rows.length):'—')+'</td>'
+    }).join('')+'</tr>'}</tbody></table>
   ${sides.length===2?`<h3>同一题次两版均有初筛 · ${pairs.length} 对</h3>
     <p>转写和内容模型版本相同的有 ${pairedN} 对${pairs.length===pairedN?'。':'，其余 '+(pairs.length-pairedN)+' 对不作对比。'}</p>
     ${pairedN?`<p>仅看共同分母。${sides.map(s=>s+' 版被提示疑似跑题 '+count(common,v=>v.side===s&&topic(v))+' 通').join('，')}。
       两版都提示 ${count(aligned,([a,b])=>topic(a)&&topic(b))} 对，仅 A 版 ${count(aligned,([a,b])=>topic(a)&&!topic(b))} 对，仅 ${sides[1]} 版 ${count(aligned,([a,b])=>!topic(a)&&topic(b))} 对。重复题次不可视为独立原声。</p>`:'<p>当前筛选没有可比的完整配对。</p>'}`:''}
   ${!archive&&calls.some(v=>v.human)?'<p class="small">人工意见取同一录音的最新一版，与当前主表初筛核对。未听到回答的意见不参与分类比较。复听时可能已看过机器建议，不能据此推算准确率。</p>':''}
   <p class="small">同一通有两路初筛时，主表按 Qwen3-ASR 统计。仅在内容模型版本相同时比较两路意见，不作为独立投票。初筛只判断已听到的内容是否切题，不核实事实。接近录音末尾 480 ms 仍有持续声音时，提示留意截尾。导出省略原声、题名、转写、备注和人员信息。</p>
-  <div class="buttons end"><button type="button" data-act="close">关闭</button>${!archive&&calls.some(v=>v.scan.required)?'<button type="button" id="ansRetestOpen">用筛选题复测</button>':''}
+  </div>
+  ${performance?'<div data-summary="performance">'+performance+'</div>':''}
+  <div class="buttons end ansSummaryActions">${!archive&&calls.some(v=>v.scan.required)?'<button type="button" id="ansRetestOpen">用筛选题复测</button>':''}
   <button id="ansCsv" class="primary">导出当前 ${calls.length} 通脱敏表</button></div>
- </section>`)
- on('#ansRetestOpen',()=>chooseRetest(calls))
+ </section>`,'ansSummaryDialog')
+ const tabs=modal.querySelectorAll('[data-panel]')
+ const show=selected=>{
+  for(const panel of modal.querySelectorAll('[data-summary]'))panel.hidden=panel.dataset.summary!==selected
+  for(const tab of tabs){
+   tab.classList.toggle('selected',tab.dataset.panel===selected)
+   tab.setAttribute('aria-pressed',String(tab.dataset.panel===selected))
+  }
+  modal.scrollTop=0
+ }
+ for(const tab of tabs)tab.onclick=()=>show(tab.dataset.panel)
+ show(Object.keys(sections)[0])
+ for(const b of modal.querySelectorAll('[data-subset]')){
+  const items=subsets[Number(b.dataset.subset)]
+  b.onclick=()=>{
+   if(!items.length||!desk.alive())return
+   modal.close()
+   desk.filterTo(items)
+  }
+ }
+ on('#ansRetestOpen',()=>chooseRetest(calls,desk.job))
  on('#ansCsv',()=>download('回答复核-'+calls.length+'通',exportRows(calls),true))
 }

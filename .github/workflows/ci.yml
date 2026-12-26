@@ -81,11 +81,16 @@ jobs:
           node tests/quality/replay.mjs
           node tests/timing-ui.cjs
           node tests/answer-ui.cjs
+          node tests/answers/return.cjs
+          node tests/regression/holdout-start.mjs
           node tests/quality/desktop.cjs
           node tests/quality/bridge.cjs
           node tests/workspace.cjs
           node tests/microphone.cjs
           node tests/decisions.mjs
+          node tests/issues.mjs
+          node tests/validation/contracts.mjs
+          node tests/validation/browser.cjs
           node tests/convenience.cjs
           node tests/operations.mjs
           node tests/model-wait.mjs

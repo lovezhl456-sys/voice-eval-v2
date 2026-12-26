@@ -58,6 +58,7 @@ final class Measurements {
         }
         var end=ReplyCapture.end(at,sample.spec().durationMs(),last,active,pending);
         if(end==null)return false;
+        if(end==ReplyCapture.End.LIMIT)log.trace.truncate(at+FRAME_MS);
         log.record(new Timeline.Event(at+FRAME_MS,"label.capture."+end.name(),end.note));
         return true;
     }
@@ -76,7 +77,7 @@ final class Measurements {
     }
 
     void output(short[] y,int at){
-        if(level(y)<100) return;
+        if(log.outputLevel(y)<100) return;
         if(labeled!=null)labeled.voiced(at);
         if(window!=null)window.voiced(at);
         if(first<0){first=at;log.record(new Timeline.Event(at,"output.first","收到首个有效声音"));}
@@ -84,7 +85,10 @@ final class Measurements {
         if(previous)oldEnd=at+FRAME_MS;
         else {
             if(second>=0 && after<0){after=at;log.record(new Timeline.Event(at,"output.next","后续回答起声"));}
-            if(voices[index]<0)voices[index]=at;
+            if(voices[index]<0){
+                log.trace.unassignedVoice(at);
+                voices[index]=at;
+            }
         }
         last=at;
     }
@@ -94,6 +98,9 @@ final class Measurements {
     }
 
     Observation result(int duration,int lag,String error) {
+        return score(duration,lag,error).traced(log.trace.snapshot());
+    }
+    private Observation score(int duration,int lag,String error) {
         if(labeled!=null)return labeled.finish(duration,lag,error,String.join(" / ",texts("asr.final")),
                 String.join(" / ",texts("answer")));
         if(window!=null)return window.finish(duration,lag,error,String.join(" / ",texts("asr.final")),

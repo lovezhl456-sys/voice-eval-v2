@@ -1,4 +1,6 @@
 import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,reset,api,busy,rows,millis,date,modes} from '../ui.js'
+import {decisionPanel,scopeBadge} from './decision/index.js'
+import {timingScatter,bindScatter} from './decision/scatter.js'
 import {exportReport} from './share.js'
 import {errorRate,recognitionOnly,reportColumns,timingCount} from '../shared/asr-metrics.js'
 import {letters,focusPanel,focusControls,matchesIssue,note,retrySelected} from './findings.js'
@@ -25,6 +27,7 @@ function invalidate(message='条件已修改，请重新生成报告后再保存
  $('#matrix h2').textContent='旧报告 · 请重新生成'
  $('#matrix fieldset').disabled=true
  for(const control of main.querySelectorAll('#rowPanel button,#rowPanel select,#rowPanel input,.candidate button'))control.disabled=true
+ for(const view of main.querySelectorAll('#matrix .dsPanel,#matrix .dsPlot'))view.inert=true
  if($('#suiteFilter'))$('#suiteFilter').disabled=true
 }
 function linkedPair(){
@@ -189,6 +192,8 @@ function render(before){
  const counts=[...new Set(c.map(v=>v.inputs))]
  const distinct=result.revision&&result.compatible&&counts.length===1?' · '+counts[0]+' 个独立输入':''
  const scope=textOnly&&!timing?'原话识别':scopes[result.gate.assessment]||'旧版规则'
+ const analysis=result.scopeAnalysis
+ const assessed=c.map((v,i)=>({...v,decision:i&&analysis?scopeBadge(analysis.columns[i],v.decision):v.decision}))
  const policy=hearingModes[result.gate.hearingPolicy]||'历史快照仅供查看'
  $('#matrix').innerHTML=`<section class="panel pad">
  <div class="spread"><h2>${saved==='automatic'?'自动回归报告':saved?'验收快照':'同题报告'} · ${result.rows.length} 个题次${distinct}</h2>
@@ -204,9 +209,12 @@ function render(before){
  ${asr?`<p class="small">${c[0].commonAsr==null?'该快照未记录字符统计。':`共同可判识别题 ${c[0].commonAsr} 题次。字符错误率按字符编辑总数除以参考总字数计算，未出终稿的题单列。`}</p>`:''}
  ${!result.compatible||!textOnly&&!result.commonTurns?`<p class="hint">${result.demo?'离线示例只验证流程。':!result.compatible?'采集口径或线路有差异，只展示观察结果。':'没有共同有效话轮，暂不判断速度优劣。'}</p>`:''}
  ${!saved?`<label>单独查看题组<select id="suiteFilter">${options({'':'全部题组',...Object.fromEntries(result.suites.map(k=>[k,k]))},result.suite)}</select></label>`:''}
- ${focusPanel(result)}
+ ${analysis?decisionPanel(analysis):'<p class="hint">此记录未保存分栏依据，仅展示原规则结果。</p>'}
+ ${timingScatter(analysis)}
+ <p class="small">以下退步、修复与验收门槛均沿用原规则，执行失败可能同时计入原规则退步。</p>
+ ${focusPanel({...result,columns:assessed})}
  <div class="table-wrap"><table class="matrix"><thead><tr><th>比较项</th>${c.map((v,i)=>`<th>${letters[i]} · ${esc(v.system)}<p>${esc(v.title)}</p></th>`).join('')}</tr></thead><tbody>
- ${metric('验收',v=>chip(v.decision,v.decision==='通过'?'green':v.decision==='不通过'?'red':'blue'))}
+ ${metric('验收 · 原规则',(v,i)=>chip(assessed[i].decision,assessed[i].decision==='通过'?'green':v.decision==='不通过'?'red':'blue'))}
  ${metric('理由', (v,i)=>i?esc([...v.blocks,...v.pending].join('、')||'本次条件均满足'):'—')}
  ${metric('原计划 / 本次范围',v=>v.original+' / '+v.planned)}
  ${metric('完成 / 失败 / 缺测',v=>v.completed+' / '+v.failed+' / '+v.missing)}
@@ -215,7 +223,7 @@ function render(before){
  ${textOnly?'':metric(asr?'时序达标 / 时序题':'时序达标 / 计划通数',(_,i)=>timingCount(c[i]))}
  ${metric('达标 / 待核',v=>v.scope==='V8'?'历史口径':v.good+' / '+v.unknown)}
  ${metric('每遍均达标 / 独立输入',v=>v.scope==='V8'?'—':v.worstPass+' / '+v.inputs)}
- ${metric('退步 / 修复',(v,i)=>i&&v.scope!=='V8'?v.regressed+' / '+v.fixed:'—')}
+ ${metric('原规则退步 / 修复',(v,i)=>i&&v.scope!=='V8'?v.regressed+' / '+v.fixed:'—')}
  ${textOnly?'':metric('共同首声 P95',v=>millis(v.p95))}
  ${textOnly?metric('严重错误',v=>v.severe):metric('抢答 / 严重错误',v=>v.scope==='V8'?'—':v.early+' / '+v.severe)}
  ${metric('复听通数 / 平均自然度',v=>v.reviewed+' / '+show(v.rating?.toFixed(1)))}
@@ -234,6 +242,7 @@ function render(before){
  ${c.map((v,i)=>`<p>${letters[i]} · ${esc(v.line.job)} / ${esc(v.line.slot)} · 线路指纹 ${esc(v.route.slice(0,12))}</p>`).join('')}
  <p>相同原声、顺序、间隔、模式、指令与编码按一个独立输入取最差结果。修改预期文字不会增加样本数。严重错误始终阻断。题组切换会重新计算。完整脱敏报告可离线打开，包含所有题次。CSV 与 JSON 的明细使用下方筛选，保留所有版本。旧报告未提供的指标不用于放行。费用只认目标主动上报的增量。阶段耗时为已成功返回的 HTTP 请求按通取均值再平均。JVM 堆按 500 ms 采样，不含外部模型进程。</p></details>
  </section>${focusControls(result,candidate,filter,needle)}`
+ bindScatter($('#matrix'),i=>actions.isolate(i+'-'))
  if($('#suiteFilter'))$('#suiteFilter').onchange=e=>{const next={...query,suite:e.target.value};busy(null,()=>renderQuery(next))}
  $('#changeFilter').onchange=e=>{filter=e.target.value;page=0;draw()}
  $('#candidateFilter').onchange=e=>{candidate=+e.target.value;page=0;draw()}
@@ -263,7 +272,9 @@ function draw(){
  const rowHtml=row=>`<tr><td class="name"><span class="matrixNo">${rowNumbers.get(row)}.</span> ${esc(row.title)}<p>${esc(row.suite)} · 第 ${row.round} 遍</p></td>${cols.map(({i})=>{
   const v=row.calls[i]
   if(!v)return '<td>缺测</td>'
-  return `<td>${chip(i?row.changes[i]:note(v),row.changes[i]==='退步'?'red':'')}${i?'<small>'+esc(note(v))+'</small>':''}
+  const behavior=i?result.scopeAnalysis?.columns[i]?.items[rowNumbers.get(row)-1]:null
+  const explanation=behavior?'<small>行为'+esc(behavior.change)+(behavior.reason?' · '+esc(behavior.reason):'')+'</small>':''
+  return `<td>${chip(i?(behavior?'原规则 · ':'')+row.changes[i]:note(v),row.changes[i]==='退步'?'red':'')}${explanation}${i?'<small>'+esc(note(v))+'</small>':''}
   <p>${v.hit==null?'不可判':v.hit?'命中':'未命中'} · ${v.waits.map(millis).join(' / ')||'—'}</p>
   ${v.id?link((v.verdict==='V8'?'detail/':'calls/')+v.id,'复听','ear','text'):''}</td>`
  }).join('')}</tr>`

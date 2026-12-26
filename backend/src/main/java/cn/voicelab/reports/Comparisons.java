@@ -110,6 +110,9 @@ public class Comparisons {
         result.put("baselineCount",firstBatch.items().size());result.put("followUpCount",linked?second.items().size():null);
         result.put("excluded",Math.max(0,excluded));result.put("local",local);
         result.put("revision",Json.digest(result));
+        // 仅由现有行和只读来源派生的解释层不改变原版冻结或回归重算签名。
+        var analysis=DecisionScope.compare(batches,rows,linked,compatible,gate.timingOnly());
+        if(analysis!=null)result.put("scopeAnalysis",analysis);
         return result;
     }
 

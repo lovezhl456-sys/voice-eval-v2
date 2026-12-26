@@ -82,6 +82,7 @@ final class RealtimeStatus {
                 if(!waiting)return;
                 if(++quiet==2){
                     log.preparing("");
+                    log.trace.elapsed("setup","idle","local",elapsed);
                     log.add("realtime.idle","上通已释放，通话前等待 "+TimeUnit.NANOSECONDS.toMillis(elapsed)+" ms");
                     return;
                 }

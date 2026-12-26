@@ -24,7 +24,7 @@ export async function trends(kind,id,revision){
  open=prior?.open||false
  v=prior?.v||reset()
  main.innerHTML=title('版本趋势','沿同一组题次追踪变化，点开记录可比较两版并复听。',
-  (w.plan?link('regression/plan/'+w.plan,'返回计划','back'):link('regression','回归计划','repeat'))+link('compare','对比与验收','jobs'))+
+  (w.plan?link('regression/plan/'+w.plan,'返回计划','back'):link('regression','回归计划','repeat'))+link('compare','对比与验收','jobs')+link('issues','跨批问题','jobs'))+
   '<div id="trendWindow"></div><div id="trendReport" aria-live="polite"></div>'
  await calculate(!!prior)
 }
@@ -120,7 +120,7 @@ function render(){
  ${chip(legacy()?'V8 · 仅观察':w.commonOnly?'共同子集 · 仅探索':gate.assessment==='TIMING'?'仅测时序':textOnly?'原话识别':'内容与时序',w.commonOnly?'amber':'blue')}
  ${legacy()?'':`<small>${esc(routes[p.mode]||p.mode)} · ${gate.hearingPolicy==='STRICT'?'严格听评':'覆盖听评'}</small>`}
  <select id="trSuite" aria-label="题组">${options(Object.fromEntries([['','全部题组'],...result.suites.filter(Boolean).map(k=>[k,k])]),w.suite)}</select>
- </div><div class="buttons">${button('trHtml','导出 HTML')+button('trCsv','导出 CSV')}</div></div>
+ </div><div class="buttons">${(legacy()?'':button('trIssues','按问题看','jobs'))+button('trHtml','导出 HTML')+button('trCsv','导出 CSV')}</div></div>
  ${counts>1?`<p class="small">分为 ${counts} 段，各段单独取交集。${esc(seg.reason)}</p>`:''}
  ${seg.warning?`<p class="regWarn">${esc(seg.warning)}</p>`:''}`:''
  $('#trendReport').innerHTML=summary+(seg?.planned?
@@ -288,4 +288,14 @@ function pick(version=false){
   modal.close();calculate()
  }
  refresh()
+}
+
+// 传递趋势实际纳入的版本与题次标识。问题页按采集时间重排，不把版本显示顺序当成时间。
+actions.trIssues=()=>{
+ const seg=selected()
+ if(!fresh()||!seg||legacy())return
+ const lines=seg.points.map(c=>c.point.line)
+ const runs=[...new Set(seg.rows.flatMap(r=>r.cells.map(c=>c.id).filter(Boolean)))]
+ history.pushState({issueWindow:{lines,runs}},'','#issues/window')
+ go('issues/window')
 }

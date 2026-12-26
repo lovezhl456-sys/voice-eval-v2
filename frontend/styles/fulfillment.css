@@ -1,0 +1,65 @@
+.fuRoot {min-width:0}
+.fuRoot .fuRow,.fuRoot .fuOptions {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fuRoot .fuPicker .buttons {gap:7px}
+.fuRoot .fuPicker button[aria-pressed=true] {background:var(--tint);color:var(--accent);border-color:var(--mint)}
+.fuRoot .fuPicker select {width:auto;max-width:270px}
+.fuRoot .fuRules {margin:10px 0 14px}
+.fuRoot .fuRules summary {color:var(--sub)}
+.fuRoot .fuRules b {display:inline-block;margin-left:12px;color:var(--accent);font-weight:500}
+.fuRoot .fuRules .fuColumns {padding:16px 20px;border:1px solid var(--line);border-radius:12px;margin-top:10px;background:var(--rail)}
+.fuRoot .fuRules ul {font-size:13px;color:var(--sub);padding-left:18px;margin-top:7px}
+.fuRoot .fuColumns {display:grid;grid-template-columns:minmax(0,0.95fr) minmax(0,1.12fr);gap:16px;align-items:start}
+.fuRoot .fuColumns>* {min-width:0}
+.fuRoot .fuPanel {padding:17px 19px;margin:0 0 16px}
+.fuRoot .fuPanel p {font-size:13px;line-height:1.5}
+.fuRoot .fuPanel .fuNote {font-size:12px;margin:10px 0 0}
+.fuRoot .fuPanel label {display:flex;flex-direction:row;align-items:center;gap:7px;margin:0;white-space:nowrap;font-size:13px}
+.fuRoot .fuPanel select,.fuRoot .fuPicker select {min-height:34px;padding:6px 8px;font-size:13px}
+.fuRoot .fuPanel .fuPreset {margin-top:9px}
+.fuRoot .fuOptions {margin:11px 0 0}
+.fuRoot .fuOptions select {width:auto}
+.fuRoot .fuSteps {list-style:none;margin:12px 0;padding:0 3px;max-height:clamp(255px,36vh,470px);overflow:auto;border-block:1px solid var(--line)}
+.fuRoot .fuStep {display:grid;align-items:center;grid-template-columns:22px minmax(0,1fr) auto;gap:6px;padding:5px 0}
+.fuRoot .fuStep+.fuStep {border-top:1px solid var(--line)}
+.fuRoot .fuCount {font-size:12px;color:var(--sub);background:var(--soft);border-radius:50%;display:grid;place-items:center;height:22px}
+.fuRoot .fuEdit {display:flex;text-align:left;justify-content:flex-start;white-space:normal;font-size:13px;border:none;line-height:1.45;padding:5px 3px;gap:8px}
+.fuRoot .fuEdit>span:last-child {overflow-wrap:anywhere;min-width:0}
+.fuRoot .fuEdit small {display:block;font-size:12px;margin-top:2px}
+.fuRoot .fuActor {font-weight:500;color:var(--sub);background:var(--soft);font-size:12px;padding:3px 6px;border-radius:5px;flex-shrink:0}
+.fuRoot .fuActor[data-role=客户] {color:var(--blue);background:var(--ice)}
+.fuRoot .fuActor[data-role=播出] {color:var(--accent);background:var(--tint)}
+.fuRoot .fuActor[data-role=工具] {color:var(--amber);background:var(--sand)}
+.fuRoot .fuMove {display:flex}
+.fuRoot .fuMove button {padding:2px;width:27px;min-height:30px;font-size:16px;border:0;color:var(--sub)}
+.fuRoot .fuMove button:disabled {opacity:.3}
+.fuRoot .fuMove [data-fu-remove]:hover {color:var(--red);background:var(--rose)}
+.fuRoot .fuAssessment h2 {display:flex;align-items:center;gap:9px}
+.fuRoot .fuAssessment h3 {margin:14px 0 8px}
+.fuRoot .fuSummary {color:var(--fg)}
+.fuRoot .fuMetrics {display:flex;gap:6px;background:var(--soft);border-radius:9px;padding:10px 0;margin-top:12px}
+.fuRoot .fuMetrics>div {flex:1 1 0;text-align:center}
+.fuRoot .fuMetrics>div+div {border-left:1px solid var(--line)}
+.fuRoot .fuMetrics small {font-size:12px}
+.fuRoot .fuMetrics strong {display:block;font-size:20px;margin-top:1px;font-variant-numeric:tabular-nums}
+.fuRoot .fuSavedSteps {padding-left:26px;font-size:14px;max-height:390px;overflow:auto}
+.fuRoot .fuSavedSteps li {padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.fuRoot .fuChecks {padding:0;list-style:none}
+.fuRoot .fuChecks li {display:flex;align-items:flex-start;gap:9px;font-size:14px;padding:7px 0;border-top:1px solid var(--line)}
+.fuRoot .fuChecks p {margin:2px 0 0}
+.fuRoot [data-fu-jump] {min-height:22px;padding:0 5px;font-size:12px}
+.fuRoot .fuPanel .table-wrap {scrollbar-gutter:auto}
+.fuRoot .fuPanel :is(th,td) {font-size:13px;padding:8px 9px;overflow-wrap:anywhere}
+.fuRoot .fuChanges td {max-width:150px}
+.fuRoot .fuEvents .fuRow {margin-bottom:13px}
+.fuRoot .fuEventRows {max-height:480px}
+.fuRoot .fuEventRows td {max-width:270px}
+.fuRoot .fuEventRows td:nth-child(3) {max-width:170px}
+.fuRoot .fuEventRows tr:focus td {background:var(--ice)}
+.fuRoot .fuEventRows tr {scroll-margin-block:45px}
+.fuForm p {font-size:13px}
+@media(max-width:1100px){
+ .fuRoot .fuPanel {padding:14px}
+ .fuRoot .fuColumns {gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
+ .fuRoot .fuPanel :is(th,td) {padding:7px 6px}
+ .fuRoot .fuMove button {width:24px}
+}

@@ -32,7 +32,7 @@ const modules=readdirSync(ui,{recursive:true}).filter(name=>name.endsWith('.js')
 for(const name of modules){
  const path=join(ui,name),text=readFileSync(path,'utf8')
  assert.doesNotMatch(text,/返回总导航|localhost:8080|127\.0\.0\.1:8080/)
- for(const [,target] of text.matchAll(/(?:from |new URL\()['"]([.][.\/][^'"]+?\.js)['"]/g)){
+ for(const [,target] of text.matchAll(/(?:from |new URL\(|\bimport\()['"]([.][.\/][^'"]+?\.js)['"]/g)){
   const linked=resolve(dirname(path),target)
   assert.ok(linked.startsWith(ui+'/')&&existsSync(linked),name+' 缺少依赖 '+target)
   if(!graph.has(path))graph.set(path,new Set())
@@ -48,6 +48,14 @@ assert.deepEqual([...graph.get(blind)], [join(ui,'quality/choice.js')])
 assert.ok(!graph.has(join(ui,'quality/choice.js')),'独立盲审不能读取工作台其他模块')
 assert.doesNotMatch(readFileSync(blind,'utf8'),/bootstrap|api\/audio|prelabel|vl_annotation/)
 for(const f of modules)assert.ok(seen.has(join(ui,f)),'前端入口未引用 '+f)
+// 报告入口组装内容、时间轴和判定模块。复用计算不能反向加载报告路由或弹窗。
+for(const folder of ['analysis/insights','analysis/trace','analysis/endpoint','analysis/decision','trends/issues']){
+ const prefix=join(ui,folder)+'/'
+ for(const [from,deps] of graph){
+  if(!from.startsWith(prefix))continue
+  for(const dep of deps)assert.ok(!dep.startsWith(join(ui,'analysis/report')+'/'),folder+' 反向依赖报告页面')
+ }
+}
 // 可选处理器只能走私有的本机套接字，不能依赖旧工作台、数据库或调用外部服务。
 const start=readFileSync('deploy/start.sh','utf8')
 assert.ok(start.includes('"$VOICE_LABEL_SOCKET" "$VOICE_LABEL_CONFIG" "$$"'),'预标进程须跟随 Java 启动器的 PID')

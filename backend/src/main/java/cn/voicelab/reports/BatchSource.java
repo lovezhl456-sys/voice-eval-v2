@@ -36,7 +36,11 @@ public class BatchSource {
         }
     }
     public record Batch(Line line,String title,String system,String scope,String mode,String rule,String route,
-                        long elapsed,double reserve,Map<String,Entry> items,Line basis) {
+                        long elapsed,double reserve,Map<String,Entry> items,Line basis,Map<String,DecisionScope.Origin> origins) {
+        public Batch(Line line,String title,String system,String scope,String mode,String rule,String route,
+                     long elapsed,double reserve,Map<String,Entry> items,Line basis){
+            this(line,title,system,scope,mode,rule,route,elapsed,reserve,items,basis,Map.of());
+        }
         public Batch(Line line,String title,String system,String scope,String mode,String rule,String route,
                      long elapsed,double reserve,Map<String,Entry> items){
             this(line,title,system,scope,mode,rule,route,elapsed,reserve,items,null);
@@ -82,18 +86,7 @@ public class BatchSource {
 
     // 题目指纹仍用于跨批配对。样本独立性仅由受测系统实际收到的条件决定。
     static String inputKey(Sample.Spec spec,String mode,String route,String engine){
-        String wire="DIRECT".equals(route)?"pcm":
-                "PCMA".equals(route)||"pcma".equals(spec.wire())?"pcma":"pcmu";
-        String instruction=switch(Objects.toString(engine,"")){
-            case "STREAM","CASCADE","FISH"->Objects.toString(spec.instruction(),"");
-            default->"";
-        };
-        int interval=switch(mode){
-            case "MULTI"->Math.max(320,spec.afterMs());
-            case "BARGE","BACKCHANNEL"->spec.afterMs();
-            default->0;
-        };
-        return Json.digest(List.of(spec.clips(),mode,interval,instruction,wire));
+        return cn.voicelab.library.InputIdentity.key(spec,mode,route,engine);
     }
 
     List<Batch> loadAll(List<Line> lines){
@@ -116,8 +109,9 @@ public class BatchSource {
         var data=new LinkedHashMap<String,Entry>();
         var target=new String[1];
         var reviews=ReviewEvidence.load(db,line);
+        Map<String,DecisionScope.Origin> origins=new HashMap<>();
         db.query("""
-            SELECT r.*,s.fingerprint,s.title,s.mode,s.source,s.spec,t.kind engine,v.id quick_id,v.verdict quick_verdict
+            SELECT r.*,s.fingerprint,s.title,s.mode,s.source,s.spec,s.original_no,t.kind engine,v.id quick_id,v.verdict quick_verdict
             FROM vl_run r JOIN vl_sample s ON s.id=r.sample_id LEFT JOIN vl_target t ON t.id=r.target_id
             LEFT JOIN vl_review v ON v.id=(SELECT MAX(id) FROM vl_review WHERE run_id=COALESCE(r.reused_id,r.id))
             WHERE r.job_id=? AND r.slot=? ORDER BY r.ordinal_no
@@ -142,13 +136,15 @@ public class BatchSource {
                 obs==null?0:obs.durationMs(),prior!=null,review.severe(),review.count(),review.natural(),
                 cost(obs),metrics(obs,rs.getString("source"),spec,recorded),inputKey(spec,rs.getString("mode"),plan.mode(),rs.getString("engine")),review);
             data.put(item.key(),item);
+            origins.put(item.key(),DecisionScope.origin((Integer)rs.getObject("original_no"),rs.getString("mixed")!=null,
+                    spec,item.mode(),item.metrics().containsKey("transcriptOnly")));
         },line.job(),line.slot());
         require(!data.isEmpty(),"该任务没有此版本");
         var t=targets.get(target[0]);
         return new Batch(line,plan.title(),t.name()+" · "+t.revision(),plan.scope(),plan.mode(),
                 Objects.toString(plan.rules(),"9.0"),Objects.toString(plan.routeHash(),"未知"),
                 ((Number)info.get("elapsed")).longValue(),t.config().reserve().doubleValue(),data,
-                plan.basis().isBlank()?null:new Line(plan.basis(),plan.basisSlot()));
+                plan.basis().isBlank()?null:new Line(plan.basis(),plan.basisSlot()),origins);
     }
 
     private static Map<String,Integer> metrics(Observation obs,String source,Sample.Spec spec,boolean recorded){

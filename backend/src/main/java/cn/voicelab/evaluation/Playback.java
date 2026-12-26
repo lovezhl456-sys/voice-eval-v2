@@ -29,6 +29,8 @@ public class Playback {
                          String group,boolean more) {
         if(mode.equals("DEMO")) return Recording.demo(Integer.parseInt(sample.spec().rule()),target.id());
         Timeline log=new Timeline(progress);
+        log.trace.observe(target.localAsr()?"asr":mode.equals("INBOUND")?"inbound":
+                mode.equals("DIRECT")?"direct":target.kind().equals("SIP")?"sip":"loopback");
         var m=new Measurements(sample,log,rules,target.localAsr());
         Track in=new Track(),out=new Track();
         int lag=0;
@@ -40,9 +42,17 @@ public class Playback {
                 var pcm=library.recordings(sample).getFirst();
                 require(pcm.length==sample.spec().durationMs()*16,"原声长度与确认选区不符");
                 log.preparing("");
+                log.trace.input(1);
+                var measured=log.trace.start("asr","local");
+                LocalRecognition.Transcript result=null;
                 long started=System.nanoTime();
-                var result=local.recognize(target,sample.id(),pcm,group,more,stopped);
-                long elapsed=Math.round((System.nanoTime()-started)/1_000_000.0);
+                long elapsed;
+                try{
+                    result=local.recognize(target,sample.id(),pcm,group,more,stopped);
+                    elapsed=Math.round((System.nanoTime()-started)/1_000_000.0);
+                }finally{
+                    log.trace.finish(measured,result!=null);
+                }
                 if(stopped.getAsBoolean())throw new CancellationException();
                 log.add("input.clip","本机原话识别 · 只读客户选区，不生成回复");
                 log.at(sample.spec().durationMs());
@@ -123,6 +133,7 @@ public class Playback {
             }
             short[] x=new short[SAMPLES];
             if(ended<0) {
+                if(offset==0)log.trace.input(index+1);
                 if(offset==0)log.add("input.clip","投递第 "+(index+1)+" 段录音");
                 var clip=clips.get(index);
                 x=frame(clip,offset);

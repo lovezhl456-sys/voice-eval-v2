@@ -4,8 +4,13 @@ import {selected} from './library.js'
 import {changeSummary,includeTarget,updateVersions,versionOrder} from './shared/versions.js'
 import {ruleNote} from './shared/label-rules.js'
 import {mountSelection} from './shared/selection.js'
+import {holdoutNote} from './shared/holdout.js'
 import {localButton,localOnly,localHint,localReason} from './shared/local-asr.js'
 
+import {planCoverage,planFigures} from './planning/coverage.js'
+import {totals} from './planning/scope.js'
+
+let coverage
 export function plan(){
  const inbound=draft.mode==='INBOUND'
  const retry=draft.selection && draft.selection.job!==draft.basis
@@ -30,7 +35,7 @@ export function plan(){
    (locked||inbound)?button('clearDraft','另建评测','add'):openRecipes()+link('phone','电话接入','phone'))+
  '<div class="plan"><div><section class="panel pad"><div class="spread"><h2>1　'+(inbound?'接听设置':'选择录音')+'</h2>'+
  (samples.length&&!locked&&!inbound?link('library','更换录音',null,'text'):'')+'</div>'+sampleHtml+
- (!inbound&&samples.length?'<div id="planSelection"></div>':'')+
+ (!inbound&&samples.length?'<div id="planSelection"></div><div id="planMatrix"></div>':'')+
  (!inbound&&labeled.length?'<p class="hint">含 '+labeled.length+' 道标注用例。只投递客户声道，按已确认的时序或识别参考判分。请选可边听边答的系统，整段 WAV 不适用。</p>':'')+
  (!inbound&&!locked&&groups.length?'<div class="preset"><b>快捷选题</b>'+groups.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':'')+
  '<label>评测方式<select id="mode" '+(locked||inbound?'disabled':'')+'>'+options(path,draft.mode)+'</select></label>'+
@@ -48,11 +53,19 @@ export function plan(){
    if(reason)blocked.add(t.id)
    return '<label class="pick '+(reason?'disabled':'')+'"><input type="checkbox" value="'+t.id+'" '+(retry?'checked disabled':draft.targets.includes(t.id)?'checked':reason?'disabled':'')+'><span><b>'+esc(t.name)+' · '+esc(t.revision)+'</b><p>'+connectors[t.kind]+' · '+(localOnly(t)?'直接回放 · 仅识别题':t.kind==='WAV'?'单轮批量回放':'单轮、多轮、插话与批量回放')+'</p>'+(reason?'<small>'+reason+'</small>':'')+'</span><span data-role="'+t.id+'"></span></label>'
   }).join('')+'</div>':'<p>还没有已启用的语音系统。可用本机回声先验证录音和时序。</p>'+button('addTarget:ECHO','添加本机回声','target'))+
- '</section></div><section class="panel pad summary"><h2>3　提交计划</h2><label>评测名称<input id="jobName" maxlength="150" placeholder="例如 售后打断策略复测" value="'+esc(draft.title)+'"></label>'+
+ '<div id="planVersions"></div></section></div><section class="panel pad summary cvSummary"><h2>3　提交计划</h2><label>评测名称<input id="jobName" maxlength="150" placeholder="例如 售后打断策略复测" value="'+esc(draft.title)+'"></label>'+
  (!inbound?'<label>'+(draft.selection?'原计划遍数（本次只执行选中项）':'每题重复次数')+'<input id="repeats" type="number" min="1" max="10" value="'+draft.repeats+'" '+(locked?'disabled':'')+'></label>':'')+
  '<div id="count"></div>'+(locked||inbound?'':saveRecipeButton())+'<button id="preview" class="primary block" data-act="preview">预检并确认</button><p class="small">提交后由后端独立执行，离开页面不会停止任务。</p></section></div>'
  if($('#planSelection'))mountSelection($('#planSelection'),samples)
- $('#mode').onchange=e=>{draft.mode=e.target.value;save();plan()}
+ coverage=planCoverage(draft,samples,()=>{
+  const preview=$('#preview')
+  const wasDisabled=preview.disabled
+  const first=$('#count :focus')?.dataset.first
+  update()
+  if(wasDisabled)preview.disabled=true
+  if(first!=null)$('#count [data-first="'+first+'"]')?.focus({preventScroll:true})
+ })
+ $('#mode').onchange=e=>{draft.mode=e.target.value;save();plan();$('#mode').focus({preventScroll:true})}
  $('#jobName').oninput=e=>{draft.title=e.target.value;save()}
  if($('#repeats'))$('#repeats').oninput=e=>{draft.repeats=Number(e.target.value);update()}
  function update(){
@@ -61,8 +74,14 @@ export function plan(){
    const position=draft.targets.indexOf(el.dataset.role)
    el.innerHTML=position<0?'':chip(draft.basis?'候选 B':position===0?(inbound?'接听':'基线 A'):'候选 '+String.fromCharCode(65+position),'green')
   })
-  const total=draft.selection?(n?draft.selection.runs.length:0):sampleCount*n*draft.repeats
-  $('#count').innerHTML='<div class="sumline"><span>计划执行</span><strong>'+total+' 通</strong></div><p>'+(draft.selection?'按指定版本、用例和轮次执行':inbound?'自然来电只记录实际对话':sampleCount+' 题 × '+n+' 版本 × '+draft.repeats+' 遍')+'</p>'
+  const targets=draft.targets.map(id=>list.find(t=>t.id===id))
+  const {fresh}=totals(draft,targets,coverage.details())
+  const total=fresh??(sampleCount*n*draft.repeats)
+  const valid=Number.isInteger(draft.repeats)&&draft.repeats>=1&&draft.repeats<=10
+  const math=draft.selection?'按指定版本、用例和轮次执行':inbound?'自然来电只记录实际对话':
+   draft.basis?'仅执行候选版本，沿用原始题次':sampleCount+' 题 × '+n+' 版本 × '+draft.repeats+' 遍'
+  const figures=coverage.draw(targets)
+  $('#count').innerHTML=valid?'<p>'+math+'</p>'+figures:'<p class="warn">请输入 1 至 10 的整数遍数。</p>'
   const invalid=draft.targets.some(id=>blocked.has(id))
   const limit=total>2000||sampleCount>400
   if(limit)$('#count').insertAdjacentHTML('beforeend','<p class="warn">每批最多 400 题、2,000 通，请减少选题、版本或重复次数。</p>')
@@ -105,15 +124,18 @@ actions.preview=async()=>{
  const input={...draft,targets:[...draft.targets],samples:[...draft.samples],title:draft.title.trim()||routes[draft.mode]+' · '+(draft.mode==='INBOUND'?'接听':draft.samples.length+' 题')}
  if(!draft.targets.length)throw new Error('请先选择一个系统')
  const before=JSON.stringify(draft),rev=app.revision
- const p=await api('preflight',input)
+ const current=coverage
+ const [p]=await Promise.all([api('preflight',input),current.ready])
+ if(current!==coverage)return
  if(rev!==app.revision)return
  if(before!==JSON.stringify(draft))throw new Error('选题或版本已变，请重新预检')
  const request=requestId()
  const labels=draft.targets.map(key=>app.targets.find(t=>t.id===key))
- dialog('确认评测计划','<form id="confirm"><div class="hint"><b>'+esc(p.title)+'</b><p>'+routes[p.mode]+' · '+p.total+' 通 · 引用原记录 '+p.steps.filter(s=>s.reuse).length+' 通</p></div>'+
- changeSummary()+ruleNote(p.rules,p.samples)+
+ const references=p.steps.filter(s=>s.reuse).length+(p.basis?p.steps.length:0)
+ dialog('确认评测计划','<form id="confirm"><div class="hint"><b>'+esc(p.title)+'</b><p>'+routes[p.mode]+' · '+p.total+' 通 · 引用原记录 '+references+' 通</p></div>'+
+ planFigures(p,labels,coverage.details())+changeSummary()+ruleNote(p.rules,p.samples)+holdoutNote(p.cohort,true)+
  (labels.some(localOnly)?'<p class="small">'+localHint+'</p>':'')+
- (p.basis?'<p>基线 A 引用原任务的 '+esc(p.basisSlot)+' 版，保留其历史记录。</p>':'')+
+ (p.basis?'<p>跨批对照。基线 A 引用原任务的 '+esc(p.basisSlot)+' 版 '+p.steps.length+' 通，保留其历史记录。</p>':'')+
  (p.selection?'<details open><summary>本次执行明细</summary><div class="scrollRows">'+p.steps.filter(s=>!s.reuse).map(s=>'<p>'+esc(app.samples.find(x=>x.id===s.sample)?.title)+' · '+s.slot+' · 第 '+s.round+' 遍</p>').join('')+'</div></details>':'')+
  labels.map((t,i)=>'<p><strong>'+versionRole(p,i)+esc(t.name+' · '+t.revision)+'</strong>　'+connectors[t.kind]+'</p>').join('')+
  (!p.external?(p.disclosure||[]).map(d=>'<p>'+esc(d)+'</p>').join(''):'')+
@@ -126,7 +148,8 @@ actions.preview=async()=>{
  $('#confirm').onsubmit=e=>{
   e.preventDefault();const form=new FormData(e.currentTarget)
   busy(e.submitter,async()=>{
-   const r=await submitTask('jobs',{input,signature:p.signature,requestId:request,authorized:form.has('authorized'),budget:Number(form.get('budget')||0)})
+   const r=await submitTask('jobs',{input,signature:p.signature,requestId:request,authorized:form.has('authorized'),budget:Number(form.get('budget')||0),
+    ...(form.has('protectHoldout')?{holdoutStamp:p.cohort.stamp}:{})})
    modal.close();reset();go('report/'+r.jobId)
   })
  }

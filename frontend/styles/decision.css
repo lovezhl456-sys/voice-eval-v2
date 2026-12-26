@@ -1,0 +1,31 @@
+/* 报告、回归和验收共用的证据明细 */
+.dsPanel,.dsPlot {margin:16px 0;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:16px}
+.dsPanel h3,.dsPanel h4 {margin:0;font-size:15px}
+.dsPanel h4 {margin-top:14px}
+.dsWarn {color:var(--amber)}
+.dsCards {display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.dsCard {background:var(--soft);border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.dsCounts,.dsTrials {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dsCounts button,.dsPlot button {padding:6px 9px;font-size:13px;gap:6px}
+.dsDetail,.dsTime {border-top:1px solid var(--line);padding-top:12px;margin-top:14px;min-width:0}
+.dsTime summary,.dsPlot summary,.dsBucket summary {cursor:pointer;overflow-wrap:anywhere;font-size:14px;font-weight:600}
+.dsTime[open] summary,.dsBucket[open] summary {margin-bottom:10px}
+.dsPanel select {width:auto;max-width:100%;font-size:13px}
+.dsBucket {padding:10px 0;border-top:1px solid var(--line)}
+.dsBucket[open] {max-height:360px;overflow:auto}
+.dsGroup {display:grid;grid-template-columns:minmax(140px,1fr) 2fr;align-items:center;gap:12px;padding:8px 0;font-size:13px;overflow-wrap:anywhere;border-top:1px solid var(--line)}
+.dsTake {display:inline-block;max-width:100%;overflow-wrap:anywhere;border-radius:6px;padding:3px 7px;font-size:13px;white-space:normal}
+.dsTake.dsYes {color:var(--accent);background:var(--tint)}
+.dsTake.dsMaybe {color:var(--amber);background:var(--sand)}
+.dsTake.dsNo {color:var(--red);background:var(--rose)}
+.dsScroll {overflow:auto;max-height:410px;margin-top:10px;border:1px solid var(--line);border-radius:10px}
+.dsScroll table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+.dsScroll th,.dsScroll td {text-align:left;white-space:normal;overflow-wrap:anywhere;padding:9px 11px;min-width:76px;max-width:340px}
+.dsScroll thead th {position:sticky;top:0;background:var(--soft);z-index:1}
+.dsScroll .dsKnot td {background:var(--tint);font-weight:600}
+.dsPlot svg {display:block;width:100%;max-width:770px;margin:12px auto;overflow:visible;font-size:12px;fill:var(--sub)}
+.dsPlot .dsGrid path {stroke:var(--line);fill:none}
+.dsDot {cursor:pointer}
+.dsDot circle {fill:var(--accent);stroke:var(--panel);stroke-width:1}
+.dsDot text {fill:var(--button);font-size:11px}
+.dsDot:hover circle,.dsDot:focus circle {stroke:var(--blue);stroke-width:3}

@@ -32,7 +32,7 @@ export function evidence(result){
   detail.sort((a,b)=>a.ms-b.ms)
  }
  if(!tips.length&&!detail.length)return ''
- const items=detail.map(e=>`<li><span>${['realtime.idle','realtime.unsent','realtime.setup','realtime.preload'].includes(e.type)?'通话前':millis(e.ms)}</span>${esc(e.text)}</li>`).join('')
+ const items=detail.map(e=>`<li><span>${['realtime.idle','realtime.unsent','realtime.setup','realtime.preload','realtime.probe.reused'].includes(e.type)?'通话前':millis(e.ms)}</span>${esc(e.text)}</li>`).join('')
  return `<details class="gatewayEvidence"><summary>${esc(tips.join(' · ')||(wait?wait.text:'查看网关事件'))}</summary>
   <p>通前等待不计入接话时间。网关事件按工作台收到消息的时刻标记。${pause?'客户位置和助手起声来自本题的标注与音轨。':''}媒体调度最大偏差 ${millis(result.lagMs)}。</p>
   ${items?`<ol>${items}</ol>`:'<p>这通录音未留存更细的网关事件，请结合音轨复听。</p>'}</details>`

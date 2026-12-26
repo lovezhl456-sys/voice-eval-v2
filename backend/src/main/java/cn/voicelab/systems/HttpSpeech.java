@@ -70,22 +70,32 @@ final class HttpSpeech implements Speech, Recognition {
         var c=target.config();
         if(!c.keyRef().isBlank() && url.equals(c.answer()))
             builder.header("Authorization","Bearer "+System.getenv(c.keyRef()));
+        String stage=switch(step){
+            case "语音识别" -> "asr";
+            case "回答生成" -> "answer";
+            case "语音合成" -> "tts";
+            default -> "wav";
+        };
+        // 本协议为整段响应。记录从发送到完整读回的耗时，不将其当作流式首包。
+        var measurement=log.trace.start(stage.equals("answer")?"llm":stage,"http");
+        boolean completed=false;
         long start=System.nanoTime();
-        var response=CLIENT.send(builder.POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(),
-                HttpResponse.BodyHandlers.ofInputStream());
-        try(var in=response.body()) {
-            Problem.require(response.statusCode()==200,step+"服务返回 HTTP "+response.statusCode());
-            int limit=audio ? 16*1024*1024 : 128*1024;
-            byte[] bytes=in.readNBytes(limit+1);
-            Problem.require(bytes.length<=limit,step+"返回内容过大");
-            String stage=switch(step){
-                case "语音识别" -> "asr";
-                case "回答生成" -> "answer";
-                case "语音合成" -> "tts";
-                default -> "wav";
-            };
-            log.add("metric."+stage,Long.toString((System.nanoTime()-start)/1000000));
-            return bytes;
+        try{
+            var response=CLIENT.send(builder.POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            try(var in=response.body()) {
+                Problem.require(response.statusCode()==200,step+"服务返回 HTTP "+response.statusCode());
+                int limit=audio ? 16*1024*1024 : 128*1024;
+                byte[] bytes=in.readNBytes(limit+1);
+                Problem.require(bytes.length<=limit,step+"返回内容过大");
+                completed=true;
+                long elapsed=System.nanoTime()-start;
+                log.trace.finish(measurement,true);
+                log.add("metric."+stage,Long.toString(elapsed/1000000));
+                return bytes;
+            }
+        }finally{
+            if(!completed)log.trace.finish(measurement,false);
         }
     }
 }

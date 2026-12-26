@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 final class RealtimeEvidence {
     private final Timeline log;
     private int gates,frames,firstVoice=-1,firstChunk=-1,maxFrame=-1,lastInput=-1,atd=-1,stops;
+    private int windowPeak=-1,peakReport=-1;
     RealtimeEvidence(Timeline log){this.log=log;}
     private static int millis(JsonNode e,String name){
         var field=e.path(name);
@@ -15,7 +16,10 @@ final class RealtimeEvidence {
         return v>=0&&v<=3_600_000?(int)Math.round(v):-1;
     }
     private void gate(String state,String description){
-        if(++gates<=24)log.add("realtime.gate."+state,description);
+        if(++gates<=24){
+            log.add("realtime.gate."+state,description);
+            log.trace.reported(null,"vad",state,"gateway",null);
+        }else log.trace.omitted();
     }
     private void resume(JsonNode message){
         if("withdrawn".equals(message.path("action").asText())){
@@ -46,13 +50,31 @@ final class RealtimeEvidence {
     void note(JsonNode message){
         switch(message.path("type").asText()){
             case "session.updated" -> {
-                int preload=millis(message.path("session"),"startup_probe_ms");
-                if(preload>=0&&preload<=20_000)
+                var session=message.path("session");
+                int preload=millis(session,"startup_probe_ms");
+                var reused=session.path("startup_probe_reused");
+                if(reused.isBoolean()&&reused.booleanValue()){
+                    var age=session.path("startup_probe_age_ms");
+                    if(!session.has("startup_probe_ms")&&age.isIntegralNumber()&&age.canConvertToInt()
+                            &&age.intValue()>=0&&age.intValue()<600_000){
+                        log.trace.reported(null,"setup","probe_reused","gateway",age.intValue());
+                        log.add("realtime.probe.reused","沿用 "+age.intValue()+" ms 前的静音自检，本通单独建连");
+                    }
+                }else if((reused.isMissingNode()||reused.isBoolean())&&preload>=0&&preload<=20_000){
+                    log.trace.reported(null,"setup","probe","gateway",preload);
                     log.add("realtime.preload","就绪前的独立静音自检 "+preload+" ms，已含在会话设置耗时内");
+                }
             }
             case "amphion.frame" -> {
                 frames++;
                 maxFrame=Math.max(maxFrame,millis(message,"frame_ms"));
+                // 引擎间隔若干帧上报。保存各窗口最大值中的最大值，重叠窗口不重复计次。
+                int peak=millis(message,"frame_ms_max");
+                if(peak>windowPeak){
+                    windowPeak=peak;
+                    var step=message.path("frame");
+                    peakReport=step.isIntegralNumber()&&step.canConvertToInt()&&step.intValue()>0?step.intValue():-1;
+                }
                 lastInput=Math.max(lastInput,millis(message,"input_ms"));
             }
             case "fish.atd" -> atd=Math.max(atd,millis(message,"end_ms"));
@@ -65,7 +87,10 @@ final class RealtimeEvidence {
             case "amphion.resume" -> resume(message);
             case "input_audio_buffer.speech_stopped" -> {
                 int end=millis(message,"audio_end_ms");
-                if(end>=0&&++stops<=12)log.add("realtime.detected","检测器报告的发言终点为输入第 "+end+" ms");
+                if(end>=0&&++stops<=12){
+                    log.trace.reported(null,"vad","detected","input",end);
+                    log.add("realtime.detected","检测器报告的发言终点为输入第 "+end+" ms");
+                }else if(end>=0)log.trace.omitted();
             }
             case "response.created" -> {
                 if(firstVoice<0){
@@ -82,6 +107,8 @@ final class RealtimeEvidence {
     }
     void finish(){
         if(frames>0&&maxFrame>=0)log.add("realtime.frames","收到 "+frames+" 次帧统计，所报单帧最慢 "+maxFrame+" ms");
+        if(windowPeak>=0)log.add("realtime.frame.peak","统计窗口内单帧峰值 "+windowPeak+" ms"
+                +(peakReport>0?"，首次随第 "+peakReport+" 帧上报":""));
         if(atd>=0&&lastInput>=0)log.add("realtime.processed","最后上报的输入进度 "+lastInput+" ms，检测进度 "+atd+" ms");
         if(gates>24||stops>12)log.add("realtime.omitted","为保留计分证据，重复网关事件已折叠");
     }

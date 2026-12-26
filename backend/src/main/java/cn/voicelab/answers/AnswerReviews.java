@@ -15,8 +15,25 @@ public final class AnswerReviews {
     public AnswerReviews(JdbcTemplate db,TransactionTemplate tx,AnswerSources sources){
         this.db=db;this.tx=tx;this.sources=sources;
     }
+    public record Checklist(String subject,String condition,String point,Integer cueMs){
+        Checklist checked(String decision,int duration){
+            String target=Objects.toString(subject,"");
+            String detail=Objects.toString(condition,"");
+            String text=Objects.toString(point,"").strip();
+            require(Set.of("","YES","NO","UNCLEAR").contains(target)
+                    &&Set.of("","YES","NO","UNCLEAR","NA").contains(detail),"请核对对象和补充条件");
+            require(text.length()<=200,"复查要点请控制在 200 字以内");
+            require(cueMs==null||(cueMs>=0&&cueMs<duration),"听点必须位于这通实播录音内");
+            if("COMPLETE".equals(decision)){
+                require((target.isEmpty()||"YES".equals(target))&&Set.of("","YES","NA").contains(detail),
+                        "对象或条件遗漏、未听清时，不能同时标为完整回应");
+            }
+            if(target.isEmpty()&&detail.isEmpty()&&text.isEmpty()&&cueMs==null)return null;
+            return new Checklist(target,detail,text,cueMs);
+        }
+    }
     public record Review(String id,int version,String evidence,String task,String otherTask,String decision,String reviewer,
-                         String note,String created){}
+                         String note,String created,Checklist checklist){}
     public record Attempt(String id,String run,int version,String state,String evidence,String asr,String judge,
                           String notice,String updated,AnswerEngine.Result result,String model){}
     public record History(List<Attempt> tasks,List<Review> reviews){}
@@ -56,16 +73,18 @@ public final class AnswerReviews {
                 r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getString(9),
                 r.getString(10)==null?null:Json.read(r.getString(10),AnswerEngine.Result.class),r.getString(11)),ids.toArray());
         var reviews=db.query("""
-            SELECT run_id,version,evidence,task_id,other_task_id,decision,reviewer,note,DATE_FORMAT(created,'%Y-%m-%dT%H:%i:%sZ')
+            SELECT run_id,version,evidence,task_id,other_task_id,decision,reviewer,note,DATE_FORMAT(created,'%Y-%m-%dT%H:%i:%sZ'),checklist
             FROM vl_answer_review WHERE run_id IN (
             """+marks+") ORDER BY version DESC,run_id",(r,n)->new Review(r.getString(1),r.getInt(2),r.getString(3),
-                r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getString(9)),ids.toArray());
+                r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getString(9),
+                r.getString(10)==null?null:Json.read(r.getString(10),Checklist.class)),ids.toArray());
         return new History(tasks,reviews);
     }
-    public record Request(String run,String evidence,int version,String task,String otherTask,String decision,String reviewer,String note){}
+    public record Request(String run,String evidence,int version,String task,String otherTask,String decision,String reviewer,
+                          String note,Checklist checklist){}
     public int review(Request r){
         require(r!=null&&r.version()>=0&&r.decision()!=null&&
-                Set.of("DIRECT","GENERAL","CLARIFY","OFF_TOPIC","UNKNOWN","NO_AUDIO").contains(r.decision()),
+                Set.of("DIRECT","GENERAL","CLARIFY","OFF_TOPIC","UNKNOWN","NO_AUDIO","COMPLETE","NECESSARY","PARTIAL","CHECK_TASK").contains(r.decision()),
                 "请选择人工复听结论");
         String reviewer=Problem.label(r.reviewer(),80,"复核人");
         String note=Objects.toString(r.note(),"").strip();
@@ -73,6 +92,10 @@ public final class AnswerReviews {
         var scan=sources.get(r.run()).scan();
         if(scan.evidence().isBlank()||!scan.evidence().equals(r.evidence()))
             throw new Problem(409,"录音依据已变化，请重新读取双方证据");
+        var checklist=r.checklist()==null?null:r.checklist().checked(r.decision(),scan.durationMs());
+        if(Set.of("COMPLETE","NECESSARY","PARTIAL").contains(r.decision()))
+            require(scan.required()&&scan.assistant()!=null&&scan.assistant().peak()>0,
+                    "助手声道没有可复核的声音，请核对采集情况");
         return tx.execute(s->{
             db.queryForObject("SELECT id FROM vl_run WHERE id=? FOR UPDATE",String.class,r.run());
             int latest=db.queryForObject("SELECT COALESCE(MAX(version),0) FROM vl_answer_review WHERE run_id=?",
@@ -85,8 +108,10 @@ public final class AnswerReviews {
                     """,Integer.class,r.task(),r.otherTask(),r.run(),r.evidence())==(r.otherTask()==null?1:2),"核对依据与当前通话不符");
             }
             db.update("""
-                INSERT INTO vl_answer_review(run_id,version,evidence,task_id,other_task_id,decision,reviewer,note) VALUES(?,?,?,?,?,?,?,?)
-                """,r.run(),latest+1,r.evidence(),r.task(),r.otherTask(),r.decision(),reviewer,note);
+                INSERT INTO vl_answer_review(run_id,version,evidence,task_id,other_task_id,decision,reviewer,note,checklist)
+                VALUES(?,?,?,?,?,?,?,?,?)
+                """,r.run(),latest+1,r.evidence(),r.task(),r.otherTask(),r.decision(),reviewer,note,
+                    checklist==null?null:Json.write(checklist));
             return latest+1;
         });
     }

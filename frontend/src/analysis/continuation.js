@@ -19,6 +19,13 @@ export function continuation(result){
   expired:!!find('realtime.gate.expired'),reheard:!!find('realtime.gate.reheard')}
 }
 
+// 事件上报存在数量上限。没看到整句记录时，只提示复听，不能推断模型没有听到后半句。
+export function recheckSignal(result){
+ const p=continuation(result)
+ if(!p?.continued)return ''
+ return p.reheard?'reported':'unreported'
+}
+
 export function waitSummary(result){
  const p=continuation(result)
  if(!p)return ''

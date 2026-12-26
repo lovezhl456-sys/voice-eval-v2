@@ -25,7 +25,7 @@ export function systems(back){
 }
 export function phone(){
  const p=app.phone
- main.innerHTML=title('电话接入','按任务开启 SIP 监听。未提交接听任务时，工作台不会自动接听来电。',link('replay','离线弱网复演','wave'))+
+ main.innerHTML=title('电话接入','按任务开启 SIP 监听。未提交接听任务时，工作台不会自动接听来电。',(app.admin?link('validation/phone','电话验证','check'):'')+link('replay','离线弱网复演','wave'))+
  '<div class="grid"><section class="panel pad"><span class="emblem">'+icon('repeat',22)+'</span><h2>用固定录音拨测</h2><p>将录音作为来电方，通过真实的 SIP 信令和双向 RTP 检查接通、首声与停声。可选本机回环或已登记的测试分机。</p>'+button('phoneTest','选择录音拨测','arrow','primary')+'</section>'+
  '<section class="panel pad"><span class="emblem">'+icon('phone',22)+'</span><h2>接听一次电话</h2><p>选择要接听的语音系统。任务执行后 60 秒内拨入指定分机，最长通话 180 秒。自然来电单独归档。</p>'+button('incoming','新建接听任务','phone','primary')+'</section></div>'+
  '<section class="panel pad"><h2>监听设置</h2><div class="stats"><div>测试分机<strong>'+esc(p.extension)+'</strong></div><div>SIP / UDP<strong>'+p.port+'</strong></div><div>RTP 起始端口<strong>'+p.rtp+'</strong></div><div>采样率<strong>8 kHz</strong></div></div>'+

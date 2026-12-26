@@ -14,6 +14,24 @@ import verdict
 
 
 class AnswerTest(unittest.TestCase):
+    def test_qualifiers_are_separate_from_topic_and_generic_replies(self):
+        for code in ("PARTIAL", "ACTION", "VALUE", "GAP"):
+            self.assertEqual(verdict.decide(code, "MISSING")["status"], "PARTIAL")
+        self.assertEqual(verdict.decide("PARTIAL", "SAME")["status"], "PARTIAL")
+        self.assertEqual(verdict.decide("PARTIAL", "OTHER")["status"], "UNKNOWN")
+        self.assertTrue(verdict.acknowledgement("嗯，好的，明白了。"))
+        for reply in ("好的，周三开放。", "可以吗？", "稍等，票价为十元。", ""):
+            self.assertFalse(verdict.acknowledgement(reply))
+        model = engine.Engine("/no/file", "/unused")
+        req = dict(op="check", revision="r", question="几点开始，在哪一层？", answer="明白了。",
+                   code="", cut=False, more=True)
+        with patch.object(model, "current", return_value="r"), patch.object(model, "start", side_effect=AssertionError):
+            self.assertEqual(model.handle(req, threading.Event())["code"], "ACK")
+        value = {"choices": [{"finish_reason": "stop", "message": {"content": '{"code":"MISSING"}'}}]}
+        with patch.object(model, "current", return_value="r"), patch.object(model, "start"), patch.object(engine, "exchange", return_value=value):
+            req.update(op="topic", code="VALUE", cut=True, answer="九点在…")
+            self.assertEqual(model.handle(req, threading.Event())["status"], "UNKNOWN")
+
     def test_inputs_are_only_text(self):
         d = verdict.message("问题", "回答", True)
         self.assertEqual(json.loads(d["messages"][1]["content"]), dict(question="问题", answer="回答", cut=True))
