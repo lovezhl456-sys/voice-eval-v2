@@ -11,6 +11,8 @@ javap -verbose backend/target/classes/cn/voicelab/VoiceApplication.class | grep 
 node tests/layout.mjs
 node tests/label-match.mjs
 node tests/continuation.mjs
+node tests/answers/performance.mjs
+node tests/answers/quality.mjs
 sh -n deploy/start.sh
 if command -v python3 >/dev/null 2>&1; then
   (cd label-worker && python3 -B -m unittest discover -s tests)
@@ -34,6 +36,9 @@ jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/answers.cs
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/answers/desk.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/answers/listen.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/answers/experiment.js'
+for entry in analysis/answers/checklist analysis/answers/quality analysis/answers/performance analysis/answers/position labeling/answer-return shared/holdout; do
+  jar tf backend/target/voice-eval.jar | grep -q "classes/static/src/$entry.js"
+done
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/regression/recheck.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/label-editor.css'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/labeling/guide.js'
@@ -82,6 +87,8 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/quality/replay.mjs
   node tests/timing-ui.cjs
   node tests/answer-ui.cjs
+  node tests/answers/return.cjs
+  node tests/regression/holdout-start.mjs
   node tests/quality/desktop.cjs
   node tests/quality/bridge.cjs
   node tests/workspace.cjs

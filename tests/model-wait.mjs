@@ -4,11 +4,12 @@ import {post,seed,register,packet,sample,waitFor,complete} from './support/insta
 
 // 本地忙碌端只响应健康检查。若有连接试图进入语音握手，即使没收到音频也算失败。
 let probes=0,connections=0
+const guards={}
 const server=createServer((request,response)=>{
  if(request.url!=='/health'){connections++;response.writeHead(400);response.end();return}
  probes++
  response.setHeader('Content-Type','application/json')
- response.end(JSON.stringify({ok:true,service:'fish-realtime-mac',sessions:0,engine:{generations:1},evaluation_policies:['native','gated_resume']}))
+ response.end(JSON.stringify({ok:true,service:'fish-realtime-mac',sessions:0,engine:{generations:1},evaluation_policies:['native','gated_resume','gated_focus'],...guards}))
 })
 // 不接管 HTTP 升级。JDK 的第一个健康检查会携带 h2c，仍按普通 GET 应答。
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
@@ -18,6 +19,12 @@ try{
  const old=await register('FISH','旧网关 '+seed,{model:'gated_resume',answer:'http://127.0.0.1:'+server.address().port})
  const refused=await post('preflight',{mode:'DIRECT',samples:[voice.id],targets:[old.id],repeats:1,title:'核对续说版本 '+seed},400)
  assert.match(refused.message,/续说保护与让话版本/)
+ Object.assign(guards,{resume_guard:'resume_v2',atd_yield:'atd_yield_v1'})
+ const focus=await register('FISH','整句复核 '+seed,{model:'gated_focus',answer:'http://127.0.0.1:'+server.address().port})
+ const focusInput={mode:'DIRECT',samples:[voice.id],targets:[focus.id],repeats:1,title:'核对整句复核版本 '+seed}
+ assert.match((await post('preflight',focusInput,400)).message,/整句复核/)
+ guards.focus_guard='focus_v1'
+ assert.equal((await post('preflight',focusInput)).total,1)
  assert.equal(connections,0)
  const target=await register('FISH','忙碌端 '+seed,{model:'native',answer:'http://127.0.0.1:'+server.address().port})
  const data=await packet({mode:'DIRECT',samples:[voice.id],targets:[target.id],repeats:2,title:'等待空闲 '+seed})

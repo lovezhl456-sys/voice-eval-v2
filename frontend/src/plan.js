@@ -4,6 +4,7 @@ import {selected} from './library.js'
 import {changeSummary,includeTarget,updateVersions,versionOrder} from './shared/versions.js'
 import {ruleNote} from './shared/label-rules.js'
 import {mountSelection} from './shared/selection.js'
+import {holdoutNote} from './shared/holdout.js'
 import {localButton,localOnly,localHint,localReason} from './shared/local-asr.js'
 
 export function plan(){
@@ -110,10 +111,11 @@ actions.preview=async()=>{
  if(before!==JSON.stringify(draft))throw new Error('选题或版本已变，请重新预检')
  const request=requestId()
  const labels=draft.targets.map(key=>app.targets.find(t=>t.id===key))
- dialog('确认评测计划','<form id="confirm"><div class="hint"><b>'+esc(p.title)+'</b><p>'+routes[p.mode]+' · '+p.total+' 通 · 引用原记录 '+p.steps.filter(s=>s.reuse).length+' 通</p></div>'+
- changeSummary()+ruleNote(p.rules,p.samples)+
+ const references=p.steps.filter(s=>s.reuse).length+(p.basis?p.steps.length:0)
+ dialog('确认评测计划','<form id="confirm"><div class="hint"><b>'+esc(p.title)+'</b><p>'+routes[p.mode]+' · '+p.total+' 通 · 引用原记录 '+references+' 通</p></div>'+
+ changeSummary()+ruleNote(p.rules,p.samples)+holdoutNote(p.cohort,true)+
  (labels.some(localOnly)?'<p class="small">'+localHint+'</p>':'')+
- (p.basis?'<p>基线 A 引用原任务的 '+esc(p.basisSlot)+' 版，保留其历史记录。</p>':'')+
+ (p.basis?'<p>跨批对照。基线 A 引用原任务的 '+esc(p.basisSlot)+' 版 '+p.steps.length+' 通，保留其历史记录。</p>':'')+
  (p.selection?'<details open><summary>本次执行明细</summary><div class="scrollRows">'+p.steps.filter(s=>!s.reuse).map(s=>'<p>'+esc(app.samples.find(x=>x.id===s.sample)?.title)+' · '+s.slot+' · 第 '+s.round+' 遍</p>').join('')+'</div></details>':'')+
  labels.map((t,i)=>'<p><strong>'+versionRole(p,i)+esc(t.name+' · '+t.revision)+'</strong>　'+connectors[t.kind]+'</p>').join('')+
  (!p.external?(p.disclosure||[]).map(d=>'<p>'+esc(d)+'</p>').join(''):'')+
@@ -126,7 +128,8 @@ actions.preview=async()=>{
  $('#confirm').onsubmit=e=>{
   e.preventDefault();const form=new FormData(e.currentTarget)
   busy(e.submitter,async()=>{
-   const r=await submitTask('jobs',{input,signature:p.signature,requestId:request,authorized:form.has('authorized'),budget:Number(form.get('budget')||0)})
+   const r=await submitTask('jobs',{input,signature:p.signature,requestId:request,authorized:form.has('authorized'),budget:Number(form.get('budget')||0),
+    ...(form.has('protectHoldout')?{holdoutStamp:p.cohort.stamp}:{})})
    modal.close();reset();go('report/'+r.jobId)
   })
  }

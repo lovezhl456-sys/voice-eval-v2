@@ -6,7 +6,9 @@ import {setDialog} from './library.js'
 import {ruleNote,labelScopes} from './shared/label-rules.js'
 import {readRecognition,recognitionLine,recognitionPair,recognitionTotals,recognitionFilters,byRecognition} from './analysis/recognition.js'
 import {evidence} from './analysis/gateway.js'
+import {bargeReview,reviewEnd} from './analysis/continuation.js'
 import {recheckForReport} from './regression/recheck.js'
+import {holdoutNote} from './shared/holdout.js'
 
 let report,filter='all',focus=0,recognition=new Map(),textOnly=false
 const changes={REGRESSED:'退步',FIXED:'修复',STABLE:'保持',BOTH:'仍需改进',UNKNOWN:'证据不足',NONE:'—'}
@@ -65,7 +67,7 @@ export async function loadReport(id,initial,rev,refresh=false){
  main.innerHTML=title(r.title,routes[r.mode]+' · 计划 '+r.total+' 通 · '+(live?'自然来电单独归档':two?'按录音指纹、轮次配对':'基线已随任务保存'),running?link('jobs','全部任务','jobs'):actionsHtml)+(!running&&!live?'<div class="buttons gap">'+link('compare/'+r.id,'多路同题与验收','jobs')+(app.trends&&!demo?link('trends/job/'+id+'~'+(two?r.candidate:'A'),'版本趋势','jobs'):'')+link('calls/batch/'+r.id,'查看本批通话','ear')+'</div>':'')+tips+variants+
  (running?showProgress(r):'<div class="buttons gap">'+(demo&&r.status==='PARTIAL'?chip('示例已完成','green'):state(r.status))+'<span class="small">'+esc(demo&&r.status==='PARTIAL'?'已保留模拟超时记录':r.notice)+'</span>'+(r.plan.basis?link('report/'+r.plan.basis,'查看原报告','back','text'):'')+
  (!demo&&!live&&r.missing?.length?button('retryMissing','复测未完成项','repeat'):'')+'</div>')+
- recheck+(labeled?ruleNote(r.plan.rules,r.plan.samples,!running):'')+
+ recheck+holdoutNote(r.cohort)+(labeled?ruleNote(r.plan.rules,r.plan.samples,!running):'')+
  recognitionTotals(r,recognition)+
  (!textOnly&&!running&&!live&&first?'<div class="'+(two?'grid':'')+'">'+metrics(r.names[first.a?.target]||'基线',r.a,r,'A')+(two?metrics(r.names[first.b?.target]||'候选',r.b,r,r.candidate):'')+'</div>':'')+stable+
  '<section class="panel"><div class="panelHead"><h2>逐通复听</h2><div id="filters" class="tabs"></div></div><div id="details"></div></section>'+
@@ -96,13 +98,24 @@ function draw(){
   '<td>'+esc(labels[t?.review?.verdict]||'—')+'</td><td>'+(t?.result||x.a?.result?button('listen:'+x.i,'复听','ear','text'):state(t?.status))+'</td></tr>'
  }).join(''),'listScroll'):empty('没有符合条件的记录','换一个筛选条件试试。',button('filter:all','查看全部'))
 }
-function column(t,k){
+function checkInterruption(r){
+ if(!r)return ''
+ return '<div class="hint bargeReview"><b>抢答位置早于旧回答停播，请对听</b>'+
+  '<p>原判检出声音后，旧回答在 '+millis(r.stop)+' 收到停播指令。用户说到 '+millis(r.end)+
+  '，随后才出现下一段播放记录。请核对前一个声音是否属于旧回答尾音。原判保留。</p>'+
+  '<div class="buttons">'+button('seek:'+r.focus,'听原判位置 '+millis(r.focus),'ear','ghost')+
+  button('seek:'+r.next,'听下一段播放 '+millis(r.next),'ear','ghost')+'</div></div>'
+}
+function column(t,k,mode){
  if(!t)return ''
  if(!t.result)return '<div>'+state(t.status)+'</div>'
- const o=t.result,c=recognition.get(t.id)
+ const o=t.result,c=recognition.get(t.id),edge=reviewEnd(o)
  const local=o.events.find(e=>e.type==='local.recognition')
  return '<div class="column"><h3>'+chip(k)+' '+shortName(t)+'</h3><div class="buttons">'+outcome(t)+(c?'':'<b>首声 '+fmt(t)+'</b>')+(o.stopMs!=null?'<b>停声 '+millis(o.stopMs)+'</b>':'')+'</div>'+
  (o.error?'<p class="warn">'+esc(o.error)+'</p>':'')+
+ (t.mixed?checkInterruption(bargeReview(mode,o)):'')+
+ (t.mixed&&edge!=null?'<div class="hint reviewEnd">标注句末后客户轨仍有声音，请核对尾音、背景声或下一句。'+
+   button('seek:'+edge,'听句末 '+millis(edge),'ear','ghost')+'</div>':'')+
  evidence(o)+
  (local?'<p class="small">'+esc(local.text)+' · 仅识别原声</p>':t.mixed?(c?'<details><summary>查看本次回放录音</summary>':'')+'<label>双方合听'+player(t.mixed,k+' 双方合听')+'</label><details><summary>分轨播放</summary><label>客户'+player(t.caller,k+' 客户')+'</label><label>助手'+player(t.assistant,k+' 助手')+'</label></details>'+(c?'</details>':''):'')+
  recognitionPair(c,o.heard)+(!c?.annotation&&o.heard?'<p>识别　'+esc(o.heard)+'</p>':'')+(o.answer?'<p>回答　'+esc(o.answer)+'</p>':'')+
@@ -117,7 +130,7 @@ actions.listen=idx=>{
  const original=asr?app.samples.find(s=>s.id===x.sample)?.spec:null
  dialog(x.title,'<div class="spread">'+(x.b?change(x.change):'<span>单通复听</span>')+'<small>第 '+(pos+1)+' / '+visible.length+' 组 · 第 '+x.round+' 遍</small></div>'+
  (original?.clips?.length===1?`<label class="asrInput">原声选区 · ${(original.durationMs/1000).toFixed(2)} 秒${player(original.clips[0],'原声选区')}</label>`:'')+
- '<div class="'+(x.b?'grid':'solo')+'">'+column(x.a,'A')+column(x.b,report.candidate)+'</div>'+
+ '<div class="'+(x.b?'grid':'solo')+'">'+column(x.a,'A',x.mode)+column(x.b,report.candidate,x.mode)+'</div>'+
  '<div class="buttons">'+[x.a,x.b].filter(t=>t?.mixed).map(t=>link('calls/'+t.id,'逐轮听评 · '+shortName(t),'ear','text')).join('')+'</div>'+
  '<p class="small">输入指纹 '+esc(x.fingerprint.slice(0,16))+'…</p>'+
  (t?.result?'<form id="review"><h3>记录'+(x.b?'版本 '+report.candidate+' 的':'')+'复听意见</h3><div class="buttons"><select aria-label="复听意见" name="verdict">'+options(labels,t.review?.verdict||'UNSURE')+'</select><input class="grow" name="note" aria-label="听评备注" maxlength="600" placeholder="例如 客户改口后仍在播旧回复" value="'+esc(t.review?.note||'')+'"><button class="primary">保存意见</button></div></form>':'')+

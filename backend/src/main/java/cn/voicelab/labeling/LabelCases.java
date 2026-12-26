@@ -26,7 +26,8 @@ public class LabelCases {
     public record Save(Request request,String signature){}
     public record Saved(Sample sample,boolean existing,String family){}
     public record Preview(String title,String action,int startMs,int endMs,int durationMs,
-                          String expected,String instruction,String clip,String signature,String waitMode,Integer resumeEndMs,boolean captureReply){}
+                          String expected,String instruction,String clip,String signature,String waitMode,Integer resumeEndMs,boolean captureReply,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Integer afterResumeMs){}
     private record Conversion(Preview preview,short[] pcm,String rule,String family,String split,String source){}
     private final Labels labels;
     private final Library library;
@@ -104,7 +105,10 @@ public class LabelCases {
             if(!Boolean.FALSE.equals(req.finishPending()))event.put("finishPending",true);
         }else require(req.finishPending()==null,"仅延长收音可等待已经开始的回答");
         String signature=Json.digest(List.of(id,req,key,rule,family));
-        var preview=new Preview(title,action,a-from,b-from,to-from,expected,instruction,key,signature,waitMode,resume,req.captureReply());
+        // 句末后的声音可能是尾音、背景声或另一个问题。只提示原声核对，绝不自动调整时序。
+        int later=!lock&&"replyConfirmed".equals(waitMode)?VoiceActivity.sustainedStart(part,resume):-1;
+        var preview=new Preview(title,action,a-from,b-from,to-from,expected,instruction,key,signature,waitMode,resume,req.captureReply(),
+                later<0?null:later);
         return new Conversion(preview,part,Json.write(rule),family.get(0),family.get(1),source);
     }
 

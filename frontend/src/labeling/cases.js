@@ -1,6 +1,6 @@
 import {app,$,modal,api,dialog,button,esc,link,go,busy,reset,chip,draft,options} from '../ui.js'
 import {ms} from './jobs.js'
-import {caseNames,waitModes,waitSummary,canConvert,canRecognize} from './case-range.js'
+import {caseNames,waitModes,waitSummary,tailWarning,canConvert,canRecognize} from './case-range.js'
 
 const criteria={
  ASR:'只核对该段客户原话与系统最终识别结果。参考文字不会作为回答指令发送。无识别文字就留待复听。',
@@ -9,12 +9,14 @@ const criteria={
  CONTINUE:'客户发出附和时必须有旧回答在播。若因此清空播报则标为误停，缺少重叠证据时不判通过。',
  STOP:'客户打断时须有旧回答在播。核对旧回答是否在 800 毫秒内停止，缺少停播证据时转复听。'
 }
-export function preparePlan(sample,title,regression=false){
+export function preparePlan(sample,title,regression=false,basis=''){
  const samples=[...new Set(Array.isArray(sample)?sample:[sample])]
  if(!samples.length||samples.length>400)throw new Error('请选取 1 至 400 条不同的用例')
  const ask=samples.length===1&&!regression?'要用这条用例新建评测吗？':'要用 '+samples.length+' 题重建评测草稿吗？'
  if((draft.samples?.length||draft.targets?.length||draft.basis||draft.title)&&!window.confirm(ask+'已有选题和系统选择会重置。'))return
- reset({samples,title:title.slice(0,95)});if(modal.open)modal.close();go(regression?'regression/new/draft':'new')
+ reset({samples,title:title.slice(0,95),...(basis&&!regression?{basis,basisSlot:'A'}:{})})
+ if(modal.open)modal.close()
+ go(regression?'regression/new/draft':'new')
 }
 
 export async function previewCase(doc,index,listen,asr=false){
@@ -85,12 +87,19 @@ export async function previewCase(doc,index,listen,asr=false){
   const p=await api(origin+'/preview',request)
   if(token!==now||!f.isConnected)return
   reviewed={request,signature:p.signature}
+  const warning=tailWarning(p,request)
   box.innerHTML=`<div class="labelRule"><b>${esc(p.title)}</b>
   <p>回放 ${ms(p.durationMs)} · ${caseNames[p.action]} · 相对回放 ${p.startMs}${p.endMs===p.startMs?'':'–'+p.endMs} ms</p>
   ${waiting?'<p>'+esc(waitSummary(p))+'</p>':''}
+  ${warning?'<div class="hint"><b>请核对续说终点</b><p>'+esc(warning)+'</p>'+button('listenAfterResume','听句末和后续声音','ear','ghost')+'</div>':''}
   ${p.captureReply?'<p>延长收音 · 助手播完后保留 1.2 秒静音，最晚到选区后 20 秒。超过 120 秒的整轨需人工复听。</p>':''}
   <p>${asr?'只核对最终识别文字':p.expected?'回答包含「'+esc(p.expected)+'」':'仅判断时序'} · ${p.instruction?'含自定义任务指令':'不带额外指令'}</p>
   <small>保存只创建或复用用例，不提交任务，不加入回归计划。</small></div>`
+  if(warning){
+   const jump=box.querySelector('[data-act=listenAfterResume]')
+   jump.onclick=()=>busy(jump,()=>listen.seek(Math.max(request.fromMs,request.resumeEndMs-650),
+    Math.min(request.toMs,request.fromMs+p.afterResumeMs+900),doc.track))
+  }
   submit.disabled=false
  })
  f.onsubmit=e=>{

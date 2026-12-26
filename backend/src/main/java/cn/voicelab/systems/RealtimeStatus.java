@@ -17,9 +17,11 @@ final class RealtimeStatus {
 
     static boolean confirmsPolicy(String strategy,JsonNode message,boolean handshake){
         if(handshake&&!strategy.equals(message.path("evaluation_policy").asText()))return false;
-        if(!"gated_resume".equals(strategy))return true;
+        boolean focus="gated_focus".equals(strategy);
+        if(!focus&&!"gated_resume".equals(strategy))return true;
         return "resume_v2".equals(message.path("resume_guard").asText())
-                && "atd_yield_v1".equals(message.path(handshake?"interruption":"atd_yield").asText());
+                && "atd_yield_v1".equals(message.path(handshake?"interruption":"atd_yield").asText())
+                && (!focus||"focus_v1".equals(message.path("focus_guard").asText()));
     }
 
     static JsonNode probe(Target target){
@@ -36,7 +38,9 @@ final class RealtimeStatus {
             for(var p:health.path("evaluation_policies"))if(p.asText().equals(target.config().model()))supported=true;
             require(health.path("ok").asBoolean() && "fish-realtime-mac".equals(health.path("service").asText())
                     && supported,"网关未提供该策略，请按目标版本切换模型");
-            require(confirmsPolicy(target.config().model(),health,false),"网关没有确认续说保护与让话版本，请核对网关和模型");
+            require(confirmsPolicy(target.config().model(),health,false),"gated_focus".equals(target.config().model())
+                    ?"网关没有确认整句复核、续说保护与让话版本，请核对网关和模型"
+                    :"网关没有确认续说保护与让话版本，请核对网关和模型");
             return health;
         }catch(Problem|CancellationException p){throw p;}
         catch(InterruptedException ex){Thread.currentThread().interrupt();throw new CancellationException();}

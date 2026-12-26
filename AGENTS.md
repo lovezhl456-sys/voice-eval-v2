@@ -77,3 +77,9 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 
 - `systems/RealtimeStatus` 核对实时策略与版本。`RealtimeEvidence` 只记网关白名单事件，不应把服务端消息、转写或标注内容拼入诊断。被测方只接收当前话轮的协议设置、原指令和已送达音频。
 - `reports/Reports` 为复听页保留原始时间点。`frontend/src/analysis/continuation.js` 只定位有证据的等待题，不能据此改变原判、补齐缺失首声或计入人工结论。改变事件格式时回归原记录、双轨复算、只听原声、报告和回答复核。
+
+## V9.12 回答证据和留出组
+
+- `jobs/HoldoutAudit`、`SpeakerHistory` 和 `PlayedOrigins` 在固定任务提交事务内检查录音组、各标注版本补登记的代号与已用原轨。预检只读，先核对请求幂等，再锁定范围。任务和历史快照保留原判据，检查不得串到实时送音或保存个人号码。
+- `audio/VoiceActivity` 提供帧能量和持续发声定位，转题预览只提示选区内的声音。变更时对照原轨、帧边界和历史复判，不得将提示自动写入判据。
+- `answers/AnswerReviews` 保存人工意见及实播坐标。`analysis/answers` 中的 `quality`、`performance`、`position` 分别处理质量判据、准备和连续性、清单位置。`labeling/answer-return` 只把当前依据带回草稿。保护重复提交、旧意见、无声、待核、关键词隐私及筛选范围。按[验证入口](CONTRIBUTING.md)检查已见题、跨组并发和旧版数据。

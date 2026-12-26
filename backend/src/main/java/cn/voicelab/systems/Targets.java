@@ -59,7 +59,7 @@ public class Targets {
                 endpoint(c.asr()); endpoint(c.answer()); endpoint(c.tts());
             }
             case "FISH" -> {
-                require(Set.of("fish","fish_end","native","amphion","gated","gated_yield","gated_resume").contains(c.model()),
+                require(Set.of("fish","fish_end","native","amphion","gated","gated_yield","gated_resume","gated_focus").contains(c.model()),
                         "请选择受支持的策略");
                 endpoint(c.answer());
                 require(URI.create(c.answer()).getHost().equals("127.0.0.1"), "模型网关需在本机");

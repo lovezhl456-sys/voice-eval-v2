@@ -14,3 +14,11 @@ export function waitSummary(preview){
  if(preview.waitMode==='replyConfirmed')return '指定续说至回放 '+preview.resumeEndMs+' ms，3 秒内接话'
  return waitModes[preview.waitMode||'auto']
 }
+
+export function tailWarning(preview,request){
+ const at=preview?.afterResumeMs
+ if(preview?.action!=='WAIT'||preview.waitMode!=='replyConfirmed'||!Number.isSafeInteger(at)||
+    !Number.isSafeInteger(preview.resumeEndMs)||at<preview.resumeEndMs||at>=preview.durationMs)return ''
+ const start=request.fromMs+at
+ return '指定句末之后，原声 '+start+' ms 起仍检测到连续声音。可能是尾音、背景声或下一句，评测时可能需要复核。'
+}

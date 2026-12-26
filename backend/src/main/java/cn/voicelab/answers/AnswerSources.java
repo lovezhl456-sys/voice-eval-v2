@@ -30,6 +30,10 @@ public final class AnswerSources {
             "请一次选择 1 至 "+limit+" 个不同的通话");
     }
     public List<Scan> scan(List<String> ids){return inspect(ids,false);}
+    public boolean uniqueSource(Scan scan){
+        return scan.source()!=null&&db.queryForObject(
+                "SELECT COUNT(*) FROM vl_label_case WHERE sample_id=?",Integer.class,scan.sample())==1;
+    }
     List<Scan> inspect(List<String> ids,boolean strict){
         validate(ids,24);
         var inputs=load(ids);

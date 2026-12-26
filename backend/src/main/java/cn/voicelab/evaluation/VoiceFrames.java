@@ -1,5 +1,6 @@
 package cn.voicelab.evaluation;
 
+import cn.voicelab.audio.VoiceActivity;
 import java.util.BitSet;
 import static cn.voicelab.audio.Audio.FRAME_MS;
 
@@ -31,13 +32,7 @@ final class VoiceFrames {
         return sustainedStart(from,until)>=0;
     }
     int sustainedStart(int from,int until){
-        // 至少 3 帧落在连续 100 ms 内，孤立点击和微弱尾音只作复听提示。
-        int oldest=-1,previous=-1;
-        for(int i=busy.nextSetBit(frame(from));i>=0 && i*FRAME_MS<until;i=busy.nextSetBit(i+1)){
-            if(oldest>=0 && (i-oldest)*FRAME_MS<100)return oldest*FRAME_MS;
-            oldest=previous;previous=i;
-        }
-        return -1;
+        return VoiceActivity.sustainedStart(busy,from,until);
     }
     int continuationEnd(int start,int limit){
         int first=first(start,Math.min(start+480,limit));

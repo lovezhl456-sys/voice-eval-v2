@@ -62,7 +62,7 @@ final class Realtime implements Session,WebSocket.Listener {
         if(pending.incrementAndGet()>50) throw new Problem("上行发送积压超过一秒");
         String msg=Json.write(body);
         chain=chain.thenCompose(s->s.sendText(msg,true)).whenComplete((s,e)->{
-            pending.decrementAndGet(); if(e!=null)log.fail("实时上行断开");
+            pending.decrementAndGet(); if(e!=null)evidence.failOnce("实时上行断开");
         });
     }
 
@@ -72,7 +72,7 @@ final class Realtime implements Session,WebSocket.Listener {
             require(incoming.length()+data.length()<=1024*1024,"实时消息过大");
             incoming.append(data);
             if(last) {handle(incoming.toString()); incoming.setLength(0);}
-        }catch(Exception e){ log.fail("实时服务返回了无效的音频或事件"); }
+        }catch(Exception e){ evidence.failOnce("实时服务返回了无效的音频或事件"); }
         ws.request(1);
         return null;
     }
@@ -100,7 +100,7 @@ final class Realtime implements Session,WebSocket.Listener {
                 if("cancelled".equals(e.path("response").path("status").asText())) clear(id);
             }
             case "output_audio_buffer.cleared","response.cancelled" -> clear(id);
-            case "error" -> fail("实时模型报告错误");
+            case "error" -> fail(evidence.modelFailure(e));
         }
     }
     private void clear(String id) {
@@ -115,7 +115,7 @@ final class Realtime implements Session,WebSocket.Listener {
     }
     @Override public synchronized boolean busy(){return answering || downlink.available();}
     private void fail(String notice){
-        log.fail(notice);
+        evidence.failOnce(notice);
         var p=new Problem(notice);
         created.completeExceptionally(p);
         ready.completeExceptionally(p);
@@ -136,7 +136,7 @@ final class Realtime implements Session,WebSocket.Listener {
         }catch(InterruptedException ex){
             ws.abort();Thread.currentThread().interrupt();throw new CancellationException();
         }catch(Exception ex){
-            log.fail("实时上行未完成，不能确认全部音频送达");ws.abort();return;
+            evidence.failOnce("实时上行未完成，不能确认全部音频送达");ws.abort();return;
         }
         try{
             ws.sendText(Json.write(Map.of("type","session.end")),true).get(500,TimeUnit.MILLISECONDS);

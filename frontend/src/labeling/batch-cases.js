@@ -1,5 +1,5 @@
 import {app,modal,dialog,api,esc,chip,link,button,fail} from '../ui.js'
-import {caseNames,waitSummary} from './case-range.js'
+import {caseNames,waitSummary,tailWarning} from './case-range.js'
 import {preparePlan} from './cases.js'
 import {ms} from './jobs.js'
 import {reviewBy} from '../shared/label-rules.js'
@@ -11,6 +11,7 @@ const available=r=>checked(r)&&!r.ambiguous
 
 function card(r,i){
  const p=r.preview,v=r.request,source=r.title||'原记录'
+ const warning=tailWarning(p,v)
  const detail='labels/'+r.id+(r.index>=0?'/'+r.version+'~'+r.index:'')
  const state=r.saved?chip(r.saved.existing?'已复用':'已保存','green'):r.notice?chip('已跳过','amber'):
   r.ambiguous?chip('多个选区 · 逐项勾选','amber'):r.linked?chip('已有用例','blue'):chip('将创建')
@@ -22,6 +23,7 @@ function card(r,i){
    <input type="checkbox" aria-label="选择 ${esc(r.saved?.title||p?.title||source)}" data-item="${i}" ${r.selected?'checked':''} ${checked(r)?'':'disabled'}>
    <div><div class="batchTitle"><b>${esc(r.saved?.title||p?.title||source)}</b>${state}</div>
     ${limits}
+    ${warning?`<p class="batchNotice">${esc(warning)}</p>`:''}
     ${r.notice?`<p class="batchNotice">${esc(r.notice)}</p>`:''}
     ${p?`<details><summary>${p.instruction?'含任务指令 · ':''}${r.reference?'含原话 · ':''}查看投递和判据</summary>
       <p>${esc(source)} · v${r.version} · 片段 ${r.index+1} · 回放内 ${p.startMs}–${p.endMs} ms</p>

@@ -9,6 +9,8 @@ import java.util.*;
 import java.util.stream.Stream;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import static cn.voicelab.common.Problem.require;
 
 @Service
@@ -23,8 +25,9 @@ public class Reports {
     private final Planner planner;
     private final Targets targets;
 
-    public Reports(JdbcTemplate db,Planner planner,Targets targets){
-        this.db=db;this.planner=planner;this.targets=targets;
+    private final HoldoutAudit holdouts;
+    public Reports(JdbcTemplate db,Planner planner,Targets targets,HoldoutAudit holdouts){
+        this.db=db;this.planner=planner;this.targets=targets;this.holdouts=holdouts;
     }
 
     private void attach(Map<Key,Row> data,String job,String basisSlot,String candidate,boolean compact){
@@ -63,9 +66,10 @@ public class Reports {
 
     private static final Set<String> REPLY_TRACE=Set.of("realtime.responding","realtime.chunk",
             "realtime.gate.revoked","realtime.gate.wait","realtime.gate.open","realtime.release",
-            "realtime.preload","realtime.setup","realtime.gate.withdrawn","realtime.gate.fallback",
-            "realtime.gate.context");
-    private static final Set<String> WAIT_TRACE=Set.of("label.criterion","label.continuation","label.early",
+            "realtime.preload","realtime.probe.reused","realtime.setup","realtime.gate.withdrawn","realtime.gate.fallback",
+            "realtime.gate.context","realtime.gate.grounded","realtime.gate.clarify","realtime.gate.timeout","realtime.gate.spent",
+            "realtime.frames","realtime.frame.peak","realtime.processed","realtime.idle");
+    private static final Set<String> WAIT_TRACE=Set.of("label.criterion","label.continuation","label.early","label.uncertain",
             "output.first","realtime.detected","realtime.gate.hold","realtime.gate.continued",
             "realtime.gate.expired","realtime.gate.reheard","realtime.gate.yield");
     // 保留可供复听定位的原始事件。完整时间线、转写和人工作答仍由原报告提供。
@@ -123,18 +127,25 @@ public class Reports {
         return new ArrayList<>(table.values());
     }
     // 回答复核只取已标注的题次，不下载逐帧事件、任务指令和整个执行计划。与原报告共用沿用基线和补跑配对。
-    public record AnswerIndex(String id,String title,int variants,Map<String,String> names,List<Row> rows){}
+    public record AnswerIndex(String id,String title,int variants,Map<String,String> names,List<Row> rows,
+                              HoldoutAudit.Summary cohort,boolean reuseA){}
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public AnswerIndex answers(String id,String candidate){
         var plan=planner.get(id);
-        require("FIXED".equals(plan.scope())&&db.queryForObject("""
-            SELECT COUNT(*) FROM vl_job WHERE id=? AND status IN ('COMPLETED','PARTIAL','INTERRUPTED','CANCELLED','FAILED')
-            """,Integer.class,id)==1,"请选择已经结束的固定评测");
+        String status=db.queryForObject("SELECT status FROM vl_job WHERE id=?",String.class,id);
+        require("FIXED".equals(plan.scope())&&Set.of("COMPLETED","PARTIAL","INTERRUPTED","CANCELLED","FAILED").contains(status),
+                "请选择已经结束的固定评测");
         var rows=paired(plan,id,candidate,true);
         Map<String,String> names=new LinkedHashMap<>();
         rows.stream().flatMap(r->Stream.of(r.a(),r.b())).filter(Objects::nonNull).map(Take::target)
                 .distinct().forEach(key->{var t=targets.get(key);names.put(key,t.name()+" · "+t.revision());});
-        return new AnswerIndex(id,plan.title(),plan.targets().size(),names,rows);
+        // 这里按题去重，只有同一任务中每题恰好一遍的直接回放才可无歧义地沿用 A。
+        boolean reuseA="COMPLETED".equals(status)&&"DIRECT".equals(plan.mode())&&plan.repeats()==1
+                &&plan.basis().isBlank()&&rows.stream().allMatch(row->row.a()!=null&&"DONE".equals(row.a().status()));
+        return new AnswerIndex(id,plan.title(),plan.targets().size(),names,rows,holdouts.saved(id),reuseA);
     }
+    // 同一响应里的任务状态、总进度和配对明细取同一读视图。避免恰逢一通完成时总数先于明细增加。
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> report(String id,String candidate) {
         var plan=planner.get(id);
         var rows=paired(plan,id,candidate,false);
@@ -159,6 +170,10 @@ public class Reports {
         a.put("p95",p95(waitsA));
         if(two)b.put("p95",p95(waitsB));
         report.put("timed",waitsA.size());
+        if(plan.scope().equals("FIXED")){
+            var summary=holdouts.saved(id);
+            if(summary!=null)report.put("cohort",summary);
+        }
         report.put("a",a);report.put("b",b);report.put("paired",two);
         report.put("rows",rows);report.put("plan",plan);
         Map<String,String> names=new LinkedHashMap<>();

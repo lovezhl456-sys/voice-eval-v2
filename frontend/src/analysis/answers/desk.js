@@ -2,10 +2,11 @@ import {app,main,$,modal,api,date,title,esc,empty,link,options,go,busy,toast} fr
 import {route,tabs,scopes,parts,group,merge,priority,refresh,pulse,running,resumable,candidate,unique} from './data.js'
 import {control,compare,review,historyOf,capture,start} from './actions.js'
 import {deck,player} from './player.js'
-import {listen,unheard} from './listen.js'
+import {listen,listenTime,unheard} from './listen.js'
 import {experiment} from './experiment.js'
-import {recent as taskList} from './follow-up.js'
+import {recent as taskList,chooseRetest} from './follow-up.js'
 import {content,row,header} from './detail.js'
+import {positionKey,previous,remember,fitQueue,revealEntry} from './position.js'
 
 let release
 export function leaveAnswers(){release?.();release=null}
@@ -79,7 +80,8 @@ export async function answers(section,rev){
  if(archive)merge(calls,data)
  else await refresh(calls,alive)
  if(!alive())return
- const desk={job,slot,pairs,calls,archive,available,alive,requested,partial:pages>1,reviewer:'',context:data.context||'',proof:archive?data.proof:null}
+ const desk={job,slot,pairs,calls,archive,available,alive,requested,partial:pages>1,reviewer:'',context:data.context||'',proof:archive?data.proof:null,
+  memory:positionKey(id,slot,archive?'study'+which:page)}
  release=mount(desk)
  if(desk.proof&&whichPage==='result')experiment(desk)
 }
@@ -88,14 +90,24 @@ function mount(desk){
  const {job,slot,pairs,calls,archive,available,alive,requested,partial}=desk
  const multi=pairs.some(p=>p.versions.length>1)
  const metrics=archive?[...tabs.slice(0,-1),['conflict','初筛有分歧',v=>v.conflict]]:tabs
- const initial=calls.find(v=>v.id===requested)
+ const prior=previous(desk.memory)
+ let saved=prior&&(!requested||requested===prior.id)&&calls.some(v=>v.id===prior.id)?prior:null
+ const initial=calls.find(v=>v.id===(requested||saved?.id))
+ let lastId=initial?.id||calls[0]?.id
+ // 重开时保留搜索命中的通话集合，不能因为丢失关键词把待处理范围扩大到整页。
+ let recovered=saved&&!saved.query&&(Array.isArray(saved.matchIds)||saved.searched)?new Set(saved.matchIds||[]):null
  let current=initial,scope=initial&&!initial.scan.required||!calls.some(v=>v.scan.required)?'all':'required'
  let shown=[],matching=new Set(),visible=[],timer,polling=false,revision=0,failed=false,detailKey='',delay=1200
  const rank=p=>Math.max(...p.versions.map(priority))
- const sort=()=>pairs.sort((a,b)=>rank(b)-rank(a)||a.n-b.n)
- sort()
+ const sort=()=>pairs.sort((a,b)=>order.value==='original'?a.n-b.n:rank(b)-rank(a)||a.n-b.n)
  $('#ansBody').innerHTML=`<div class="ansStats" aria-label="按通话筛选">
   ${metrics.map(([key,name])=>`<button data-filter="${key}" type="button"><span>${name}</span><b></b></button>`).join('')}
+ </div>
+ <div class="ansFocus" role="group" aria-label="优先复听">
+  ${multi?'<button type="button" class="text" data-quick="reviewPair" title="一侧时序异常、内容有疑点或证据不完备，保留同题两侧">疑点题对听 <b>0</b></button>':''}
+  ${[['regressed','新增退步'],['contentLoss','内容退步线索'],['partial','漏条件'],['timelyGeneric','按时但泛答'],['withdrawnSilent','撤回未接'],['checkTask','核对题意'],['contentPending','内容待核']].map(([k,t])=>`<button type="button" class="text" data-quick="${k}">${t} <b>0</b></button>`).join('')}
+  <select id="ansOrder" aria-label="清单排序"><option value="priority">疑点优先</option><option value="original">原题顺序</option></select>
+  <button type="button" class="text" data-op="clearScope">清除筛选</button>
  </div>
  <div id="ansNotice" role="status"></div>
  <div class="ansWork">
@@ -113,11 +125,43 @@ function mount(desk){
  const list=$('#ansList'),detail=$('#ansDetail'),head=$('#ansHead'),query=$('#ansSearch'),filter=$('#ansScope')
  const side=$('#ansSide'),groupFilter=$('#ansGroup'),tools=$('#ansTools'),notice=$('#ansNotice'),play=player($('.ansDeck'),archive,true)
  const lifetime=new AbortController(),signal=lifetime.signal
+ const order=$('#ansOrder')
+ const releaseFit=fitQueue(main,list)
+ // 从汇总数字进入时只保留当时实际计入的通话。重新按一般条件筛选会混入未勾选的另一版。
+ const pin=new Set()
+ function setPin(ids){
+  pin.clear()
+  const selected=new Set(ids)
+  for(const v of calls)if(selected.has(v.id))pin.add(v.id)
+  filter.querySelector('[value=summary]')?.remove()
+  if(pin.size)filter.add(new Option('汇总选中 · '+pin.size+' 通','summary'))
+ }
+ if(saved){
+  if([...tabs,...scopes].some(([name])=>name===saved.scope))scope=saved.scope
+  if(saved.scope==='summary'&&Array.isArray(saved.pin)){
+   setPin(saved.pin)
+   if(pin.size)scope='summary'
+  }
+  for(const [select,value] of [[side,saved.side],[groupFilter,saved.group],[order,saved.order]]){
+   if(select&&[...select.options].some(o=>o.value===value))select.value=value
+  }
+  query.value=saved.query
+ }
+ const storePosition=()=>{
+  if(!lastId)return
+  const q=query.value.trim().toLowerCase()
+  const matchIds=recovered?[...recovered]:q?calls.filter(v=>matches(v,q)).map(v=>v.id):undefined
+  remember(desk.memory,{id:current?.id||lastId,query:query.value,matchIds,scope,side:side?.value,group:groupFilter?.value,order:order.value,
+   top:list.scrollTop,pin:scope==='summary'?[...pin]:undefined,...(current?play.position():{})})
+ }
+ window.addEventListener('pagehide',storePosition,{signal})
  function buttons(){
   const tasks=unique(visible).flatMap(v=>v.tasks),usable=visible.filter(v=>v.scan.ready)
   const resumptions=tasks.filter(resumable),active=tasks.filter(running)
   const extend=new Set(visible.filter(candidate).map(v=>v.scan.sample))
-  const summary=(visible.some(unheard)?button('listen','只听原声'):'')+(visible.length?button('summary','汇总与导出'):'')
+  const again=new Set(visible.filter(v=>v.scan.required).map(v=>v.pair.sample))
+  const summary=(visible.some(unheard)?button('listen','只听原声'):'')+(visible.length?button('summary','汇总与导出'):'')+
+   (!archive&&again.size?button('retest','复测选题 '+again.size,'ghost'):'')
   const actions=archive?(desk.proof?button('result','实测结果','primary'):'')+summary:button('refresh','刷新','ghost')+summary+
    (active.length?button('pause','暂停 '+active.length):'')+
    (resumptions.length?button('resume','继续 / 重试 '+resumptions.length):'')+
@@ -130,7 +174,15 @@ function mount(desk){
    !archive&&!available.speech?'本机转写未启用，可以按原声完成人工复核。':
    !archive&&!available.judge?'未启用内容核对，可以转写双方并按原声复核。':''
   if(archive&&desk.context)message=desk.context
+  if(scope==='waitReported'||scope==='waitUnreported'){
+   message='只按网关保存的续说和整句复核事件筛选。记录可能不完整，是否回应了后半句还要听原声。 '+message
+  }
+  if(scope==='reviewPair'||scope==='spotCheck'){
+   const why=scope==='reviewPair'?'按整题查时序、内容疑点和缺失证据。':'其余应答题仍需抽查，初筛不算人工通过。'
+   message=[why,side?.value||recovered||query.value.trim()?'只包含当前筛选命中的通话。':'',listenTime(visible),message].filter(Boolean).join(' ')
+  }
   if(!calls.some(v=>v.scan.required))message='当前范围没有要求接话的题。可去时序复核，选择等待题补测续说后的接话。'
+  if(recovered)message='已保留上次搜索结果，未保存关键词。输入新词或清除筛选可重新查看。'+(message?' '+message:'')
   notice.hidden=!message
   if(notice.textContent!==message)notice.textContent=message
  }
@@ -141,7 +193,8 @@ function mount(desk){
    return
   }
   const v=current
-  play.show(v,playNow)
+  lastId=v.id
+  play.show(v,playNow,saved)
   const key=JSON.stringify([v.id,v.pair.versions.map(w=>[w.tasks.map(t=>[t.id,t.version,t.state,t.notice]),w.reviews[0]?.version])])
   if(detailKey!==key){
    const open=auto?[...detail.querySelectorAll('details[open]')].map(d=>d.dataset.extra):[]
@@ -163,23 +216,25 @@ function mount(desk){
   active?.setAttribute('aria-pressed','true')
   active?.closest('.ansEntry').classList.add('isOpen')
   if(focus)active?.focus({preventScroll:true})
-  if(active)reveal(active)
+  revealEntry(list,active)
   drawDetail(playNow)
- }
- function reveal(node){
-  const item=node.closest('.ansEntry')
-  if(!item)return
-  const top=item.getBoundingClientRect().top-list.getBoundingClientRect().top
-  if(top<0)list.scrollTop+=top
-  else if(top+item.offsetHeight>list.clientHeight)list.scrollTop+=top+item.offsetHeight-list.clientHeight
+  if(head.getBoundingClientRect().top<0)head.scrollIntoView({block:'start'})
  }
  function preferred(p){return p.versions.filter(v=>matching.has(v)).sort((a,b)=>priority(b)-priority(a))[0]}
  function draw(auto=false){
   const q=query.value.trim().toLowerCase()
-  const base=calls.filter(v=>(!side?.value||side.value===v.side)&&(!groupFilter?.value||v.pair.group===groupFilter.value)&&matches(v,q))
-  const match=[...tabs,...scopes].find(([key])=>key===scope)[2]
+  const base=calls.filter(v=>(!side?.value||side.value===v.side)&&(!groupFilter?.value||v.pair.group===groupFilter.value)&&
+   (recovered?recovered.has(v.id):matches(v,q)))
+  const match=scope==='summary'?v=>pin.has(v.id):[...tabs,...scopes].find(([key])=>key===scope)[2]
   visible=base.filter(match);matching=new Set(visible)
   shown=pairs.filter(p=>p.versions.some(v=>matching.has(v)))
+  for(const tab of main.querySelectorAll('[data-quick]')){
+   const match=scopes.find(([name])=>name===tab.dataset.quick)[2]
+   const count=base.filter(match).length
+   tab.querySelector('b').textContent=count
+   tab.setAttribute('aria-pressed',String(scope===tab.dataset.quick))
+   tab.disabled=!count&&scope!==tab.dataset.quick
+  }
   for(const [key,,predicate] of metrics){
    const tab=$('[data-filter="'+key+'"]')
    tab.setAttribute('aria-pressed',String(scope===key))
@@ -191,14 +246,14 @@ function mount(desk){
   if(!current||!matching.has(current)&&!(auto&&shown.includes(current.pair)))current=shown.length?preferred(shown[0]):null
   const top=list.scrollTop,focused=list.contains(document.activeElement)?document.activeElement.dataset:{}
   list.innerHTML=shown.map(p=>row(p,current,matching)).join('')||'<p class="small">无匹配通话</p>'
-  list.scrollTop=top
+  list.scrollTop=saved?.top??top
   const active=list.querySelector('[aria-pressed="true"]')
-  if(active&&(!auto||old!==current))reveal(active)
+  if(active&&(!auto||old!==current))revealEntry(list,active)
   if(focused.take||focused.row){
    const prev=list.querySelector(focused.take?'[data-take="'+focused.take+'"]':'[data-row="'+focused.row+'"]')
    ;(prev||active||query).focus({preventScroll:true})
   }
-  buttons();drawDetail(false,auto&&old===current)
+  buttons();drawDetail(false,auto&&old===current);saved=null
  }
  function schedule(immediate=false){
   clearTimeout(timer)
@@ -237,16 +292,22 @@ function mount(desk){
   else toast('本次筛选已复听完毕')
  }
  function change(){sort();draw()}
+ desk.filterTo=items=>{
+  setPin(items.map(v=>v.id))
+  scope='summary';current=items[0];change()
+  if(current)select(current,false,true)
+ }
  desk.focus=v=>{
   if(!matching.has(v)){
-   query.value='';scope='required'
+   query.value='';recovered=null;scope='required'
    if(groupFilter)groupFilter.value=''
    if(side)side.value=''
    current=v;change()
   }
   select(v,false,true)
  }
- query.oninput=change
+ query.oninput=()=>{recovered=null;change()}
+ order.onchange=change
  filter.onchange=()=>{scope=filter.value;change()}
  if(side)side.onchange=change
  if(groupFilter)groupFilter.onchange=change
@@ -254,7 +315,8 @@ function mount(desk){
   const [op,version]=cmd.split('-')
   const take=current?.pair.versions.find(v=>v.side===version)
   switch(op){
-   case 'summary':return compare(visible,archive)
+   case 'summary':return compare(visible,desk)
+   case 'retest':if(!archive)return chooseRetest(visible,job);return
    case 'result':
     if(play.playing())play.toggle()
     if(desk.proof)return experiment(desk)
@@ -268,8 +330,12 @@ function mount(desk){
     desk.focus(opposite)
     return
    }
-   case 'reset':query.value='';if(side)side.value='';if(groupFilter)groupFilter.value='';scope='all';change();return
+   case 'clearScope':
+   case 'reset':query.value='';recovered=null;if(side)side.value='';if(groupFilter)groupFilter.value='';setPin([]);scope='all';change();return
    case 'history':return historyOf(take)
+   case 'cue':
+    if(!archive&&take?.human?.checklist?.cueMs!=null){select(take);play.jump('cue')}
+    return
   }
   if(archive)return
   switch(op){
@@ -288,7 +354,8 @@ function mount(desk){
   const b=e.target.closest('button')
   if(!b||b.disabled)return
   const d=b.dataset
-  if(d.filter){scope=d.filter;change()}
+  if(d.quick){scope=scope===d.quick?'required':d.quick;change()}
+  else if(d.filter){scope=d.filter;change()}
   else if(d.row){const p=shown.find(p=>p.n===+d.row);if(p)select(preferred(p))}
   else if(d.take){const v=calls.find(v=>v.id===d.take);if(v)select(v)}
   else if(d.version&&current){const v=current.pair.versions.find(v=>v.side===d.version);if(v)select(v,true)}
@@ -309,6 +376,11 @@ function mount(desk){
    e.preventDefault();play.toggle()
   }
  },{signal})
- draw();schedule()
- return ()=>{revision++;clearTimeout(timer);lifetime.abort();play.stop()}
+ const returning=!!saved&&requested===saved.id
+ change();schedule()
+ if(returning)requestAnimationFrame(()=>{
+  if(alive()&&!modal.open&&[main,document.body].includes(document.activeElement))
+   (list.querySelector('[aria-pressed="true"]')||query).focus({preventScroll:true})
+ })
+ return ()=>{storePosition();revision++;clearTimeout(timer);lifetime.abort();releaseFit();play.stop()}
 }

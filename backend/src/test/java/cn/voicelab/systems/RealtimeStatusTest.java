@@ -48,6 +48,59 @@ class RealtimeStatusTest {
         assertTrue(log.events().stream().allMatch(e->e.ms()==1040&&e.type().startsWith("realtime.gate.")
                 &&e.text().contains("320 ms")&&!e.text().contains("private")));
     }
+    @Test void focusNeedsAllThreeVersionsAtBothChecks(){
+        for(boolean handshake:new boolean[]{false,true}){
+            var health=new java.util.HashMap<>(Map.of(
+                    "resume_guard","resume_v2","focus_guard","focus_v1",
+                    handshake?"interruption":"atd_yield","atd_yield_v1"));
+            if(handshake)health.put("evaluation_policy","gated_focus");
+            var message=Json.parse(Json.write(health));
+            assertTrue(RealtimeStatus.confirmsPolicy("gated_focus",message,handshake));
+            assertFalse(RealtimeStatus.confirmsPolicy("gated_focus",message,!handshake));
+            for(String key:health.keySet()){
+                var missing=new java.util.HashMap<>(health);
+                missing.remove(key);
+                assertFalse(RealtimeStatus.confirmsPolicy("gated_focus",Json.parse(Json.write(missing)),handshake),key);
+                missing.put(key,key.equals("evaluation_policy")?"gated_resume":"old");
+                assertFalse(RealtimeStatus.confirmsPolicy("gated_focus",Json.parse(Json.write(missing)),handshake),key);
+            }
+        }
+    }
+    @Test void focusSavesOnlyWhitelistedCuesAndTiming(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        log.at(2600);
+        for(String reason:List.of("modifier","object","qualifier")){
+            evidence.note(Json.parse(Json.write(Map.of("type","amphion.resume","action","hold",
+                    "reason",reason,"quiet_ms",240,"text","private"))));
+        }
+        evidence.note(Json.parse("""
+                {"type":"amphion.resume","action":"grounded","reason":"private","text":"secret","quiet_ms":400}
+                """));
+        for(String duration:List.of("-1","60001","null","true","\"private\"")){
+            evidence.note(Json.parse("{\"type\":\"amphion.resume\",\"action\":\"grounded\",\"quiet_ms\":"+duration+"}"));
+        }
+        var events=log.events();
+        assertEquals(4,events.size());
+        assertTrue(events.stream().allMatch(e->e.ms()==2600));
+        assertEquals(List.of("realtime.gate.hold","realtime.gate.hold","realtime.gate.hold","realtime.gate.grounded"),
+                events.stream().map(e->e.type()).toList());
+        assertEquals(List.of("修饰成分待补，继续听，距上次检测到人声 240 ms",
+                "可能缺少宾语，继续听，距上次检测到人声 240 ms","提问限定词待补，继续听，距上次检测到人声 240 ms",
+                "按本轮完整问句核对回答对象和条件，距上次检测到人声 400 ms"),
+                events.stream().map(e->e.text()).toList());
+    }
+    @Test void distinguishClarificationFromRestatingWithoutLoggingUserWords(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        for(String reason:List.of("reference","uncertain","private")){
+            evidence.note(Json.parse(Json.write(Map.of("type","amphion.resume","action","clarify",
+                    "reason",reason,"quiet_ms",240,"text","private"))));
+        }
+        assertEquals(2,log.events().size());
+        assertTrue(log.events().stream().allMatch(e->"realtime.gate.clarify".equals(e.type())
+                &&e.text().contains("澄清")&&!e.text().contains("private")));
+    }
     @Test void describePendingDetailsWithoutCopyingModelText(){
         var log=new Timeline();
         var evidence=new RealtimeEvidence(log);
@@ -128,12 +181,89 @@ class RealtimeStatusTest {
             assertEquals(0,clock.now());
         }finally{server.stop(0);}
     }
+    @Test void reusedProbeIsNotANewMeasurementAndRequiresConsistentEvidence(){
+        var clock=new Timeline();
+        var evidence=new RealtimeEvidence(clock);
+        for(var fields:List.of("\"startup_probe_age_ms\":2050,\"text\":\"private\"",
+                "\"startup_probe_age_ms\":600000","\"startup_probe_age_ms\":-1",
+                "\"startup_probe_age_ms\":20,\"startup_probe_ms\":42","\"startup_probe_age_ms\":\"15\"")){
+            evidence.note(Json.parse("{\"type\":\"session.updated\",\"session\":{\"startup_probe_reused\":true,"+fields+"}}"));
+        }
+        assertEquals(1,clock.events().size());
+        var event=clock.events().getFirst();
+        assertEquals("realtime.probe.reused",event.type());
+        assertTrue(event.text().contains("2050 ms"));
+        assertFalse(event.text().contains("private"));
+        assertEquals(0,clock.now());
+    }
     @Test void backendMayStillBeBusyAfterTheWebsocketClosed(){
         assertFalse(RealtimeStatus.busy(Json.parse("{}")));
         assertTrue(RealtimeStatus.busy(Json.parse("{\"engine\":{\"sessions\":1}}")));
         assertTrue(RealtimeStatus.busy(Json.parse("{\"sessions\":1}")));
         assertTrue(RealtimeStatus.busy(Json.parse("{\"generations\":1}")));
         assertFalse(RealtimeStatus.busy(Json.parse("{\"sessions\":0,\"engine\":{\"generations\":0}}")));
+    }
+    @Test void ignoredDraftIsNotReportedAsPlaybackOrAUserInterruption(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        evidence.note(Json.parse("""
+                {"type":"fish.gate_spent","epoch":1,"text":"private"}
+                """));
+        evidence.finish();
+        log.check();
+        assertEquals(1,log.events().size());
+        assertEquals("realtime.gate.spent",log.events().getFirst().type());
+        assertFalse(log.events().getFirst().text().contains("private"));
+    }
+    @Test void keepTheGateFailureWhenTheServerClosesWithoutSavingServerText(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        assertEquals("实时模型报告错误",evidence.modelFailure(Json.parse("""
+                {"type":"error","error":{"message":"unexpected private contents"}}
+                """)));
+        evidence.failOnce(evidence.modelFailure(Json.parse("""
+                {"type":"error","error":{"message":"等待 ATD 确认超时，已丢弃缓冲音频"}}
+                """)));
+        evidence.failOnce("实时连接意外断开");
+        assertEquals("等待 ATD 开口许可超时，待播音频未放行",assertThrows(Problem.class,log::check).getMessage());
+        assertEquals(1,log.events().size());
+        assertEquals("realtime.gate.timeout",log.events().getFirst().type());
+        assertFalse(log.events().getFirst().text().contains("private"));
+    }
+    @Test void includeSlowFramesBetweenSamplesWithoutCountingOverlappingWindows(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        log.at(720);
+        for(int step:new int[]{350,355}){
+            evidence.note(Json.parse("""
+                    {"type":"amphion.frame","frame":%d,"frame_ms":121.6,"frame_ms_max":1471.4}
+                    """.formatted(step)));
+        }
+        evidence.note(Json.parse("""
+                {"type":"amphion.frame","frame":615,"frame_ms":93.3,"frame_ms_max":99}
+                """));
+        evidence.finish();
+        var entries=log.events().stream().filter(e->e.type().equals("realtime.frame.peak")).toList();
+        assertEquals(1,entries.size());
+        assertEquals("统计窗口内单帧峰值 1471 ms，首次随第 350 帧上报",entries.getFirst().text());
+        assertTrue(log.events().stream().anyMatch(e->e.type().equals("realtime.frames")&&e.text().contains("122 ms")));
+        assertEquals(720,log.now());
+    }
+    @Test void skipInvalidWindowValuesAndKeepPeakWithoutGuessingFrameIndex(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        for(String v:List.of("null","-1","false","3600001","\"1941\"")){
+            evidence.note(Json.parse("{\"type\":\"amphion.frame\",\"frame_ms_max\":"+v+"}"));
+        }
+        evidence.finish();
+        assertTrue(log.events().isEmpty());
+        var other=new RealtimeEvidence(log);
+        other.note(Json.parse("""
+                {"type":"amphion.frame","frame":"private","frame_ms_max":1220.6}
+                """));
+        other.finish();
+        assertEquals(1,log.events().size());
+        assertEquals("统计窗口内单帧峰值 1221 ms",log.events().getFirst().text());
     }
     @Test void summarizeGatewayDataWithoutIncludingContentOrSettingAPlaybackTime(){
         var log=new Timeline();

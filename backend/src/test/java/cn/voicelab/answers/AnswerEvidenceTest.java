@@ -28,6 +28,18 @@ class AnswerEvidenceTest {
         assertEquals(480,y.tailMs());assertFalse(y.cut());
         assertTrue(Signal.of(Arrays.copyOf(x,x.length-16)).cut());
     }
+    @Test void measuresInternalGapsOnlyAndDoesNotCountSilenceOrTheNextSecond(){
+        var pcm=new short[320*260];
+        assertNull(Signal.of(pcm).maxGapMs());
+        for(int j=20;j<75;j++)frame(pcm,j);
+        var first=Signal.of(pcm);
+        assertEquals(1000,first.firstSecondActiveMs());
+        assertNull(first.gapAtMs());assertEquals(0,first.maxGapMs());
+        for(int j:List.of(120,121,153,154,155))frame(pcm,j);
+        var both=Signal.of(pcm);
+        assertEquals(1500,both.gapAtMs());assertEquals(1560,both.maxGapMs());
+        assertEquals(2080,both.tailMs());assertEquals(1160,both.activeMs());
+    }
     @Test void rejectCrossedTracksAndBatchIds(){
         var tracks=new RecordedTracks(new short[]{1,0,3},new short[3],new short[]{1});
         assertThrows(Problem.class,tracks::checkPadding);
@@ -36,6 +48,11 @@ class AnswerEvidenceTest {
         assertThrows(Problem.class,()->AnswerSources.validate(List.of("x","y"),1));
     }
     @Test void noDirectAnswerWithoutBothChecksOrExactRevision(){
+        var partial=new AnswerEngine.Advice("v","PARTIAL","PARTIAL","待核对补充条件",30,"MISSING");
+        assertEquals(partial,AnswerEngine.validate(partial,"v"));
+        for(String topic:List.of("OTHER","UNCLEAR","SKIPPED"))
+            assertThrows(Problem.class,()->AnswerEngine.validate(
+                    new AnswerEngine.Advice("v","PARTIAL","PARTIAL","待复听",20,topic),"v"));
         var a=new AnswerEngine.Advice("v","DIRECT","VALUE","信息",200,"SAME");
         assertEquals(a,AnswerEngine.validate(a,"v"));
         assertThrows(Problem.class,()->AnswerEngine.validate(a,"v2"));

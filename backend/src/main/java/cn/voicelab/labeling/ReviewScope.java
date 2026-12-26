@@ -52,7 +52,10 @@ final class ReviewScope {
           """,Integer.class,id,version,index,subject,subject)==0,"当前版本仍有未结盲审、争议或修订意见，请先核对并保存人工版本");
     }
     static void profile(ObjectNode doc,String quality,String scene,String speaker){
-        if(quality==null||quality.isBlank()||quality.equals("unknown"))return;
+        if(quality==null||quality.isBlank()||quality.equals("unknown")){
+            require(speaker==null||speaker.isBlank(),"登记同源代号时请同时选择录音条件并填写场景");
+            return;
+        }
         require(Set.of("clear","phone","noisy","overlap").contains(quality),"请选择实际录音条件");
         doc.put("quality",quality).put("scene",Problem.label(scene,60,"场景").toLowerCase(Locale.ROOT));
         String group=Objects.toString(speaker,"").strip().toLowerCase(Locale.ROOT);

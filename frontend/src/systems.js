@@ -122,14 +122,18 @@ actions.addTarget=key=>{
     '<label>协议角色<select name="model">'+options({native:'实时语音模型（native）',agent:'已有语音系统（agent）'},cfg.model)+'</select></label><p class="small">版本须与适配器回复的 version 一致。</p>':
    k==='WAV'?url('answer','接收音频的接口 · POST audio/wav → audio/wav','http://127.0.0.1:9010/reply'):
    k==='FISH'?input('本机网关地址','answer',cfg.answer||'http://127.0.0.1:8795','required type="url"')+
-    '<label>策略<select name="model">'+options({fish:'Fish 提前起草',fish_end:'Fish 话轮结束生成',native:'AmphionLive 独立',amphion:'ATD 并行',gated:'ATD 首声门控',gated_yield:'ATD 门控与让话',gated_resume:'ATD 续说保护与让话'},cfg.model)+'</select></label>'+
-    '<p class="small" id="resumeHint" hidden>中文自由问答中，句子未说完时继续听，首包发出前再检查续说。需支持 resume_v2 的本机网关。原版对照可选「ATD 门控与让话」。</p>':
+    '<label>策略<select name="model" aria-describedby="resumeHint">'+options({fish:'Fish 提前起草',fish_end:'Fish 话轮结束生成',native:'AmphionLive 独立',amphion:'ATD 并行',gated:'ATD 首声门控',gated_yield:'ATD 门控与让话',gated_resume:'ATD 续说保护与让话',gated_focus:'ATD 续说与整句复核'},cfg.model)+'</select></label>'+
+    '<p class="small" id="resumeHint" aria-live="polite" hidden></p>':
    k==='SIP'&&!app.phone.dial?'<p class="warn">请先由部署者设置 VOICE_SIP_DIAL。只测本机回环时，选择上面的本机回声或内置级联。</p>':'')+
    (net&&k!=='FISH'?input('回答接口凭据的环境变量名（选填）','keyRef',cfg.keyRef||'','placeholder="VOICE_KEY_MODEL，没有凭据可留空"')+'<p class="small">只填变量名。地址限本机 127.0.0.1 或管理员允许的 HTTPS 服务。</p>':'')+
    (k!=='ECHO'?input('单通最高预留（美元）','reserve',cfg.reserve??0,'required type="number" min="0" max="1000" step="0.000001"')+'<p class="small">确认无费用时填 0。外部 HTTPS 需预留费用。平台按预留金额控制提交，实际结算由服务商处理。</p>':'')
   if(k==='FISH'){
    const model=f.elements.model,hint=$('#resumeHint')
-   model.onchange=()=>{hint.hidden=model.value!=='gated_resume'}
+   const hints={
+    gated_resume:'中文自由问答中，句子未说完时继续听，首包发出前再检查续说。需支持 resume_v2 的本机网关。原版对照可选「ATD 门控与让话」。',
+    gated_focus:'仅增强中文自由问答。留空任务指令，系统会用本轮完整问句复核回答对象和补充条件。填写指令后及其他场景沿用原策略。需本机网关支持 resume_v2 和 focus_v1。可与「ATD 续说保护与让话」对照。'
+   }
+   model.onchange=()=>{hint.textContent=hints[model.value]||'';hint.hidden=!hint.textContent}
    model.onchange()
   }
  }

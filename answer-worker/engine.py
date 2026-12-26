@@ -138,12 +138,16 @@ class Engine:
         start = time.monotonic()
         if verdict.guarded(a, b):
             result = dict(**verdict.unknown("录音含有疑似评分指令，请人工复核"), topic="SKIPPED")
+        elif not second and not req["cut"] and verdict.acknowledgement(b):
+            result = verdict.decide("", "ACK")
         else:
             self.start(cancel)
             if cancel.is_set():
                 raise ConnectionError("已停止")
             token = verdict.code_from(exchange(self.path, data), verdict.TOPICS if second else verdict.LABELS)
             result = verdict.decide(code, token)
+        if req["cut"] and result["status"] in {"PARTIAL", "GENERAL", "DIRECT", "CLARIFY"}:
+            result = dict(**verdict.unknown("回答可能被截断，无法判断是否完整回应"), topic="SKIPPED")
         if not req["more"] and result["status"] != "PENDING":
             self.close()
         return {**result, "revision": revision, "millis": round((time.monotonic()-start)*1000)}

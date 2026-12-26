@@ -1,5 +1,6 @@
 package cn.voicelab.evaluation;
 
+import cn.voicelab.audio.VoiceActivity;
 import cn.voicelab.common.Json;
 import cn.voicelab.control.Timeline;
 import cn.voicelab.library.Sample;
@@ -63,7 +64,7 @@ final class Measurements {
     }
 
     void input(short[] x,int clip,int at){
-        if(level(x)<100)return;
+        if(!VoiceActivity.voiced(x))return;
         if(labeled!=null)labeled.input(at);
         if(clip>0 && second<0) {
             second=at;overlap=last>=at-40 && last>=0;
@@ -76,7 +77,7 @@ final class Measurements {
     }
 
     void output(short[] y,int at){
-        if(level(y)<100) return;
+        if(!VoiceActivity.voiced(y))return;
         if(labeled!=null)labeled.voiced(at);
         if(window!=null)window.voiced(at);
         if(first<0){first=at;log.record(new Timeline.Event(at,"output.first","收到首个有效声音"));}

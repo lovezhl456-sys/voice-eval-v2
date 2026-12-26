@@ -1,6 +1,6 @@
 import {esc,exampleAudio,icon} from '../../ui.js'
 import {listenOnly} from './data.js'
-import {continuation} from '../continuation.js'
+import {continuation,reviewEnd} from '../continuation.js'
 
 const seconds=n=>(n/1000).toFixed(2)+' 秒'
 export const deck=`<div class="ansDeck" hidden>
@@ -8,7 +8,9 @@ export const deck=`<div class="ansDeck" hidden>
  <div class="ansTransport">
   <select aria-label="回答复听声道"><option value="mixed">双方合听</option><option value="caller">客户原声</option><option value="assistant">助手实播</option></select>
   <audio aria-label="回答复听" controls preload="metadata"></audio>
-  <div class="buttons"><button type="button" data-at="intro">听问题</button><button type="button" data-at="pause" hidden title="从停顿前半秒开始合听双方">听停顿</button><button type="button" data-at="reply">${icon('play',14)}听回答</button><button type="button" data-at="end">听末尾</button></div>
+  <div class="buttons"><button type="button" data-at="intro">听问题</button><button type="button" data-at="pause" hidden title="从停顿前半秒开始合听双方">听停顿</button>
+  <button type="button" data-at="tail" hidden title="从标注句末前半秒开始听客户原声">听句末</button>
+  <button type="button" data-at="reply">${icon('play',14)}听回答</button><button type="button" data-at="gap" hidden title="从助手最长内部空白前半秒开始播放">听中途空白</button><button type="button" data-at="end">听末尾</button></div>
  </div><p role="status" class="ansAudioError small" hidden></p></div>`
 
 function lane(label,signal,total){
@@ -63,6 +65,21 @@ export function player(root,archive,locate=false){
  function jump(key){
   if(!item)return
   const s=item.scan
+  if(key==='cue'){
+   const at=item.human?.checklist?.cueMs
+   if(locate&&Number.isFinite(at)&&at>=0&&at<s.durationMs)
+    return load(item.take.mixed?'mixed':'assistant',Math.max(0,at-500),true)
+   return
+  }
+  if(key==='gap'){
+   if(locate&&s.assistant?.gapAtMs!=null)return load('assistant',Math.max(0,s.assistant.gapAtMs-500),true)
+   return
+  }
+  if(key==='tail'){
+   const at=reviewEnd(item.take.result)
+   if(locate&&item.take.caller&&at!=null)return load('caller',Math.max(0,at-500),true)
+   return
+  }
   if(key==='pause'){
    const cue=locate&&item.take.mixed&&continuation(item.take.result)
    if(cue)return load('mixed',Math.max(0,cue.start-500),true)
@@ -78,7 +95,7 @@ export function player(root,archive,locate=false){
  }
  mode.onchange=()=>load(mode.value,audio.currentTime*1000,!audio.paused)
  for(const b of root.querySelectorAll('[data-at]'))b.onclick=()=>jump(b.dataset.at)
- function show(v,play=false){
+ function show(v,play=false,saved=null){
   if(v===item){if(play)jump('reply');return}
   stop();item=v
   const s=v?.scan
@@ -90,12 +107,18 @@ export function player(root,archive,locate=false){
    lane('客户',s.customer,s.durationMs)+lane('助手 '+v.side,s.assistant,s.durationMs)
   root.querySelector('[data-at=reply]').hidden=original
   root.querySelector('[data-at=pause]').hidden=!(locate&&v.take.mixed&&continuation(v.take.result))
+  root.querySelector('[data-at=tail]').hidden=!(locate&&v.take.caller&&reviewEnd(v.take.result)!=null)
+  const gap=root.querySelector('[data-at=gap]')
+  gap.hidden=!(locate&&s.assistant?.gapAtMs!=null&&s.assistant.maxGapMs>=1000)
+  if(!gap.hidden)gap.textContent='听中途空白 '+seconds(s.assistant.maxGapMs)
   root.querySelector('[data-at=intro]').textContent=original?'听客户':'听问题'
   mode.querySelector('[value="mixed"]').disabled=!v.take.mixed
   if(play)jump('reply')
+  else if(saved&&saved.id===v.id&&['mixed','caller','assistant'].includes(saved.lane)&&v.take[saved.lane]&&
+      Number.isFinite(saved.ms)&&saved.ms>=0&&saved.ms<s.durationMs)load(saved.lane,saved.ms,false)
   else load(v.take.mixed?'mixed':'caller',0,false)
  }
- return {stop,show,jump,playing:()=>!audio.paused,toggle(){
+ return {stop,show,jump,position:()=>({lane:mode.value,ms:Math.round(audio.currentTime*1000)}),playing:()=>!audio.paused,toggle(){
   if(!audio.paused)audio.pause()
   else if(audio.hasAttribute('src'))audio.play().catch(()=>error('声音尚未就绪，请重试'))
   else jump('reply')

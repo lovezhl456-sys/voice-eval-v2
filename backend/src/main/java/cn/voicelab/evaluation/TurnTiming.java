@@ -1,5 +1,6 @@
 package cn.voicelab.evaluation;
 
+import cn.voicelab.audio.VoiceActivity;
 import cn.voicelab.common.Json;
 import cn.voicelab.control.Timeline;
 import cn.voicelab.library.Sample;
@@ -59,8 +60,8 @@ public final class TurnTiming {
         if(caller.length!=assistant.length || caller.length%SAMPLES!=0 || duration<timing.through())
             throw new IllegalArgumentException("双轨或观察窗口不完整");
         for(int at=0;at<caller.length;at+=SAMPLES){
-            if(level(frame(caller,at))>=100)timing.input(at/16);
-            if(level(frame(assistant,at))>=100)timing.output(at/16);
+            if(VoiceActivity.voiced(frame(caller,at)))timing.input(at/16);
+            if(VoiceActivity.voiced(frame(assistant,at)))timing.output(at/16);
         }
         return timing.inspect(duration,events);
     }

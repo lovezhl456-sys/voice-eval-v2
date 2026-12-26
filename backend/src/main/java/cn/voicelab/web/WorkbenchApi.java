@@ -27,6 +27,7 @@ public class WorkbenchApi {
     private final Targets targets;
     private final Planner planner;
     private final Jobs jobs;
+    private final HoldoutAudit holdouts;
     private final TaskFeed feed;
     private final BatchControl control;
     private final Reports reports;
@@ -38,13 +39,14 @@ public class WorkbenchApi {
     @Value("${voice.regression}") private boolean regression;
     private final JdbcTemplate db;
     public WorkbenchApi(Library library,Suites suites,Targets targets,Planner planner,Jobs jobs,TaskFeed feed,BatchControl control,Reports reports,
-                        Phones phones,AudioStore audio,Access access,JdbcTemplate db,@Value("${voice.benchmarks}") boolean bench){
+                        Phones phones,AudioStore audio,Access access,JdbcTemplate db,HoldoutAudit holdouts,@Value("${voice.benchmarks}") boolean bench){
         this.library=library;this.suites=suites;this.targets=targets;this.planner=planner;this.jobs=jobs;this.feed=feed;this.control=control;
         this.reports=reports;this.phones=phones;this.audio=audio;this.access=access;this.db=db;this.bench=bench;
+        this.holdouts=holdouts;
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.11.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.12.0");
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}
@@ -114,7 +116,12 @@ public class WorkbenchApi {
         access.requireAdmin(r);return targets.view(targets.enable(id,body.enabled()),true);
     }
     @PostMapping("/preflight") public Object preview(@RequestBody Plan.Input input,HttpServletRequest request) {
-        return planner.preview(input,false,access.admin(request));
+        var plan=planner.preview(input,false,access.admin(request));
+        var summary=holdouts.inspect(plan);
+        if(summary==null)return plan;
+        com.fasterxml.jackson.databind.node.ObjectNode result=Json.MAPPER.valueToTree(plan);
+        result.set("cohort",Json.MAPPER.valueToTree(summary));
+        return result;
     }
     @PostMapping("/jobs") @ResponseStatus(HttpStatus.ACCEPTED)
     public Plan.Ticket submit(@RequestBody Plan.Submit body,HttpServletRequest r){return jobs.submit(body,access.admin(r));}

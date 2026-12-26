@@ -1,5 +1,5 @@
 import {esc,millis} from '../ui.js'
-import {continuation,waitSummary} from './continuation.js'
+import {continuation,waitSummary,grounded} from './continuation.js'
 
 // 同一批次的网关处理、客户端调度、真实首声分开列示。未上报某类事件不能推断它从未发生。
 export function evidence(result){
@@ -14,7 +14,11 @@ export function evidence(result){
  const flag=trace.find(e=>e.type==='realtime.release')
  const tips=[]
  if(pause)tips.push(waitSummary(result))
+ if(grounded(result))tips.push('已复核整句 · 对象和条件需听实播确认')
+ if(first('gate.clarify'))tips.push('改用追问 · 需核对是否有必要澄清')
  if(timeout)tips.push('等待超时，未送音')
+ if(first('gate.timeout'))tips.push('等待开口许可超时')
+ if(first('gate.spent'))tips.push('同一话轮的额外草稿未播出')
  if(result.verdict==='SILENT'){
   if(result.answer)tips.push('有回答文字，观察窗内未检出实播')
   else if(revoked)tips.push('观察窗内无实播，曾撤回待播音频')
@@ -32,7 +36,7 @@ export function evidence(result){
   detail.sort((a,b)=>a.ms-b.ms)
  }
  if(!tips.length&&!detail.length)return ''
- const items=detail.map(e=>`<li><span>${['realtime.idle','realtime.unsent','realtime.setup','realtime.preload'].includes(e.type)?'通话前':millis(e.ms)}</span>${esc(e.text)}</li>`).join('')
+ const items=detail.map(e=>`<li><span>${['realtime.idle','realtime.unsent','realtime.setup','realtime.preload','realtime.probe.reused'].includes(e.type)?'通话前':millis(e.ms)}</span>${esc(e.text)}</li>`).join('')
  return `<details class="gatewayEvidence"><summary>${esc(tips.join(' · ')||(wait?wait.text:'查看网关事件'))}</summary>
   <p>通前等待不计入接话时间。网关事件按工作台收到消息的时刻标记。${pause?'客户位置和助手起声来自本题的标注与音轨。':''}媒体调度最大偏差 ${millis(result.lagMs)}。</p>
   ${items?`<ol>${items}</ol>`:'<p>这通录音未留存更细的网关事件，请结合音轨复听。</p>'}</details>`

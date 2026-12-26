@@ -63,20 +63,23 @@ public final class AnswerEngine {
     static Advice validate(Advice a,String revision){
         require(a!=null&&revision.equals(a.revision())&&a.code()!=null&&a.reason()!=null&&a.reason().length()<=100
                 &&a.millis()>=0&&a.millis()<=180000&&a.topic()!=null
-                &&Set.of("OTHER","SAME","UNCLEAR","SKIPPED").contains(a.topic()),"内容判断引擎中断或版本已变化，请核对后重试");
+                &&Set.of("OTHER","SAME","UNCLEAR","SKIPPED","MISSING").contains(a.topic()),"内容判断引擎中断或版本已变化，请核对后重试");
         String category=switch(a.code()){
             case "VALUE","ACTION" -> "DIRECT";
             case "CLARIFY" -> "CLARIFY";
+            case "PARTIAL" -> "PARTIAL";
             case "ACK","INTRO","GAP" -> "GENERAL";
             case "MISMATCH","DIFFERENT" -> "OFF_TOPIC";
             case "CONTEXT","UNCERTAIN","CONFLICT" -> "UNKNOWN";
             default -> throw new Problem("未知的内容判断代码");
         };
         if("PENDING".equals(a.status())){
-            require(Set.of("VALUE","ACTION","CLARIFY","GAP","MISMATCH").contains(a.code())&&"SKIPPED".equals(a.topic()),
+            require(Set.of("VALUE","ACTION","CLARIFY","GAP","MISMATCH","PARTIAL").contains(a.code())&&"SKIPPED".equals(a.topic()),
                     "无效的中间判断");
         }else{
             require(category.equals(a.status()),"内容分类与依据不符");
+            if("PARTIAL".equals(category))require(Set.of("SAME","MISSING").contains(a.topic()),"未确认内容遗漏依据");
+            if("MISSING".equals(a.topic()))require(Set.of("PARTIAL","UNKNOWN").contains(category),"遗漏依据和分类不符");
             if(Set.of("DIRECT","CLARIFY").contains(category))require(a.topic().equals("SAME"),"未核实回答话题");
             if("OFF_TOPIC".equals(category))require(a.topic().equals("OTHER"),"未核实跑题依据");
         }
