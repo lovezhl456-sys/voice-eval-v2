@@ -89,7 +89,12 @@ public class ModelRoles {
             }else{
                 var t=targets.get(id);targets.check(t);
                 switch(t.kind()){
-                    case "CASCADE" -> {reachable(t.config().asr());reachable(t.config().answer());reachable(t.config().tts());}
+                    case "CASCADE" -> {
+                        if(LocalCascade.matches(t.config())){
+                            var version=new LocalCascade().pin();
+                            note="本机网关工作流已核对，配置 v"+version+"，未发送录音或测试推理";
+                        }else{reachable(t.config().asr());reachable(t.config().answer());reachable(t.config().tts());}
+                    }
                     case "WAV","STREAM" -> reachable(t.config().answer());
                     case "FISH" -> {connections.probe(t);note="网关策略已就绪";}
                     case "LOCAL_ASR" -> {targets.probeLocal(t);note="本机识别器版本一致，未发送录音";}

@@ -56,7 +56,7 @@ for(const folder of ['analysis/insights','analysis/trace','analysis/endpoint','a
   for(const dep of deps)assert.ok(!dep.startsWith(join(ui,'analysis/report')+'/'),folder+' 反向依赖报告页面')
  }
 }
-// 可选处理器只能走私有的本机套接字，不能依赖旧工作台、数据库或调用外部服务。
+// 与处理器之间只走私有套接字，回答复核仅能使用固定回环网关的本地工作流。
 const start=readFileSync('deploy/start.sh','utf8')
 assert.ok(start.includes('"$VOICE_LABEL_SOCKET" "$VOICE_LABEL_CONFIG" "$$"'),'预标进程须跟随 Java 启动器的 PID')
 for(const file of ['server','predict','alignment','recognition']){
@@ -68,8 +68,12 @@ assert.ok(start.includes('"$VOICE_ANSWER_SOCKET" "$VOICE_ANSWER_CONFIG" "$$"'),'
 for(const file of ['server','engine','verdict']){
  const code=readFileSync('answer-worker/'+file+'.py','utf8')
  assert.doesNotMatch(code,/https?:\/\/|sqlite|mysql|voice-eval-workbench|\.AF_INET|\brequests\.|shell=True|\/Users\//)
- if(file!=='engine')assert.doesNotMatch(code,/subprocess|\bos\.system/)
- else for(const key of ['socket.AF_UNIX','--offline','--no-webui','--no-slots','--no-mmproj-auto'])assert.ok(code.includes(key),'缺少本机运行约束 '+key)
+ assert.doesNotMatch(code,/subprocess|\bos\.system|urlopen|Authorization/)
+ if(file==='engine'){
+  for(const key of ['http.client.HTTPConnection("127.0.0.1", 8790','eval.judge.qwen3','qwen-eval','row.get("external") is not False','weightsSha256','serverSha256','X-Gateway-Expected-Revision'])
+   assert.ok(code.includes(key),'缺少本机运行约束 '+key)
+  assert.equal(code.match(/HTTPConnection\(/g)?.length,1)
+ }else assert.doesNotMatch(code,/http\.client/)
 }
 const list=JSON.parse(readFileSync('benchmarks/five-way/sample.json','utf8')).cases
 assert.equal(createHash('sha256').update(list.map(x=>x.id).join('\n')).digest('hex'),'30367d3ac39e9974ef9d0c479f571574de839d570c4115f66d8c546d79093dc8')

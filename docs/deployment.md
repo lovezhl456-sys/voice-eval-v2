@@ -86,8 +86,9 @@ V9.9 沿用 Flyway V9。升级时先确认预标、通话、回归和复判队�
 
 V9.10 追加 Flyway V10 和 V11，创建回答核对任务、分声道转写与人工意见三张表，增加对照转写依据。旧业务表不回填，升级不自动扫描或重跑历史数据。升级前另查 `vl_answer_task` 中的排队或运行项（首次从旧版升级时还没有该表）。回退需使用相匹配的数据库与版本。
 
-管理员可用双轨录音复听。需要本机转写时，先按上文配置 `VOICE_LABEL_PYTHON` 和 `VOICE_LABEL_CONFIG`，至少配置一种可用的整段识别器。要做内容初筛，还需 Python 3.11 以上、支持本机 Unix 套接字和结构化输出的 llama-server、与提示兼容的本机 GGUF 模型。本机验证使用 Qwen3-4B-Instruct-2507 Q4_K_M。未配置时保留复听与已启用的转写能力。
+管理员可用双轨录音复听。需要本机转写时，先按上文配置 `VOICE_LABEL_PYTHON` 和 `VOICE_LABEL_CONFIG`，至少配置一种可用的整段识别器。要做内容初筛，还需 Python 3.11 以上及同机模型网关。网关使用本地 llama-server 运行 Qwen3-4B-Instruct-2507 Q4_K_M，复核专用配置保留 4096 上下文、单路、四线程和关闭思考。未配置时保留复听与已启用的转写能力。
 
+- 复核进程通过 `127.0.0.1:8790` 的 `/v1/models` 核对 `eval.judge.qwen3`、`qwen-eval`、实际型号、本地标记和服务端两个 SHA-256 摘要。判定和话题检查都通过 `/v1/chat/completions` 发送结构化文本请求，不使用外部代理或项目密钥，失败时停止。网关配置版本计入初筛版本，跨版本请重新预览。取消时只中断当前请求，模型由网关按需启动与回收。
 - `VOICE_ANSWER_CONFIG` 指向只允许受信任账户修改的本机 JSON 文件，包含 `binary`、`model`、`binaryHash`、`modelHash`。前两项为真实可执行文件和模型的绝对路径，后两项为文件的 64 位小写十六进制 SHA-256。配置与模型文件必须由服务用户或 root 所有，不能是符号链接或允许组、其他账户写入。核对文件摘要和程序来源后再启用。
 - `VOICE_ANSWER_SERVER` 默认为 [answer-worker/server.py](../answer-worker/server.py)，保持同一版本的 `engine.py` 和 `verdict.py` 在旁。使用 `deploy/start.sh` 创建私有套接字目录。两份处理器各自随主进程退出，推理按需启动。避免让进程继承云端凭据。容器部署需自行提供受支持的模型运行环境，默认不包含处理器权重。
 - 可选 `VOICE_ANSWER_EXAMPLES` 指向可信本机的独立实录目录，`VOICE_ANSWER_EXAMPLES_HASH` 为 `index.json` 的小写 SHA-256。清单格式为 `answer-review-1`，包含 `job.rows`、`scans`、`tasks` 以及可选的 `studies`。三轨文件名为内容摘要加 `.wav`，只允许读取清单列出的音轨。清单和单文件各不超过 8 MiB。实录含录音和对话内容，请放在 Web 静态目录以外，不随源码分发。

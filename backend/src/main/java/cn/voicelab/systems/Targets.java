@@ -56,7 +56,8 @@ public class Targets {
                         "请检查流式端口和角色");
             }
             case "CASCADE" -> {
-                endpoint(c.asr()); endpoint(c.answer()); endpoint(c.tts());
+                if(LocalCascade.matches(c)) LocalCascade.validate(c);
+                else { endpoint(c.asr()); endpoint(c.answer()); endpoint(c.tts()); }
             }
             case "FISH" -> {
                 require(Set.of("fish","fish_end","native","amphion","gated","gated_yield","gated_resume","gated_focus").contains(c.model()),
@@ -80,6 +81,7 @@ public class Targets {
         require(uri.getHost()!=null && uri.getUserInfo()==null && uri.getRawQuery()==null && uri.getFragment()==null,
                 "地址需包含主机和路径，不能含密钥、查询参数或片段");
         boolean local=uri.getHost().equals("127.0.0.1") && uri.getPort()>=1024 && uri.getPort()<=65535;
+        require(!local||uri.getPort()!=8790,"本机模型网关仅允许使用完整的级联预设");
         String origin=uri.getScheme()+"://"+uri.getRawAuthority();
         require((local && uri.getScheme().equals("http")) ||
                 ("https".equals(uri.getScheme()) && trusted.contains(origin)),

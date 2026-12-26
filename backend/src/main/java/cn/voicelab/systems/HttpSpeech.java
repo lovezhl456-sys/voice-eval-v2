@@ -16,7 +16,14 @@ final class HttpSpeech implements Speech, Recognition {
     private final Target target;
 
     private final Timeline log;
-    HttpSpeech(Target target,Timeline log) {this.target=target;this.log=log;}
+    private final LocalCascade gateway;
+    HttpSpeech(Target target,Timeline log){
+        this(target,log,LocalCascade.matches(target.config())?new LocalCascade():null);
+    }
+    HttpSpeech(Target target,Timeline log,LocalCascade gateway){
+        this.target=target;this.log=log;this.gateway=gateway;
+        if(gateway!=null)LocalCascade.validate(target.config());
+    }
 
     @Override public Reply respond(short[] speech,List<Message> history,String instruction,Consumer<Timeline.Event> progress)
             throws Exception {
@@ -35,7 +42,9 @@ final class HttpSpeech implements Speech, Recognition {
     }
 
     public Segment recognize(short[] voice)throws Exception{
-        var raw=post(target.config().asr(),"audio/wav",Audio.wav(voice),false,"语音识别");
+        var wav=Audio.wav(voice);
+        var upload=gateway==null?new LocalCascade.Upload("audio/wav",wav):LocalCascade.wav(wav);
+        var raw=post(target.config().asr(),upload.type(),upload.body(),false,"语音识别");
         var probability=Json.parse(new String(raw,StandardCharsets.UTF_8)).path("end_probability");
         return new Segment(readText(raw),probability.isNumber()?probability.asDouble():null);
     }
@@ -51,7 +60,9 @@ final class HttpSpeech implements Speech, Recognition {
     }
     public short[] synthesize(String answer)throws Exception{
         var c=target.config();
-        byte[] wav=post(c.tts(),"application/json",json(Map.of("text",answer,"voice",c.voice())),true,"语音合成");
+        var body=gateway==null?Map.of("text",answer,"voice",c.voice()):
+            Map.of("model",LocalCascade.Stage.TTS.workflow,"input",answer,"voice",c.voice(),"response_format","wav");
+        byte[] wav=post(c.tts(),"application/json",json(body),true,"语音合成");
         return Audio.decode(wav);
     }
 
@@ -65,10 +76,10 @@ final class HttpSpeech implements Speech, Recognition {
 
     private byte[] post(String url,String type,byte[] body,boolean audio,String step) throws Exception {
         if(Thread.interrupted())throw new InterruptedException();
-        var builder=HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20))
+        var builder=(gateway==null?HttpRequest.newBuilder(URI.create(url)):gateway.request(url)).timeout(Duration.ofSeconds(20))
                 .header("Content-Type",type).header("Accept",audio?"audio/wav":"application/json");
         var c=target.config();
-        if(!c.keyRef().isBlank() && url.equals(c.answer()))
+        if(gateway==null && !c.keyRef().isBlank() && url.equals(c.answer()))
             builder.header("Authorization","Bearer "+System.getenv(c.keyRef()));
         String stage=switch(step){
             case "语音识别" -> "asr";
@@ -85,6 +96,7 @@ final class HttpSpeech implements Speech, Recognition {
                     HttpResponse.BodyHandlers.ofInputStream());
             try(var in=response.body()) {
                 Problem.require(response.statusCode()==200,step+"服务返回 HTTP "+response.statusCode());
+                if(gateway!=null)gateway.receipt(url,response.headers());
                 int limit=audio ? 16*1024*1024 : 128*1024;
                 byte[] bytes=in.readNBytes(limit+1);
                 Problem.require(bytes.length<=limit,step+"返回内容过大");

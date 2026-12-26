@@ -12,6 +12,29 @@ const descriptions={
  FISH:'通过本机实时网关发送连续语音，选择一个具体策略。',
  SIP:'向部署者允许的测试分机发起 SIP 呼叫，用双向 RTP 采集实际返听。'
 }
+// 只把预设送给本工作台的后端。历史被测系统复制时沿用原地址和参数。
+function bindCascade(form,original){
+ const base='http://127.0.0.1:8790/v1'
+ const preset={asr:base+'/audio/transcriptions',answer:base+'/chat/completions',tts:base+'/audio/speech',model:'eval.answer',keyRef:''}
+ const toggle=$('#localCascade')
+ const fields=Object.keys(preset)
+ const previous={}
+ toggle.checked=!original||original.config.answer===preset.answer
+ function select(){
+  for(const name of fields){
+   const field=form.elements[name]
+   if(toggle.checked)previous[name]=field.value
+   field.value=toggle.checked?preset[name]:previous[name]??field.value
+   field.readOnly=toggle.checked
+  }
+  form.elements.voice.required=toggle.checked
+  form.elements.keyRef.closest('label').hidden=toggle.checked
+  form.elements.keyRef.closest('label').nextElementSibling.hidden=toggle.checked
+  $('#gatewayNote').hidden=!toggle.checked
+ }
+ toggle.onchange=select
+ select()
+}
 const general=Object.fromEntries(Object.entries(connectors).filter(([k])=>k!=='LOCAL_ASR'))
 export function systems(back){
  const items=app.targets
@@ -113,7 +136,8 @@ actions.addTarget=key=>{
   $('#desc').textContent=descriptions[k]
   const net=['WAV','FISH','CASCADE'].includes(k)
   const url=(n,l,h)=>input(l,n,cfg[n]||'','type="url" required placeholder="'+h+'"')
-  $('#fields').innerHTML=(k==='CASCADE'?url('asr','识别地址 · WAV → JSON text','http://127.0.0.1:9010/asr')+url('answer','回答地址 · messages → text 或 choices','http://127.0.0.1:9011/v1/chat/completions')+
+  $('#fields').innerHTML=(k==='CASCADE'?'<label class="inline"><input type="checkbox" id="localCascade">使用本机模型网关（免密）</label>'+
+   '<p class="small" id="gatewayNote">识别 eval.asr、回答 eval.answer、合成 eval.tts。仅限本机模型，需启用语音服务并填写对应音色。取消勾选可登记独立被测系统。</p>'+url('asr','识别地址 · WAV → JSON text','http://127.0.0.1:9010/asr')+url('answer','回答地址 · messages → text 或 choices','http://127.0.0.1:9011/v1/chat/completions')+
    url('tts','合成地址 · JSON text / voice → WAV','http://127.0.0.1:9012/tts')+
    '<div class="grid">'+input('文字模型标识','model',cfg.model||'')+input('音色标识','voice',cfg.voice||'')+'</div>'+
    '<label class="inline"><input type="checkbox" name="semantic" '+(cfg.semantic?'checked':'')+'>语义判停、短附和复核与弱音插话</label>'+
@@ -127,6 +151,7 @@ actions.addTarget=key=>{
    k==='SIP'&&!app.phone.dial?'<p class="warn">请先由部署者设置 VOICE_SIP_DIAL。只测本机回环时，选择上面的本机回声或内置级联。</p>':'')+
    (net&&k!=='FISH'?input('回答接口凭据的环境变量名（选填）','keyRef',cfg.keyRef||'','placeholder="VOICE_KEY_MODEL，没有凭据可留空"')+'<p class="small">只填变量名。地址限本机 127.0.0.1 或管理员允许的 HTTPS 服务。</p>':'')+
    (k!=='ECHO'?input('单通最高预留（美元）','reserve',cfg.reserve??0,'required type="number" min="0" max="1000" step="0.000001"')+'<p class="small">确认无费用时填 0。外部 HTTPS 需预留费用。平台按预留金额控制提交，实际结算由服务商处理。</p>':'')
+  if(k==='CASCADE')bindCascade(f,t?.kind==='CASCADE'?t:null)
   if(k==='FISH'){
    const model=f.elements.model,hint=$('#resumeHint')
    const hints={

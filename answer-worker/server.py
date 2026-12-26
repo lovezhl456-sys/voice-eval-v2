@@ -1,4 +1,4 @@
-"""只接收本机两份转写。父进程退出、请求取消或空闲时回收模型。"""
+"""只接收本机两份转写。父进程退出或请求取消时中断本轮网关请求。"""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -9,7 +9,6 @@ import socket
 import struct
 import sys
 import threading
-import time
 
 from engine import Engine, trusted
 
@@ -40,7 +39,7 @@ def serve(sock, config, parent):
             or directory.stat().st_uid != os.getuid() or path.name != "answers.sock"):
         raise ValueError("请使用仅本账户可访问的套接字目录")
     trusted(Path(config))
-    model = Engine(config, directory)
+    model = Engine(config)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
@@ -52,14 +51,11 @@ def serve(sock, config, parent):
         server.bind(sock)
         server.listen(3)
         server.settimeout(.4)
-        touched = time.monotonic()
         try:
             while alive():
                 try:
                     client, _ = server.accept()
                 except socket.timeout:
-                    if model.child is not None and time.monotonic()-touched >= 8:
-                        model.close()
                     continue
                 with client:
                     client.settimeout(3)
@@ -70,15 +66,11 @@ def serve(sock, config, parent):
                         while not pending.done():
                             if not alive() or select.select([client], [], [], .05)[0]:
                                 cancel.set()
-                                child = model.child
-                                if child is not None and child.poll() is None:
-                                    child.terminate()
+                                model.close()
                                 break
                         result = pending.result()
                         if not cancel.is_set() and alive():
                             response(client, result)
-                        if isinstance(req, dict) and req.get("op") in ("check", "topic"):
-                            touched = time.monotonic()
                     except Exception:
                         # 私有套接字上也不回传文件名、模型异常中的输入或堆栈。
                         model.close()

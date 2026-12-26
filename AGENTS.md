@@ -69,7 +69,7 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 ## V9.10 回答复核与补跑
 
 - `evaluation/ReplyCapture` 控制收音，`LabelWindow` 保留原评分范围。更改任一处需按重要修改检查原接话、等待、附和和打断，覆盖未起声、在途、已播完、硬上限与旧版本读回。核对真实采集要区分原观察窗和延长片段。
-- `answers` 只处理已存回放与授权的客户选区，复用 `audio`、`evaluation/RecordedTracks` 和 `systems/LocalRecognition`。`answer-worker` 不访问数据库、原题参考、评测结论或系统身份，不接收外部网址。未启用模型时保留人工流程。原声、挂载清单、权重和私有配置禁止进入仓库或安装包。
+- `answers` 只处理已存回放与授权的客户选区，复用 `audio`、`evaluation/RecordedTracks` 和 `systems/LocalRecognition`。`answer-worker` 不访问数据库、原题参考、评测结论或系统身份，不接收外部网址。只可经固定回环网关访问摘要与版本匹配的本机复核工作流。内置级联由 systems/LocalCascade 负责按会话绑定版本，测试需涵盖错绑拒绝、超预算和未授权外发。未启用模型时保留人工流程。原声、挂载清单、权重和私有配置禁止进入仓库或安装包。
 - `frontend/src/analysis/answers` 维护本机回答核对、只读实录、连续复听及汇总。提交按原通话与证据版本去重。人工意见单独留存，不能参与自动采纳、覆盖原标注、改变回归结论或变成发布验收票。
 - `regression/RunReports` 负责从补跑任务追溯原门槛，`frontend/src/regression/recheck.js` 只连接既有比较流程。核对跨批与同批重采、无原报告、不适用位置和多轮补跑。测试入口见[开发与验证](CONTRIBUTING.md)。
 
