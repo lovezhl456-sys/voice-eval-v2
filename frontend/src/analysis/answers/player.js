@@ -1,5 +1,6 @@
 import {esc,exampleAudio,icon} from '../../ui.js'
 import {listenOnly} from './data.js'
+import {continuation} from '../continuation.js'
 
 const seconds=n=>(n/1000).toFixed(2)+' 秒'
 export const deck=`<div class="ansDeck" hidden>
@@ -7,7 +8,7 @@ export const deck=`<div class="ansDeck" hidden>
  <div class="ansTransport">
   <select aria-label="回答复听声道"><option value="mixed">双方合听</option><option value="caller">客户原声</option><option value="assistant">助手实播</option></select>
   <audio aria-label="回答复听" controls preload="metadata"></audio>
-  <div class="buttons"><button type="button" data-at="intro">听问题</button><button type="button" data-at="reply">${icon('play',14)}听回答</button><button type="button" data-at="end">听末尾</button></div>
+  <div class="buttons"><button type="button" data-at="intro">听问题</button><button type="button" data-at="pause" hidden title="从停顿前半秒开始合听双方">听停顿</button><button type="button" data-at="reply">${icon('play',14)}听回答</button><button type="button" data-at="end">听末尾</button></div>
  </div><p role="status" class="ansAudioError small" hidden></p></div>`
 
 function lane(label,signal,total){
@@ -16,7 +17,7 @@ function lane(label,signal,total){
 }
 
 // 进度刷新不重建音频控件。切换录音时中止上一次读取并释放对象地址。
-export function player(root,archive){
+export function player(root,archive,locate=false){
  const audio=root.querySelector('audio'),mode=root.querySelector('select'),notice=root.querySelector('.ansAudioError')
  let item=null,pending=null,blob='',serial=0,laneKey=''
  function stop(){
@@ -62,6 +63,11 @@ export function player(root,archive){
  function jump(key){
   if(!item)return
   const s=item.scan
+  if(key==='pause'){
+   const cue=locate&&item.take.mixed&&continuation(item.take.result)
+   if(cue)return load('mixed',Math.max(0,cue.start-500),true)
+   return
+  }
   if(listenOnly(item,archive)){
    if(key==='end')return load('mixed',Math.max(0,s.durationMs-2800),true)
    return load(key==='intro'?'caller':'mixed',0,true)
@@ -83,6 +89,7 @@ export function player(root,archive){
    '<p class="small">这道题不要求回答，可切换声道复听原通话。助手可能在继续播放之前的内容。</p>':
    lane('客户',s.customer,s.durationMs)+lane('助手 '+v.side,s.assistant,s.durationMs)
   root.querySelector('[data-at=reply]').hidden=original
+  root.querySelector('[data-at=pause]').hidden=!(locate&&v.take.mixed&&continuation(v.take.result))
   root.querySelector('[data-at=intro]').textContent=original?'听客户':'听问题'
   mode.querySelector('[value="mixed"]').disabled=!v.take.mixed
   if(play)jump('reply')

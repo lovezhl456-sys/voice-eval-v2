@@ -72,3 +72,8 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 - `answers` 只处理已存回放与授权的客户选区，复用 `audio`、`evaluation/RecordedTracks` 和 `systems/LocalRecognition`。`answer-worker` 不访问数据库、原题参考、评测结论或系统身份，不接收外部网址。未启用模型时保留人工流程。原声、挂载清单、权重和私有配置禁止进入仓库或安装包。
 - `frontend/src/analysis/answers` 维护本机回答核对、只读实录、连续复听及汇总。提交按原通话与证据版本去重。人工意见单独留存，不能参与自动采纳、覆盖原标注、改变回归结论或变成发布验收票。
 - `regression/RunReports` 负责从补跑任务追溯原门槛，`frontend/src/regression/recheck.js` 只连接既有比较流程。核对跨批与同批重采、无原报告、不适用位置和多轮补跑。测试入口见[开发与验证](CONTRIBUTING.md)。
+
+## V9.11 接话定位
+
+- `systems/RealtimeStatus` 核对实时策略与版本。`RealtimeEvidence` 只记网关白名单事件，不应把服务端消息、转写或标注内容拼入诊断。被测方只接收当前话轮的协议设置、原指令和已送达音频。
+- `reports/Reports` 为复听页保留原始时间点。`frontend/src/analysis/continuation.js` 只定位有证据的等待题，不能据此改变原判、补齐缺失首声或计入人工结论。改变事件格式时回归原记录、双轨复算、只听原声、报告和回答复核。

@@ -61,13 +61,21 @@ public class Reports {
             },job);
     }
 
-    // 无声题保留网关侧的生成、放行和撤回证据。其他题只取本页需要的字段。
+    private static final Set<String> REPLY_TRACE=Set.of("realtime.responding","realtime.chunk",
+            "realtime.gate.revoked","realtime.gate.wait","realtime.gate.open","realtime.release",
+            "realtime.preload","realtime.setup","realtime.gate.withdrawn","realtime.gate.fallback",
+            "realtime.gate.context");
+    private static final Set<String> WAIT_TRACE=Set.of("label.criterion","label.continuation","label.early",
+            "output.first","realtime.detected","realtime.gate.hold","realtime.gate.continued",
+            "realtime.gate.expired","realtime.gate.reheard","realtime.gate.yield");
+    // 保留可供复听定位的原始事件。完整时间线、转写和人工作答仍由原报告提供。
     private static Observation observation(String json,boolean compact){
         var all=Json.read(json,Observation.class);
         if(!compact)return all;
-        var trace=all.events()==null?null:all.events().stream().filter(e->e.type().startsWith("realtime.")&&
-                ("SILENT".equals(all.verdict())||Set.of("realtime.responding","realtime.chunk","realtime.gate.revoked",
-                        "realtime.gate.wait","realtime.gate.open","realtime.release").contains(e.type()))).toList();
+        boolean wait=all.events()!=null&&all.events().stream().anyMatch(e->e.type().equals("label.continuation"));
+        var trace=all.events()==null?null:all.events().stream().filter(e->REPLY_TRACE.contains(e.type())
+                ||(wait&&WAIT_TRACE.contains(e.type()))
+                ||("SILENT".equals(all.verdict())&&e.type().startsWith("realtime."))).toList();
         return new Observation(all.verdict(),all.matched(),all.firstMs(),all.stopMs(),all.durationMs(),all.lagMs(),
                 null,all.answer(),all.error(),trace==null||trace.isEmpty()?null:trace,null);
     }

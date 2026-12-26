@@ -17,8 +17,39 @@ final class RealtimeEvidence {
     private void gate(String state,String description){
         if(++gates<=24)log.add("realtime.gate."+state,description);
     }
+    private void resume(JsonNode message){
+        if("withdrawn".equals(message.path("action").asText())){
+            gate("withdrawn","推理端已中止未播出的旧稿，继续听新语音");
+            return;
+        }
+        int quiet=millis(message,"quiet_ms");
+        if(quiet<0||quiet>60_000)return;
+        // 只接受已知动作，网关的原文、识别结果、任意字段一概不抄进事件。
+        String cue=switch(message.path("reason").asText()){
+            case "open" -> "句子可能未说完";
+            case "topic" -> "可能只说了话题";
+            case "uncertain" -> "句尾读音有歧义";
+            case "detail" -> "提问可能还有补充条件";
+            default -> "句尾待确认";
+        };
+        String timing="，距上次检测到人声 "+quiet+" ms";
+        switch(message.path("action").asText()){
+            case "hold" -> gate("hold",cue+"，继续听"+timing);
+            case "continued" -> gate("continued","检测到续说，撤销之前的句末判断"+timing);
+            case "reheard" -> gate("reheard","用本通的完整问句复核续说内容"+timing);
+            case "context" -> gate("context","用本通的完整说明句核对话题"+timing);
+            case "expired" -> gate("expired","等候到期，交回模型判断"+timing);
+            case "fallback" -> gate("fallback",
+                    ("timeout".equals(message.path("reason").asText())?"短段识别未及时完成":"短段判断不可用")+"，交回模型判断"+timing);
+        }
+    }
     void note(JsonNode message){
         switch(message.path("type").asText()){
+            case "session.updated" -> {
+                int preload=millis(message.path("session"),"startup_probe_ms");
+                if(preload>=0&&preload<=20_000)
+                    log.add("realtime.preload","就绪前的独立静音自检 "+preload+" ms，已含在会话设置耗时内");
+            }
             case "amphion.frame" -> {
                 frames++;
                 maxFrame=Math.max(maxFrame,millis(message,"frame_ms"));
@@ -31,6 +62,7 @@ final class RealtimeEvidence {
             case "fish.gate_inherited" -> gate("inherited","沿用既有开口许可");
             case "fish.loop_guard" -> gate("loop","网关触发重复保护");
             case "amphion.atd_yield" -> gate("yield","网关上报辅助让话事件");
+            case "amphion.resume" -> resume(message);
             case "input_audio_buffer.speech_stopped" -> {
                 int end=millis(message,"audio_end_ms");
                 if(end>=0&&++stops<=12)log.add("realtime.detected","检测器报告的发言终点为输入第 "+end+" ms");

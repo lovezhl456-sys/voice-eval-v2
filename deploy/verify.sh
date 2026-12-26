@@ -10,6 +10,7 @@ javap -verbose backend/target/classes/cn/voicelab/VoiceApplication.class | grep 
 }
 node tests/layout.mjs
 node tests/label-match.mjs
+node tests/continuation.mjs
 sh -n deploy/start.sh
 if command -v python3 >/dev/null 2>&1; then
   (cd label-worker && python3 -B -m unittest discover -s tests)
@@ -27,6 +28,7 @@ jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/labeling/edit
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/labeling.css'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/labeling/batch-cases.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/timing.js'
+jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/continuation.js'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/timing.css'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/styles/answers.css'
 jar tf backend/target/voice-eval.jar | grep -q 'classes/static/src/analysis/answers/desk.js'

@@ -140,6 +140,13 @@ dialog.ansListen .dhead{margin-bottom:7px}
  .ansKeys{font-size:11px}
 }
 @media(max-height:820px){
+ dialog.listen:has(#ansResult) .dhead{padding-block:10px;margin-bottom:10px}
+ #ansResult .ansSteps div{padding-block:6px}
+ #ansResult .ansSteps strong{font-size:18px;margin-top:0}
+ #ansResult .ansStudyGrid{margin-top:10px}
+ #ansResult .ansStudyGrid :is(td,th){padding-block:4px}
+ #ansResult p{margin-block:6px;line-height:1.5}
+ #ansResult .ansProofItems{max-height:clamp(240px,calc(85dvh - 254px),470px)}
  .ansStats button{padding-block:7px;flex-direction:row;justify-content:space-between;align-items:center}
  .ansStats button b{font-size:20px}
  #ansList{height:max(245px,calc(100vh - 391px))}

@@ -45,7 +45,17 @@ HTTP 地址必须是明确配置的本机 `http://127.0.0.1:端口/路径` 或�
 
 ## 实时网关
 
-只在选择对应目标后预检回环网关的 `/health`，核对服务类型和 `evaluation_policies`。在 `/v1/realtime` 上复核 `session.updated`。五种原策略为 fish、fish_end、native、amphion、gated。另提供 gated_yield。缺少网关时，仍可用其他接入方式。
+只在选择对应目标后预检回环网关的 `/health`，核对服务类型和 `evaluation_policies`。在 `/v1/realtime` 上复核 `session.updated`。原有的 fish、fish_end、native、amphion、gated、gated_yield 可继续使用。缺少网关时，仍可用其他接入方式。
+
+### 对照等待后接话
+
+1. 在「语音系统」点「接入语音系统」，为同一个本机实时网关另存两版。A 选择「ATD 门控与让话」(`gated_yield`)，B 选择「ATD 续说保护与让话」(`gated_resume`)。版本名记录实际配置，便于下次复测。
+2. 新策略要求网关和推理端都支持续说保护。健康检查须返回 `resume_guard=resume_v2` 和 `atd_yield=atd_yield_v1`。会话确认须包含 `evaluation_policy=gated_resume`、`resume_guard=resume_v2`、`interruption=atd_yield_v1`。任一不符即停止该通。工作台只发送当前用户音频、会话指令与协议设置。
+3. 用同一组原声、同一评分版本同时运行两版。等待题勾选检查续说结束后的接话，保留直接接话题观察延迟。看原报告的抢答、迟答、无声、退步和共同首声 P95，再到[回答复核](answer-review.md)复听。两版都缺少合格首声时，只看首声时延会遗漏失败。
+
+保护逻辑由另行安装的网关和语音模型实现。兼容的网关可以上报 `amphion.resume` 事件，工作台只识别预先规定的等待、续说、整句复核、话题核对、撤回旧稿、到期与降级信号及静音毫秒数。遇到可能还有补充条件的提问，可以从时间线看到什么时候决定继续听。辅助识别只允许使用本次会话已收到的音频，不能从题库取得问题或参考转写。工作台按实际音轨计分。
+
+模型就绪和接话要分开看。工作台从发送 `session.update` 到确认就绪计时。新策略可在建立连接时用独立静音帧检查推理端，并用 `startup_probe_ms` 报告其中的自检耗时。自检期间没有客户数据。初次连接较慢时，查看事件中的通话准备时间，以及用户说完到听见回答的时延。模型卡顿或撤回后无声仍保留为原判，不能删掉再算通过率。
 
 ## 版本与可比性
 

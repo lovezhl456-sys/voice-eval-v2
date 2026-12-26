@@ -39,9 +39,11 @@ final class Realtime implements Session,WebSocket.Listener {
             chain=CompletableFuture.completedFuture(socket);
             RealtimeStatus.await(created,8,stopped);
             var fmt=Map.of("format",Map.of("type","audio/pcm"));
+            long prepare=System.nanoTime();
             send(Map.of("type","session.update","session",Map.of("evaluation_policy",strategy,"instructions",instruction,
                     "audio",Map.of("input",fmt,"output",fmt),"frame_stats",true)));
             RealtimeStatus.await(ready,20,stopped);
+            log.add("realtime.setup","会话设置到就绪 "+TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-prepare)+" ms，尚未送入客户声音");
             log.add("realtime.ready","已核实策略 "+strategy);
         } catch(Exception e){
             close();
@@ -82,7 +84,7 @@ final class Realtime implements Session,WebSocket.Listener {
         switch(e.path("type").asText()){
             case "session.created" -> created.complete(null);
             case "session.updated" -> {
-                if(strategy.equals(e.path("session").path("evaluation_policy").asText())) ready.complete(null);
+                if(RealtimeStatus.confirmsPolicy(strategy,e.path("session"),true)) ready.complete(null);
                 else ready.completeExceptionally(new Problem("实时服务策略不一致"));
             }
             case "response.created" -> answering=true;

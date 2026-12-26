@@ -16,6 +16,65 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RealtimeStatusTest {
+    @Test void resumeNeedsTheSameGuardAtPreflightAndHandshake(){
+        var health=Json.parse("""
+                {"resume_guard":"resume_v2","atd_yield":"atd_yield_v1"}
+                """);
+        var session=Json.parse("""
+                {"evaluation_policy":"gated_resume","resume_guard":"resume_v2","interruption":"atd_yield_v1"}
+                """);
+        assertTrue(RealtimeStatus.confirmsPolicy("gated_resume",health,false));
+        assertTrue(RealtimeStatus.confirmsPolicy("gated_resume",session,true));
+        assertFalse(RealtimeStatus.confirmsPolicy("gated_resume",Json.parse("{}"),false));
+        assertFalse(RealtimeStatus.confirmsPolicy("gated_resume",Json.parse("""
+                {"resume_guard":"resume_v1","atd_yield":"atd_yield_v1"}
+                """),false));
+        assertFalse(RealtimeStatus.confirmsPolicy("gated_yield",session,true));
+        var downgraded=Json.parse("""
+                {"evaluation_policy":"gated_resume","resume_guard":"resume_v2","interruption":"model_yield"}
+                """);
+        assertFalse(RealtimeStatus.confirmsPolicy("gated_resume",downgraded,true));
+        assertTrue(RealtimeStatus.confirmsPolicy("gated_yield",Json.parse("{\"evaluation_policy\":\"gated_yield\"}"),true));
+    }
+    @Test void resumeUsesWhitelistedCuesAndKeepsPlaybackAndScoringSeparate(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        log.at(1040);
+        for(String action:new String[]{"hold","continued","reheard","context","expired","fallback","unknown"}){
+            evidence.note(Json.parse("{\"type\":\"amphion.resume\",\"reason\":\"private\",\"action\":\""+action+"\",\"quiet_ms\":320}"));
+        }
+        evidence.note(Json.parse("{\"type\":\"amphion.resume\",\"action\":\"hold\",\"quiet_ms\":-2}"));
+        assertEquals(6,log.events().size());
+        assertTrue(log.events().stream().allMatch(e->e.ms()==1040&&e.type().startsWith("realtime.gate.")
+                &&e.text().contains("320 ms")&&!e.text().contains("private")));
+    }
+    @Test void describePendingDetailsWithoutCopyingModelText(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        evidence.note(Json.parse("""
+                {"type":"amphion.resume","action":"hold","reason":"detail","quiet_ms":240,"words":"private"}
+                """));
+        assertEquals(1,log.events().size());
+        var event=log.events().getFirst();
+        assertEquals("realtime.gate.hold",event.type());
+        assertEquals("提问可能还有补充条件，继续听，距上次检测到人声 240 ms",event.text());
+    }
+    @Test void reportTheSetupCheckAndNativeCancellationWithoutInferringPlayback(){
+        var log=new Timeline();
+        var evidence=new RealtimeEvidence(log);
+        evidence.note(Json.parse("""
+                {"type":"session.updated","session":{"startup_probe_ms":131,"extra":"private"}}
+                """));
+        evidence.note(Json.parse("""
+                {"type":"session.updated","session":{"startup_probe_ms":-1}}
+                """));
+        evidence.note(Json.parse("""
+                {"type":"amphion.resume","action":"withdrawn","response_id":"private"}
+                """));
+        assertEquals(List.of("realtime.preload","realtime.gate.withdrawn"),
+                log.events().stream().map(e->e.type()).toList());
+        assertTrue(log.events().stream().allMatch(e->!e.text().contains("private")&&e.ms()==0));
+    }
     @Test void waitUntilTheEngineAndDetectorActuallyRelease() throws Exception {
         var count=new AtomicInteger();
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);

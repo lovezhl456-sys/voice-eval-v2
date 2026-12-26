@@ -5,6 +5,8 @@ import {timingBorder,afterWindow,recognizer,altStatus,opinions,categories,channe
 
 const button=(op,name,css='')=>`<button type="button" data-op="${op}" class="${css}">${name}</button>`
 const timing=v=>v.take.result?.firstMs==null?outcome(v):outcome(v)+' · '+v.take.result.firstMs+' ms'
+const timingRisk=v=>v.scan.required&&['EARLY','LATE','SILENT'].includes(v.take.result?.verdict)
+const timingColor=v=>timingRisk(v)?(v.take.result.verdict==='EARLY'?'red':'amber'):''
 const label={REPLY:'直接接话',WAIT:'等待后接话',ASR:'识别',CONTINUE:'附和',STOP:'打断'}
 const currentText=v=>v.text?.assistant?.text?.trim()
 const questionText=v=>v.text?.customer?.text?.trim()
@@ -16,7 +18,7 @@ export function header(v,archive,job,slot){
  const p=v.pair,s=v.scan
  const source=s.source
  return `<div class="ansPairTitle">
-  <div><strong>#${p.n}　${esc(p.title)}</strong><small>${esc(expected(v))} · 第 ${p.round} 遍${p.group?' · '+esc(p.group):''}</small></div>
+  <div><strong>#${p.n}　${esc(p.title)}</strong><small>${esc(expected(v))} · 第 ${p.round} 遍${p.group&&p.group!==expected(v)?' · '+esc(p.group):''}</small></div>
   <div class="buttons">${archive?(v.counterpart?button('counterpart',s.extended?'同题原窗口':'同题延长版','ghost'):'')+chip('只读实录','blue'):`${source?link('labels/'+source.id+'/'+source.version+'~'+source.index,'原标注',null,'text'):''}
    ${link('labels/timing/'+job+'~'+slot+'~'+v.id,'时序复核',null,'text')}`}</div>
  </div>`
@@ -51,7 +53,7 @@ function column(v,selected,archive){
   <button type="button" class="ansSpeaker" data-version="${v.side}" aria-pressed="${listening}" title="${esc(v.name)}">
    <b>${v.side}</b><span>${esc(slotName(v))}</span>${s.evidence||listenOnly(v,archive)?'<em>'+icon('play',13)+'复听</em>':''}
   </button>
-  <div class="ansMeta">${chip(timing(v))}${tail(v)?chip(tail(v),'amber'):''}
+  <div class="ansMeta">${chip(timing(v),timingColor(v))}${tail(v)?chip(tail(v),'amber'):''}
     ${s.required&&s.channel!=='BOTH'?chip(channels[s.channel],s.channel==='TEXT_ONLY'?'red':''):''}</div>
   <div class="ansTranscript ${txt?'':'muted'}">${esc(shown)}</div>
   ${a?`<div class="ansVerdict">${chip(recognizer(v.complete)+' · '+categories[a.status],tone(a.status))}<span>${esc(a.reason)}</span></div>`:''}
@@ -61,7 +63,8 @@ function column(v,selected,archive){
   ${human?`<div class="ansVerdict">${chip('人工 v'+human.version+' · '+opinions[human.decision],'blue')}<span>${esc(human.note||human.reviewer)}</span></div>`:''}
   ${v.stale?'<p class="small">当前原声与既有核对记录不一致，已隔离旧依据。</p>':''}
   ${running(task)||resumable(task)?`<p class="ansProgress">${esc(statuses[task.state])}　${esc(task.notice||'等待本机处理')}</p>`:''}
-  ${s.evidence&&(!s.ready||v.take.result?.verdict==='SILENT')?evidence(v.take.result):''}
+  ${s.evidence&&(!s.ready||s.action==='WAIT'||v.take.result?.verdict==='SILENT'||
+     v.take.result?.events?.some(e=>e.type==='realtime.setup'))?evidence(v.take.result):''}
   ${s.evidence?`<details class="ansMore" data-extra="${v.side}"><summary>${reported?'系统返回的文字':'系统未返回文字'} · 录音依据</summary>
    ${reported?'<p>系统文字　'+esc(reported)+'</p>':''}
    <p>助手轨峰值 ${s.assistant.peak} · 有声帧 ${s.assistant.activeMs} ms${s.assistant.tailMs!=null?' · 尾部静音 '+s.assistant.tailMs+' ms':''}。能量检测也可能包含噪音。</p>
@@ -97,6 +100,6 @@ export function row(pair,current,matching){
   <button class="ansEntryTitle" type="button" data-row="${pair.n}" title="${esc(pair.title)}"><span>${String(pair.n).padStart(2,'0')}</span><strong>${esc(title)}</strong>
    <small>${esc(pair.versions[0].counterpart?pair.group:expected(pair.versions[0]))}</small></button>
   <div>${pair.versions.map(v=>`<button type="button" data-take="${esc(v.id)}" aria-pressed="${current===v}" class="${matching.has(v)?'':'ansOutside'}" title="${v.side} · ${esc(timing(v))} · ${esc(summary(v))}">
-   <b>${v.side}</b>${chip(summary(v),color(v))}${v.scan.cut?'<span class="ansDot" title="疑似截尾或已到收音上限"></span>':''}</button>`).join('')}</div>
+   <b>${v.side}</b>${timingRisk(v)?chip(outcome(v),timingColor(v)):''}${chip(summary(v),color(v))}${v.scan.cut?'<span class="ansDot" title="疑似截尾或已到收音上限"></span>':''}</button>`).join('')}</div>
  </div>`
 }

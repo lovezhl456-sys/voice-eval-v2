@@ -48,7 +48,10 @@ async function verify(){
  assert.equal(index.rows.length,1)
  const ids=['a','b'].map(k=>{
   const v=before.rows[0][k],row=index.rows[0][k]
-  assert.equal(row.id,v.id);assert.equal(row.result.events,null)
+  assert.equal(row.id,v.id)
+  const cues=v.result.events.some(e=>e.type==='label.continuation')?
+   v.result.events.filter(e=>['label.criterion','label.continuation','label.early','output.first'].includes(e.type)):[]
+  assert.deepEqual(row.result.events,cues.length?cues:null)
   assert.ok(v.result.events.some(e=>e.type.startsWith('label.capture.')))
   return v.id
  })
@@ -83,6 +86,11 @@ async function verify(){
   assert.equal(await q('[data-filter=required] b').textContent(),'2')
   assert.equal(await q('#ansCount').innerText(),'1 题次 · 2 通')
   assert.equal(await q('[data-op=capture]').count(),0)
+  if(index.rows[0].a.result.events?.some(e=>e.type==='label.continuation')){
+   await q('[data-at=pause]').click()
+   await p.waitForFunction(()=>document.querySelector('.ansDeck audio').currentTime>0)
+   assert.equal(await q('.ansDeck select').inputValue(),'mixed')
+  }
   assert.ok(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))
   await q('[data-at=reply]').click()
   await p.waitForFunction(()=>document.querySelector('.ansDeck audio').currentTime>0)
@@ -115,6 +123,7 @@ async function verify(){
   assert.equal(await q('#ansCount').innerText(),'1 题次 · 2 通')
   await q('[data-op=listen]').click()
   await q('#ansListen').waitFor()
+  assert.ok(await q('#ansListen [data-at=pause]').isHidden())
   assert.match(await q('#ansListen strong').innerText(),/第 1 \/ 1 通/)
   assert.doesNotMatch(await q('#ansListen').innerText(),/系统[甲乙]|人工意见的隔离测试/)
   assert.ok(await q('#ansListen .primary').isDisabled())

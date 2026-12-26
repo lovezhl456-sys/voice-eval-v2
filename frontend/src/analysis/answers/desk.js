@@ -111,7 +111,7 @@ function mount(desk){
   <div id="ansHead"></div>${deck}<div id="ansDetail"></div>
  </section></div>`
  const list=$('#ansList'),detail=$('#ansDetail'),head=$('#ansHead'),query=$('#ansSearch'),filter=$('#ansScope')
- const side=$('#ansSide'),groupFilter=$('#ansGroup'),tools=$('#ansTools'),notice=$('#ansNotice'),play=player($('.ansDeck'),archive)
+ const side=$('#ansSide'),groupFilter=$('#ansGroup'),tools=$('#ansTools'),notice=$('#ansNotice'),play=player($('.ansDeck'),archive,true)
  const lifetime=new AbortController(),signal=lifetime.signal
  function buttons(){
   const tasks=unique(visible).flatMap(v=>v.tasks),usable=visible.filter(v=>v.scan.ready)

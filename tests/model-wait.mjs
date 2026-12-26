@@ -8,12 +8,17 @@ const server=createServer((request,response)=>{
  if(request.url!=='/health'){connections++;response.writeHead(400);response.end();return}
  probes++
  response.setHeader('Content-Type','application/json')
- response.end(JSON.stringify({ok:true,service:'fish-realtime-mac',sessions:0,engine:{generations:1},evaluation_policies:['native']}))
+ response.end(JSON.stringify({ok:true,service:'fish-realtime-mac',sessions:0,engine:{generations:1},evaluation_policies:['native','gated_resume']}))
 })
 // 不接管 HTTP 升级。JDK 的第一个健康检查会携带 h2c，仍按普通 GET 应答。
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
 try{
  const voice=await sample()
+ // 旧端即使宣称支持策略名称，缺少推理版本仍需阻断。此时不能建立语音会话。
+ const old=await register('FISH','旧网关 '+seed,{model:'gated_resume',answer:'http://127.0.0.1:'+server.address().port})
+ const refused=await post('preflight',{mode:'DIRECT',samples:[voice.id],targets:[old.id],repeats:1,title:'核对续说版本 '+seed},400)
+ assert.match(refused.message,/续说保护与让话版本/)
+ assert.equal(connections,0)
  const target=await register('FISH','忙碌端 '+seed,{model:'native',answer:'http://127.0.0.1:'+server.address().port})
  const data=await packet({mode:'DIRECT',samples:[voice.id],targets:[target.id],repeats:2,title:'等待空闲 '+seed})
  const id=(await post('jobs',data,202)).jobId

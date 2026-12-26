@@ -1,5 +1,6 @@
 import {api,outcomes,statuses} from '../../ui.js'
 import {same} from '../../shared/text-diff.js'
+import {continuation} from '../continuation.js'
 
 export const recognizer=t=>t?.model==='sense'?'SenseVoice':'Qwen3-ASR'
 export const altStatus=v=>v.other?.result?.advice?.status||''
@@ -67,6 +68,11 @@ export const tabs=[
 ]
 export const scopes=[
  ['all','全部通话',()=>true],['conflict','两路分类有分歧',v=>v.conflict],
+ ['earlyPause','停顿内抢答',v=>continuation(v.take.result)?.stage==='pause'],
+ ['earlySpeech','续说时抢答',v=>continuation(v.take.result)?.stage==='speech'],
+ ['waitContinued','检测到续说并继续听',v=>!!continuation(v.take.result)?.continued],
+ ['withdrawnSilent','已撤回但未接话',v=>v.scan.required&&v.take.result?.verdict==='SILENT'&&v.take.result.events?.some(e=>e.type==='realtime.gate.revoked')],
+ ['waitFallback','短段识别超时或不可用',v=>v.take.result?.events?.some(e=>e.type==='realtime.gate.fallback')],
  ['format','忽略格式后文字一致，分类不同',v=>v.conflict&&!v.different],
  ['alternate','已有两路转写',v=>!!v.other],['textdiff','两路转写有差异',v=>v.different],
  ['bothTopic','均提示疑似跑题',v=>v.sameJudge&&machine(v)==='OFF_TOPIC'&&altStatus(v)==='OFF_TOPIC'],['ready','可在本机核对',v=>v.scan.ready],
