@@ -10,7 +10,7 @@ const feedback={PASS:'通过',FAIL:'不通过',UNKNOWN:'待确认'}
 const grades={natural:'自然度',timing:'接话时机',tone:'语气',clear:'清晰度'}
 const encoded=encodeURIComponent
 export async function calls(id,part,rev){
- if(id&&id!=='batch')return detail(id,'',Number(part)||1,rev)
+ if(id&&id!=='batch')return detail(id,'',Number(part?.split('?')[0])||1,rev)
  job=id==='batch'?part:''
  const data=await api('calls?'+new URLSearchParams({q,state:kind,page,job}))
  if(rev!==app.revision)return
@@ -23,7 +23,7 @@ export async function calls(id,part,rev){
  <td><input type="checkbox" data-mark="${esc(r.reused||r.id)}" aria-label="选择通话 ${i+1}" ${marked.has(r.reused||r.id)?'checked':''} ${r.mixed&&r.status==='DONE'?'':'disabled'}></td>
  <td class="name">${esc(r.title)}<p>${esc(r.batch)} · ${date(r.created)}</p></td><td>${esc(r.systemName)}<p>${esc(r.route)} · ${r.slot}</p></td>
  <td>${r.roundNo}</td><td>${state(r.status)}<p>${esc(outcomes[r.verdict]||'')}</p></td><td>${r.firstMs==null||r.firstMs==='null'?'—':millis(+r.firstMs)}</td>
- <td>${r.votes}</td><td>${r.mixed?link('calls/'+(r.reused||r.id),'逐轮听评','ear','text'):link('report/'+r.job,'返回任务')}</td></tr>`).join(''),'labTable'):empty('本页没有通话','清空筛选或先提交一次评测。',button('resetCalls','清空筛选')+link('new','新建评测'))}
+ <td>${r.votes}</td><td>${r.mixed?link('calls/'+(r.reused||r.id),'逐轮听评','ear','text')+link('trace/'+(r.reused||r.id),'时间轴','wave','text'):link('report/'+r.job,'返回任务')}</td></tr>`).join(''),'labTable'):empty('本页没有通话','清空筛选或先提交一次评测。',button('resetCalls','清空筛选')+link('new','新建评测'))}
  <div class="buttons pad"><span id="markCount">已选 ${marked.size} 通</span>${button('clearCalls','清空所选')+ (page?button('callsPage:prev','上一页'):'')+(data.length>40?button('callsPage:next','下一页'):'')}</div></section>`
  $('#callFilters').onsubmit=e=>{e.preventDefault();q=e.target.querySelector('input').value;kind=e.target.querySelector('select').value;page=0;refresh()}
  main.querySelectorAll('[data-mark]').forEach(t=>t.onchange=()=>{t.checked?marked.add(t.dataset.mark):marked.delete(t.dataset.mark);$('#markCount').textContent='已选 '+marked.size+' 通'})
@@ -70,7 +70,7 @@ async function detail(id,panel,n,rev){
  const place=focus.indexOf(id)
  const prior=c.history||[]
  main.innerHTML=title(panel?'匿名听评':c.title,panel?'请先按原声独立判断。':c.batch+' · '+c.slot+' · 第 '+c.roundNo+' 遍',
- panel?link('blind/'+panel,'返回盲评组'):(!local&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?link('labels/from/'+c.id+'~'+n,'本轮转标注','add'):'')+(!local?link('hear/'+c.id,'独立裁判','ear'):'')+link('report/'+c.job,'任务报告')+link('calls','通话列表'))+
+ panel?link('blind/'+panel,'返回盲评组'):(!local&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?link('labels/from/'+c.id+'~'+n,'本轮转标注','add'):'')+(!local?link('hear/'+c.id,'独立裁判','ear'):'')+link('trace/'+c.id+'/'+n,'全链路时间轴','wave')+link('report/'+c.job,'任务报告')+link('calls','通话列表'))+
  `<section class="panel pad">${waveform(local?[{id:c.caller,name:'客户'}]:[{id:c.mixed,name:'合听'},{id:c.caller,name:'客户'},{id:c.assistant,name:'助手'}])}
  <div class="buttons gap">${!panel&&!local&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?button('markCurrent','按播放位置标注','add','text'):''}${track.map(t=>link(path(t.turn),'话轮 '+t.turn,null,t.turn===n?'selected':'ghost')).join('')}
  ${!panel&&place>0?link('calls/'+focus[place-1],'上一通'):''}${!panel&&place>=0&&place<focus.length-1?link('calls/'+focus[place+1],'下一通'):''}</div></section>
@@ -89,9 +89,17 @@ async function detail(id,panel,n,rev){
  <div class="buttons"><button class="primary">保存本轮</button>${n<track.length?'<button value="next">保存并看下一轮</button>':''}</div></form></div>`
  bindWave(main).catch(fail)
  const audio=main.querySelector('audio')
+ const requestMs=panel?null:new URLSearchParams(location.hash.split('?')[1]).get('ms')
+ const initialMs=requestMs!=null&&/^\d{1,8}$/.test(requestMs)?Number(requestMs):null
+ if(!panel&&app.admin&&app.trends&&c.status==='DONE'&&c.mixed&&audio){
+  const fix=document.createElement('button')
+  fix.type='button';fix.textContent='固定当前听点';fix.className='text'
+  fix.onclick=()=>go('issues/'+c.job+'/'+c.id+'?turn='+n+'&ms='+Math.round(audio.currentTime*1000))
+  main.querySelector('.waveform+.buttons').append(fix)
+ }
  const mark=main.querySelector('[data-act="markCurrent"]')
  if(mark)mark.onclick=()=>go('labels/from/'+c.id+'~'+n+'~'+Math.round(audio.currentTime*1000))
- if(audio){audio.preload='metadata';audio.currentTime=Math.max(0,((track[n-1]?.endMs||0)-900)/1000)}
+ if(audio){audio.preload='metadata';audio.currentTime=initialMs==null?Math.max(0,((track[n-1]?.endMs||0)-900)/1000):initialMs/1000}
  main.querySelectorAll('[data-seek]').forEach(el=>el.onclick=()=>{audio.currentTime=Math.max(0,+el.dataset.seek/1000-.3);audio.play().catch(fail)})
  const form=$('#voteForm')
  let previous=0,loadedName='',draft,loadId=0

@@ -22,7 +22,8 @@ public final class TurnController implements Session {
     private final Audio.Track input = new Audio.Track();
     private final List<Speech.Message> history=new ArrayList<>();
     private final Queue<Step> ready=new ConcurrentLinkedQueue<>();
-    private record Step(int generation, String kind, String text, Speech.Reply reply) {}
+    private TraceLog.Generation replyTrace;
+    private record Step(int generation, TraceLog.Generation owner, String kind, String text, Speech.Reply reply) {}
     private volatile Future<?> pending;
     private volatile Speech.Reply output;
     private int silence, voiced, offset, generation, due, deadline, turns;
@@ -79,24 +80,33 @@ public final class TurnController implements Session {
     private short[] nextFrame() {
         Step step;
         while((step=ready.poll())!=null) {
-            if(step.generation()!=generation) continue;
+            if(step.generation()!=generation){
+                timeline.trace.late(step.owner(),"response","controller");
+                continue;
+            }
             if(step.kind().equals("error")) throw new Problem(step.text());
             timeline.add(step.kind(),step.text());
             if(step.reply()!=null) {
+                timeline.trace.media(replyTrace,"response","ready","controller");
                 output=step.reply(); pending=null; offset=0;
                 due=timeline.now()+config.latencyMs();
             }
         }
         if(pending!=null && timeline.now()>deadline) throw new Problem("单轮推理超过 45 秒");
         if(output==null || timeline.now()<due || (hearing && !interrupted && offset==0)) return new short[SAMPLES];
-        if(offset==0) timeline.add("play.start","开始投递回答");
+        if(offset==0){
+            timeline.trace.media(replyTrace,"playback","start","controller");
+            timeline.add("play.start","开始投递回答");
+        }
         short[] y=frame(output.voice(),offset);
+        timeline.playout(replyTrace,y);
         offset+=SAMPLES;
         if(offset>=output.voice().length) {
             if(!output.heard().isBlank()) history.add(new Speech.Message("user",output.heard()));
             if(!output.text().isBlank()) history.add(new Speech.Message("assistant",output.text()));
             while(history.size()>16) history.remove(0);
             timeline.add("play.end","回答已播完");
+            timeline.trace.media(replyTrace,"playback","end","controller");
             output=null;
         }
         return y;
@@ -106,26 +116,31 @@ public final class TurnController implements Session {
         if(++turns>24) throw new Problem("单通超过 24 个话轮");
         var pcm = Arrays.copyOf(input.samples(),(input.millis()-silence)*16);
         int id=++generation;
+        var owner=timeline.trace.next();
+        replyTrace=owner;
+        if(!whole)timeline.trace.media(owner,"vad","detected","controller");
+        timeline.trace.media(owner,"response","start","controller");
         var previous=List.copyOf(history);
         String currentInstruction=instruction;
         deadline=timeline.now()+45000;
         timeline.add("turn.end","确认句末，话轮 "+turns);
         pending=io.submit(()->{
             try {
-                var reply=service.respond(pcm,previous,currentInstruction,
-                        e->ready.add(new Step(id,e.type(),e.text(),null)));
+                var reply=timeline.trace.within(owner,()->service.respond(pcm,previous,currentInstruction,
+                        e->ready.add(new Step(id,owner,e.type(),e.text(),null))));
                 if(reply.voice().length==0 || reply.voice().length>RATE*120)
                     throw new Problem("合成音频为空或超长");
-                ready.add(new Step(id,"audio.ready","回答音频就绪",reply));
+                ready.add(new Step(id,owner,"audio.ready","回答音频就绪",reply));
             } catch(InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch(Exception ex) {
-                ready.add(new Step(id,"error",ex instanceof Problem?ex.getMessage():"语音服务连接失败或超时",null));
+                ready.add(new Step(id,owner,"error",ex instanceof Problem?ex.getMessage():"语音服务连接失败或超时",null));
             }
         });
     }
 
     private void cancelReply() {
+        if(pending!=null||output!=null)timeline.trace.cancel(replyTrace,"controller");
         generation++;
         if(pending!=null) pending.cancel(true);
         pending=null; output=null; offset=0;

@@ -88,6 +88,9 @@ jobs:
           node tests/workspace.cjs
           node tests/microphone.cjs
           node tests/decisions.mjs
+          node tests/issues.mjs
+          node tests/validation/contracts.mjs
+          node tests/validation/browser.cjs
           node tests/convenience.cjs
           node tests/operations.mjs
           node tests/model-wait.mjs

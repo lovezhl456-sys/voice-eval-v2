@@ -1,7 +1,18 @@
 package cn.voicelab.phone;
 
-final class G711 {
+public final class G711 {
     private G711() {}
+
+    // 与电话发送端相同，两点平均成一个 8 kHz 样本，解码后复制回 16 kHz。
+    public static short[] pcmuRoundTrip(short[] pcm16){
+        short[] result=new short[pcm16.length];
+        for(int i=0;i<pcm16.length;i+=2){
+            int next=Math.min(i+1,pcm16.length-1);
+            short sample=(short)((pcm16[i]+pcm16[next])/2);
+            result[i]=result[next]=decode(encode(sample,0),0);
+        }
+        return result;
+    }
     static byte encode(short value,int pt) {
         int x=value;
         if(pt==0) {

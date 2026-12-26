@@ -10,7 +10,7 @@ export async function replay(id,rev){
  if(rev!==app.revision)return
  selected=report
  const cfg=report?.settings
- main.innerHTML=title('RTP 弱网复演','按抓包到达时刻和 RTP 时钟比较原声与缓冲后音频。全程离线，未拨号、未向网络发包。',link('phone','电话接入','phone'))+
+ main.innerHTML=title('RTP 弱网复演','按抓包到达时刻和 RTP 时钟比较原声与缓冲后音频。全程离线，未拨号、未向网络发包。',link('validation/perturbation','同源干扰','wave')+link('validation/phone','电话验证','check')+link('phone','电话接入','phone'))+
  `<details class="panel pad" ${id?'':'open'}><summary>导入获授权的语音抓包</summary>
  <form id="pcapForm"><div class="labGrid"><label>实验名称<input name="title" required value="弱网复演" maxlength="120"></label>
  <label>经典 PCAP，IPv4 / UDP / PCMU 或 PCMA<input name="file" required type="file" accept=".pcap,.cap"></label>

@@ -6,7 +6,13 @@ export const choices={
 }
 export const opinions={...choices,DIRECT:'回应了问题（旧口径）',CLARIFY:'追问或说明限制（旧口径）'}
 export const compareCode=k=>k==='COMPLETE'?'DIRECT':k==='NECESSARY'?'CLARIFY':k
-export const timely=v=>['TIMELY','PASS'].includes(v.take.result?.verdict)
+// 实答题的 WRONG 表示文本未命中。只在原记录确有窗内起声时计入按时，识别题不适用。
+export function timely(v){
+ const result=v.take.result
+ if(['TIMELY','PASS'].includes(result?.verdict))return true
+ return v.scan.action==='REPLY'&&result?.verdict==='WRONG'&&
+  Number.isFinite(result.firstMs)&&result.firstMs>=0&&result.firstMs<=3000
+}
 export function quality(v){
  if(!v.scan.required)return 'na'
  if(!v.scan.evidence)return 'pending'

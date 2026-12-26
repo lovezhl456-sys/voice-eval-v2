@@ -37,8 +37,26 @@ export function fitQueue(root,list){
   revealEntry(list,list.querySelector('.isOpen'))
  }
  const observer=new ResizeObserver(sync)
- for(const el of root.querySelectorAll('.ansTop,.ansStats,.ansFocus,#ansNotice,.ansSearch,.ansSort,.ansKeys'))observer.observe(el)
+ for(const el of root.querySelectorAll('.ansTop,.ansStats,.ansFocus,#ansNotice,.ansSearch,.ansSort,.ansKeys,.reviewQueues,.ansFilterSearch,#ansChips'))observer.observe(el)
  window.addEventListener('resize',sync)
  sync()
  return ()=>{observer.disconnect();window.removeEventListener('resize',sync)}
+}
+
+// 总览只读取路由坐标。细分条件、听点与搜索结果由本页恢复，URL 不携带任何文字。
+const lastReview=()=> 'voice-review:last:'+location.pathname
+export function markReview(id,slot,takeId,page,scope,side=''){
+ if(id==='examples'||!takeId)return
+ try{sessionStorage.setItem(lastReview(),JSON.stringify({id,slot,takeId,page,scope,side}))}catch{}
+}
+export function resumeReview(){
+ try{
+  const entry=JSON.parse(sessionStorage.getItem(lastReview()))
+  if(!entry)return null
+  const {id,slot,takeId,page,scope,side}=entry
+  if(![id,takeId].every(s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(s))||
+    !/^[B-E]$/.test(slot)||!Number.isSafeInteger(page)||page<0||!['','A',slot].includes(side)||
+    !/^[a-zA-Z0-9_-]+$/.test(scope))return null
+  return {id,slot,takeId,page,scope,side,route:'labels/answers/'+[id,slot,takeId,page].join('~')}
+ }catch{return null}
 }

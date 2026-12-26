@@ -46,7 +46,7 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.12.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.12.5");
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}
@@ -149,6 +149,11 @@ public class WorkbenchApi {
             @RequestParam(defaultValue="0") int offset){return feed.page(scope,offset,41);}
     @GetMapping("/jobs/{id}") public Object report(@PathVariable String id,
             @RequestParam(defaultValue="B") String candidate){return reports.report(id,candidate);}
+    @GetMapping("/jobs/{id}/brief") public Object brief(@PathVariable String id){return reports.brief(id);}
+    @GetMapping("/jobs/{id}/peer") public Object peer(@PathVariable String id,@RequestParam String candidate,
+            @RequestParam String sample,@RequestParam int round){return reports.peer(id,candidate,sample,round);}
+    @GetMapping("/jobs/{id}/endpoint") public Object endpoint(@PathVariable String id,
+            @RequestParam(defaultValue="B") String candidate){return reports.endpoint(id,candidate);}
     @PostMapping("/jobs/{id}/pause") public Object pause(@PathVariable String id,HttpServletRequest request){
         return control.pause(id,access.admin(request));
     }

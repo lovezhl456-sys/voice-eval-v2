@@ -146,21 +146,24 @@ const index=(items,prop)=>{
  }
  return map
 }
+export function classify(v,tasks){
+ // 固定显示顺序，后台完成时间和重开页面不会反转两个识别器。内容版本不同则保留分列，不合并。
+ const complete=tasks.filter(t=>t.state==='DONE'&&t.result)
+ const one=model=>complete.find(t=>(t.model||'qwen')===model&&t.result.advice)||complete.find(t=>(t.model||'qwen')===model)
+ const qwen=one('qwen'),sense=one('sense')
+ v.complete=(qwen?.result.advice||!sense?.result.advice)?(qwen||sense):sense
+ v.other=qwen&&sense?(v.complete===qwen?sense:qwen):null
+ v.sameJudge=!!(machine(v)&&altStatus(v)&&v.complete.judge&&v.complete.judge===v.other.judge)
+ v.conflict=v.sameJudge&&machine(v)!==altStatus(v)
+}
 export function merge(calls,data){
  const tasks=index(data.tasks,'run'),reviews=index(data.reviews||[],'id')
  for(const v of calls){
   const saved=tasks.get(v.id)||[]
   v.tasks=saved.filter(t=>v.scan.evidence&&t.evidence===v.scan.evidence)
   v.task=v.tasks[0]
-  // 固定显示顺序，后台完成时间和重开页面不会反转两个识别器。内容版本不同则保留分列，不合并。
-  const complete=v.tasks.filter(t=>t.state==='DONE'&&t.result)
-  const one=model=>complete.find(t=>(t.model||'qwen')===model&&t.result.advice)||complete.find(t=>(t.model||'qwen')===model)
-  const qwen=one('qwen'),sense=one('sense')
-  v.complete=(qwen?.result.advice||!sense?.result.advice)?(qwen||sense):sense
-  v.other=qwen&&sense?(v.complete===qwen?sense:qwen):null
+  classify(v,v.tasks)
   v.text=v.complete?.result||v.task?.result
-  v.sameJudge=!!(machine(v)&&altStatus(v)&&v.complete.judge&&v.complete.judge===v.other.judge)
-  v.conflict=v.sameJudge&&machine(v)!==altStatus(v)
   v.different=!!v.other&&['customer','assistant'].some(k=>!same(v.text[k].text,v.other.result[k].text))
   v.reviews=reviews.get(v.id)||[]
   v.human=v.reviews.find(r=>r.evidence===v.scan.evidence)

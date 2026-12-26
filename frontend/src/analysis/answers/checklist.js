@@ -30,6 +30,10 @@ export function bindChecklist(form){
  }
  clear.onclick=()=>set(null)
  return {
+  restore(fields){
+   subject.value=fields.subject;condition.value=fields.condition;point.value=fields.point
+   set(fields.cueMs);box.open=!!(fields.subject||fields.condition||fields.point||fields.cueMs!=null)
+  },
   reset(){subject.value=condition.value=point.value='';set(null);box.open=false},
   value(){return {subject:subject.value,condition:condition.value,point:point.value.trim(),cueMs}}
  }

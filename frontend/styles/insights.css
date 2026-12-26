@@ -1,0 +1,76 @@
+.ivaDecision{padding:12px 20px;font-size:14px;margin-bottom:10px}
+.ivaDecision>summary{cursor:pointer;color:var(--sub);font-weight:540}
+.ivaDecision[open]>summary{margin-bottom:14px}
+.ivaDecision .panel{box-shadow:none}
+.ivaBoard{overflow:hidden;margin-bottom:12px}
+.ivaTop,.ivaScope,.ivaBreak,.ivaActive,.ivaLane{padding:12px 21px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.ivaTop{border-bottom:1px solid var(--line)}
+.ivaTop h2{font-size:16px}
+.ivaTop h2 span{font-size:14px;color:var(--sub);margin-left:9px}
+.ivaMode{display:flex;background:var(--soft);padding:3px;border-radius:9px}
+.ivaMode button{padding:5px 12px;background:none;border:1px solid transparent;font-size:13px}
+.ivaMode button[aria-pressed=true]{background:var(--panel);border-color:var(--line);color:var(--accent);box-shadow:var(--shadow)}
+.ivaGrid{display:grid;grid-template-columns:1fr 1.1fr 1.1fr 1fr;gap:0;padding:15px 0}
+.ivaGrid>div{padding:0 clamp(12px,1.3vw,28px)}
+.ivaGrid>div+div{border-left:1px solid var(--line)}
+.ivaGrid b,.ivaBreak{font-size:14px}
+.ivaRange{display:flex;gap:11px;align-items:center;margin:3px 0 1px;font-variant-numeric:tabular-nums}
+.ivaRange>span{color:var(--sub)}
+.ivaNum,.ivaLink{padding:2px 0;border:none;font-size:13px;gap:3px;color:var(--sub);background:transparent;border-radius:4px;align-items:baseline}
+.ivaNum strong{font-size:26px;color:var(--accent);line-height:1.32}
+.ivaNum.miss strong,.ivaVerdict.miss,.ivaBreak .miss b{color:var(--red)}
+.ivaVerdict.pending,.ivaBreak .pending b{color:var(--amber)}
+.ivaVerdict.ok,.ivaBreak .ok b{color:var(--accent)}
+.ivaGrid button:is(:hover,[aria-pressed=true]){text-decoration:underline;text-underline-offset:4px}
+.ivaBreak{background:var(--soft);padding-block:10px}
+.ivaBreak>span,.ivaBreak>button{display:inline-flex;align-items:center;gap:7px}
+.ivaBreak>span{margin-right:10px;font-weight:600}
+.ivaBreak button{padding:6px 13px;font-size:13px;gap:9px}
+.ivaBreak button[aria-pressed=true]{border-color:var(--accent);background:var(--tint)}
+.ivaPriority{margin-left:auto;color:var(--accent)}
+.ivaScope{padding-block:4px;justify-content:space-between}
+.ivaScope .text{font-size:13px}
+.ivaTable{margin-top:14px}
+.ivaTable .panelHead{padding:12px 19px}
+.ivaTable .tabs button{padding:6px 11px}
+.ivaActive{padding-block:0 10px;gap:8px}
+.ivaActive button{padding:2px 7px;font-size:13px}
+.ivaTable td{padding-block:11px}
+.ivaLoad{background:var(--soft);padding:14px}
+.ivaPair{background:var(--soft);padding:10px 15px;margin:12px 0;border-radius:10px}
+.ivaLane{font-variant-numeric:tabular-nums;padding:4px 0;gap:7px}
+.ivaLane b{width:18px}
+.ivaLane button,.ivaPair .btn{padding:4px 9px;font-size:13px}
+.ivaPair .spread{margin-top:6px}
+main:has(.ivaBoard) .title{margin-bottom:10px;align-items:center}
+main:has(.ivaBoard) .title h1{font-size:21px}
+main:has(.ivaBoard) .title p{margin-top:4px}
+main:has(.ivaBoard)>.buttons.gap{margin:6px 0}
+main:has(.ivaBoard)>.buttons.gap .btn,main:has(.ivaBoard)>.title .buttons>*{font-size:13px;padding:6px 10px}
+@media(max-width:1300px){.ivaGrid{grid-template-columns:1fr 1fr 1fr 1fr}.ivaGrid small{font-size:12px}.ivaRange{gap:6px}.ivaNum strong{font-size:21px}.ivaBreak{gap:7px}}
+main:has(#reportBoard){padding-top:18px}
+main:has(#reportBoard) .title{margin-bottom:12px;gap:9px;align-items:center}
+main:has(#reportBoard) .title h1{font-size:20px}
+main:has(#reportBoard) .title .buttons{gap:6px}
+main:has(#reportBoard) .title .btn{padding:6px 9px;font-size:13px}
+.ivaExtra{position:relative}
+.ivaExtra>summary{font-size:13px;padding:8px;cursor:pointer;color:var(--accent)}
+.ivaExtra>div{position:absolute;right:0;top:100%;z-index:6;padding:9px;background:var(--panel);box-shadow:0 5px 25px #11262222;border:1px solid var(--line);border-radius:13px;width:190px;display:grid;gap:5px}
+.ivaScopeBar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}
+.ivaScopeBar:has([open]){display:block}
+.ivaScopeBar .ivaDecision{margin-bottom:12px;font-size:13px}
+.ivaDecision>summary:hover{color:var(--accent)}
+.ivaGrid{padding:10px 0}
+.ivaTop{padding-block:8px}
+.ivaMode button{min-height:29px}
+.ivaBreak{padding-block:8px}
+.ivaScope{padding-block:1px}
+.ivaTable .panelHead{padding-block:8px}
+.ivaTable .tabs{margin-bottom:0;gap:3px}
+.ivaTable .tabs button{min-height:29px;padding:5px 9px;font-size:13px}
+.ivaTable .ivaActive{padding-bottom:5px}
+.ivaTable td:last-child .btn,.ivaTable td:last-child button{font-size:13px}
+.ivaTable td{padding-block:8px}
+.ivaTable td small{margin-top:2px}
+.ivaTable .ivaVerdict{font-weight:550}
+@media(max-width:1250px){.ivaBreak{gap:7px}.ivaRange{gap:5px}.ivaScopeBar{display:block}.ivaGrid>div{padding:0 11px}.ivaGrid>div small{font-size:12px}}

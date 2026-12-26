@@ -33,6 +33,8 @@ export function historyOf(v){
   }).join('')||'<p>尚未使用本机模型</p>'}</section>`)
 }
 
+// 只在当前页会话的内存里保留草稿，按原声依据隔离；不把姓名和复核意见写入浏览器存储。
+const opinionsInProgress=new Map()
 export function review(v,desk){
  let base=v.reviews[0]?.version||0
  const seen=v.complete?.id||null,other=v.other?.id||null
@@ -53,8 +55,37 @@ export function review(v,desk){
  </form>`)
  const form=modal.querySelector('#answerOpinion'),submit=form.querySelector('.primary')
  const checklist=bindChecklist(form)
- modal.addEventListener('close',()=>form.querySelector('audio').pause(),{once:true})
  const advance=form.querySelector('[name=advance]')
+ const key=[desk.job.id,v.id,v.scan.evidence].join('~')
+ const draft=opinionsInProgress.get(key)
+ let committed=false,edited=!!draft
+ const sound=form.querySelector('audio')
+ const cue=draft?.position??desk.playhead?.(v)
+ if(cue!=null)sound.addEventListener('loadedmetadata',()=>{if(Number.isFinite(cue)&&cue>=0&&cue<sound.duration*1000)sound.currentTime=cue/1000},{once:true})
+ function retain(){
+  if(committed||!edited)return
+  const locked=draft&&submit.hidden
+  opinionsInProgress.set(key,{base:locked?draft.base:base,seen:locked?draft.seen:seen,other:locked?draft.other:other,fields:Object.fromEntries(new FormData(form)),checklist:checklist.value(),position:Math.round(sound.currentTime*1000)})
+ }
+ form.addEventListener('input',()=>{edited=true;retain()})
+ form.addEventListener('change',()=>{edited=true;retain()})
+ form.addEventListener('click',e=>{if(e.target.closest('[data-mark],[data-unmark]')){edited=true;retain()}})
+ modal.addEventListener('close',()=>{sound.pause();retain()},{once:true})
+ const hint=document.createElement('p')
+ hint.className='small';hint.textContent='未保存的意见仅在此页面中暂存，刷新或关闭浏览器页面后清除。'
+ form.querySelector('.buttons.end').before(hint)
+ if(draft){
+  for(const field of ['reviewer','decision','note'])form.elements.namedItem(field).value=draft.fields[field]||''
+  checklist.restore(draft.checklist)
+  hint.textContent='已恢复本页未提交的复核草稿。'
+  if(draft.base!==base||draft.seen!==seen||draft.other!==other){
+   submit.hidden=true
+   if(advance)advance.hidden=true
+   const box=form.querySelector('#ansRevision')
+   box.innerHTML='<p role="alert">意见版本或初筛依据已更新，请先核对草稿与最新记录。</p>'+versions(v)+'<button type="button">已核对，继续编辑</button>'
+   box.querySelector('button').onclick=()=>{box.replaceChildren();submit.hidden=false;if(advance)advance.hidden=false;retain();submit.focus()}
+  }
+ }
  form.onsubmit=e=>{
   e.preventDefault()
   if(submit.hidden||submit.disabled)return
@@ -65,6 +96,7 @@ export function review(v,desk){
    const body={...data,version:base,run:v.id,evidence:v.scan.evidence,task:seen,otherTask:other,checklist:checklist.value()}
    try{
     const r=await api('answers/review',body)
+    committed=true;opinionsInProgress.delete(key)
     if(!desk.alive())return
     desk.reviewer=data.reviewer
     if(form.isConnected)modal.close()

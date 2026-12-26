@@ -1,0 +1,56 @@
+/* 原实播与模拟共用量纲。点、参考环和表格均可辨识，数值另列以支持键盘复核。 */
+.epRoot{font-variant-numeric:tabular-nums}
+.epRoot .panel{padding:18px 20px;margin-bottom:16px}
+.epRoot .epHead,.epRoot .epBar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.epRoot .epBar{align-items:flex-end;margin-block:12px}
+.epRoot .epHead{justify-content:space-between;margin-bottom:12px}
+.epRoot .epBar label{margin:0;font-size:13px;gap:4px}
+.epBar select,.epBar input{width:auto;min-height:38px;max-width:350px}
+.epBar input[type=number]{width:105px}
+.epBar .small{align-self:center}
+.epLabels{margin-left:auto;overflow-wrap:anywhere;font-size:13px;max-width:55%;align-self:center}
+.epRoot .epSplit{display:grid;grid-template-columns:minmax(320px,1fr) minmax(465px,1.12fr);gap:14px;align-items:center}
+.epRoot .epCurve{grid-template-columns:minmax(350px,1.5fr) minmax(330px,1fr)}
+.epRoot .epPlot{min-width:0}
+.epRoot .epChart{width:100%;height:auto;max-height:340px;overflow:visible}
+.epChart text{font-size:13px;fill:var(--sub)}
+.epChart .epLines path{stroke:var(--line);stroke-width:1;fill:none}
+.epChart .epTrace{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+.epChart .epAll{fill:var(--sky);opacity:.28}
+.epRoot .epColor0{color:var(--accent)}
+.epRoot .epColor1{color:var(--blue)}
+.epChart .epDot{cursor:pointer;fill:currentColor;outline:none}
+.epChart .epDot circle{stroke:var(--panel);stroke-width:1.2}
+.epChart .epDot:focus circle,.epChart .epDot:hover circle{stroke:var(--fg);stroke-width:2.5}
+.epChart .epAnchor{pointer-events:none;fill:none;stroke:currentColor;stroke-width:2}
+.epChart .epDot text,.epChart .epAnchor text{font-size:12px;font-weight:600;fill:currentColor;stroke:var(--panel);stroke-width:3;paint-order:stroke}
+.epChart .epAnchor text{font-size:13px}
+.epTable{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.epRoot .epTable table{width:100%;font-size:13px}
+.epTable th,.epTable td{padding:6px 10px;white-space:nowrap;text-align:left}
+.epTable tbody th{font-weight:550;position:static;background:transparent}
+.epTable tr+tr th{border-top:1px solid var(--line)}
+.epTable :is(button,a).text{min-height:28px;font-size:13px;padding:3px 6px;gap:5px}
+.epTable small{display:block;font-size:12px}
+.epScroll{max-height:292px;scroll-padding-block:42px 6px}
+.epRoot .epHelp{margin:12px 0;font-size:13px}
+.epRoot .epHelp p{font-size:13px}
+.epHelp summary{color:var(--accent);font-weight:550}
+.epCards{display:grid;gap:10px}
+.epCards>div{padding:13px 15px;background:var(--tint);border-radius:10px}
+.epCards>div+div{background:var(--ice)}
+.epCards h3{font-size:14px;margin-bottom:4px}
+.epCards span{font-size:13px;overflow-wrap:anywhere}
+.epCards .epMetric{margin:6px 0;font-size:13px;color:var(--sub)}
+.epMetric b{font-size:18px;color:var(--fg)}
+.epNotice,.epEmpty{background:var(--sand);color:var(--amber);padding:12px;border-radius:9px}
+.epEmpty{font-size:13px;text-align:center}
+.epTable>p{padding:10px}
+.epRoot [data-error]{color:var(--red)}
+@media(max-width:1150px){.epRoot .epSplit{grid-template-columns:1fr}.epRoot .epCards{grid-template-columns:1fr 1fr}}
+.epFrames{margin-top:4px}
+.epFrames summary{font-size:12px;cursor:pointer;color:var(--accent)}
+.epFrames[open]{width:245px;white-space:normal}
+.epFrames svg{width:240px;display:block}
+.epFrames small{display:block;font-size:12px}
+.epFrameList{display:grid;padding:7px;background:var(--soft);max-height:130px;overflow:auto;font-size:12px;font-variant-numeric:tabular-nums}

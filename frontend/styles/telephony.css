@@ -1,0 +1,60 @@
+/* 电话专项页与全链路时间轴共用分侧证据。各时钟的刻度只在自己的面板中有效。 */
+.telSource {margin:0 0 12px}
+.telSource [role=group],.telLegs [role=group] {display:flex;gap:4px}
+.telSource .btn,.telResults button,.telResults .btn {font-size:13px;padding:6px 10px;min-height:33px}
+.telSource .selected,.telLegs [aria-pressed=true] {background:var(--tint);color:var(--accent);border-color:var(--accent)}
+.telLayout {display:grid;grid-template-columns:clamp(230px,22%,285px) minmax(0,1fr);gap:14px;align-items:start}
+.telLayout h2,.telRecords h2 {font-size:17px;overflow-wrap:anywhere}
+.telList {padding:16px 12px}
+.telList>.spread {margin:0 6px 12px}
+.telChoices {display:grid;gap:4px}
+.telChoices button {display:grid;grid-template-columns:auto 1fr 7px;gap:8px;text-align:left;padding:10px 8px;border-color:transparent;white-space:normal}
+.telChoices button[aria-pressed=true] {background:var(--tint);border-color:var(--accent);color:var(--accent)}
+.telChoices small {font-size:12px;font-variant-numeric:tabular-nums}
+.telChoices i {width:6px;height:6px;border-radius:50%;background:var(--mint)}
+.telChoices i.red {background:var(--red)}
+.telChoices i.amber {background:var(--amber)}
+.telList [data-tel-run] {width:100%;margin:14px 0 4px;color:var(--accent)}
+.telList p,.telDetail>p,.telRecords p,.telNotes p,.telBoundary {font-size:13px;line-height:1.55}
+.telList p {margin:6px 5px 0}
+.telDetail,.telInline {padding:16px 20px;font-variant-numeric:tabular-nums;min-width:0}
+.telDetail>p {margin:4px 0 10px}
+.telDetail>.spread>div:first-child {min-width:0;overflow-wrap:anywhere}
+.telInline>summary {font-size:15px;font-weight:600}
+.telInline[open]>summary {margin-bottom:14px}
+.telInline>.buttons {justify-content:flex-end;margin-top:8px}
+.telLegs {border-top:1px solid var(--line);padding:8px 0 5px}
+.telFinding {display:flex;flex-wrap:wrap;align-items:center;background:var(--soft);border-radius:8px;padding:9px 11px;gap:8px;font-size:13px}
+.telFinding small {margin-left:auto}
+.telDelays,.telCounts {display:grid;gap:8px 0;padding:14px 0}
+.telDelays {grid-template-columns:repeat(4,minmax(0,1fr))}
+.telCounts {grid-template-columns:repeat(6,minmax(0,1fr))}
+.telDelays>div,.telCounts>div {display:grid;gap:3px;min-width:0;border-left:1px solid var(--line);padding-left:15px}
+.telDelays>div:first-child,.telCounts>div:nth-child(6n+1) {border:0;padding-left:3px}
+.telDelays strong {font-size:20px;letter-spacing:-.3px}
+.telCounts b {font-size:16px}
+.telCounts .telWarning {color:var(--amber)}
+.telCharts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.telClock {padding:13px;border-radius:10px;border:1px solid var(--line);--tel-color:var(--blue);--tel-fill:var(--ice)}
+.telClock.media {--tel-color:var(--accent);--tel-fill:var(--tint)}
+.telClock h3 {font-size:14px;color:var(--tel-color)}
+.telClock .spread {margin-bottom:10px}
+.telMark {display:grid;grid-template-columns:98px minmax(0,1fr) minmax(69px,auto);gap:9px;align-items:center;min-height:26px;font-size:13px}
+.telMark>div {height:5px;border-radius:4px;background:var(--soft);border-inline:1px solid var(--line)}
+.telMark i {display:block;position:relative;height:100%;background:var(--tel-fill)}
+.telMark i:after {content:"";position:absolute;right:0;top:50%;transform:translate(50%,-50%);width:7px;height:7px;background:var(--tel-color);border-radius:50%}
+.telMark b {text-align:right;font-weight:550}
+.telBoundary {margin:10px 0 16px;color:var(--sub)}
+.telNotes {border-top:1px solid var(--line);padding-top:10px}
+.telNotes summary {font-size:13px}
+.telAbsent {padding:24px 0 12px}
+.telRecords .name {max-width:350px;overflow-wrap:anywhere;white-space:normal}
+.telRecords p {margin:3px 0 0}
+@media(max-width:1160px){
+ .telCharts {grid-template-columns:1fr}
+ .telCounts {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .telCounts>div:nth-child(6n+1) {border-left:1px solid var(--line);padding-left:15px}
+ .telCounts>div:nth-child(4n+1) {border:0;padding-left:3px}
+ .telDelays strong {font-size:17px}
+ .telDelays>div {padding-left:8px}
+}

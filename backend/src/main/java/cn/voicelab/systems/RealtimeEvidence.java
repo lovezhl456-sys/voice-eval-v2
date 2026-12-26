@@ -33,7 +33,10 @@ final class RealtimeEvidence {
         return v>=0&&v<=3_600_000?(int)Math.round(v):-1;
     }
     private void gate(String state,String description){
-        if(++gates<=24)log.add("realtime.gate."+state,description);
+        if(++gates<=24){
+            log.add("realtime.gate."+state,description);
+            log.trace.reported(null,"vad",state,"gateway",null);
+        }else log.trace.omitted();
     }
     private void resume(JsonNode message){
         if("withdrawn".equals(message.path("action").asText())){
@@ -80,10 +83,14 @@ final class RealtimeEvidence {
                 if(reused.isBoolean()&&reused.booleanValue()){
                     var age=session.path("startup_probe_age_ms");
                     if(!session.has("startup_probe_ms")&&age.isIntegralNumber()&&age.canConvertToInt()
-                            &&age.intValue()>=0&&age.intValue()<600_000)
+                            &&age.intValue()>=0&&age.intValue()<600_000){
+                        log.trace.reported(null,"setup","probe_reused","gateway",age.intValue());
                         log.add("realtime.probe.reused","沿用 "+age.intValue()+" ms 前的静音自检，本通单独建连");
-                }else if((reused.isMissingNode()||reused.isBoolean())&&preload>=0&&preload<=20_000)
+                    }
+                }else if((reused.isMissingNode()||reused.isBoolean())&&preload>=0&&preload<=20_000){
+                    log.trace.reported(null,"setup","probe","gateway",preload);
                     log.add("realtime.preload","就绪前的独立静音自检 "+preload+" ms，已含在会话设置耗时内");
+                }
             }
             case "amphion.frame" -> {
                 frames++;
@@ -108,7 +115,10 @@ final class RealtimeEvidence {
             case "amphion.resume" -> resume(message);
             case "input_audio_buffer.speech_stopped" -> {
                 int end=millis(message,"audio_end_ms");
-                if(end>=0&&++stops<=12)log.add("realtime.detected","检测器报告的发言终点为输入第 "+end+" ms");
+                if(end>=0&&++stops<=12){
+                    log.trace.reported(null,"vad","detected","input",end);
+                    log.add("realtime.detected","检测器报告的发言终点为输入第 "+end+" ms");
+                }else if(end>=0)log.trace.omitted();
             }
             case "response.created" -> {
                 if(firstVoice<0){

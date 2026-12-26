@@ -23,7 +23,7 @@ export async function experiment(kind,id,rev){
  const source=copy.source||(id?decodeURIComponent(id):'')
  const known=Object.fromEntries(data.jobs.filter(x=>x.status==='COMPLETED'&&x.kind!=='JUDGE').map(x=>[x.id,x.title]))
  const titleOf=copy.title||(duplex?scenario.name:types[kind])
- main.innerHTML=title(types[kind],judge?'只发送你确认的录音区间。可对同一通录音使用不同裁判。':duplex?'固定开场后，客户与助手通过声音双向交流。每通独立归档。':'授权后采集浏览器麦克风。使用耳机，避免回声被重复识别。',link('models/'+back,'模型中心','gear')+link('study','实验记录','jobs'))+
+ main.innerHTML=title(types[kind],judge?'只发送你确认的录音区间。可对同一通录音使用不同裁判。':duplex?'固定开场后，客户与助手通过声音双向交流。每通独立归档。':'授权后采集浏览器麦克风。使用耳机，避免回声被重复识别。',(duplex?link('validation/fulfillment','业务履约','check'):'')+link('models/'+back,'模型中心','gear')+link('study','实验记录','jobs'))+
  `<section id="readiness" class="panel pad readiness"></section><form id="experiment"><div class="labGrid"><section class="panel pad"><h2>材料与目标</h2>
  ${duplex?choose('场景模板','scenario',{'custom':'自行编写',...Object.fromEntries(scenes.map((s,i)=>[String(i),s.name+' · v'+s.version]))},id?'custom':'0'):''}
  <label>任务名称<input required name="title" maxlength="140" value="${esc(titleOf)}"></label>

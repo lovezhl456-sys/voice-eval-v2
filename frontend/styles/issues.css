@@ -1,0 +1,28 @@
+.issueDesk,.issueForm {overflow-wrap:anywhere}
+.issueDesk .issueFilter label,.issueForm label {margin:0}
+.issueDesk .issueFilter {display:grid;grid-template-columns:minmax(180px,2fr) minmax(160px,1fr) minmax(145px,1fr) auto;align-items:end;gap:12px}
+.issueDesk .issueStats,.issueGroup>summary,.issueSource,.issueFocus,.issuePair {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.issueDesk .issueStats {margin-bottom:14px}
+.issueDesk strong {font-size:18px;color:var(--accent);font-variant-numeric:tabular-nums}
+.issueDesk .issueGroup {margin-bottom:12px}
+.issueGroup>summary {padding:16px 20px;cursor:pointer}
+.issueGroup>summary:after {content:'展开 ＋';font-size:14px;color:var(--accent)}
+.issueGroup[open]>summary:after {content:'收起 －'}
+.issueGroup>summary>div:first-child {flex:2 1 285px}
+.issueGroup>summary>div {flex:1 0 160px}
+.issueGroup>summary p,.issueDesk td p,.issueSource p,.issueFocus p {margin:4px 0 0;font-size:13px}
+.issueDesk .issueInside {padding:12px 20px 20px;border-top:1px solid var(--line)}
+.issueDesk .issueRows {max-height:490px;overflow:auto;margin-top:12px}
+.issueRows td {white-space:normal;min-width:125px}
+.issueRows td:first-child {min-width:44px}
+.issueRows td:nth-child(2) {min-width:220px}
+.issueRows .btn,.issueDesk .text {padding:5px 7px;min-height:32px}
+.issueDesk .issueFocus {border-left:4px solid var(--accent)}
+.issueDesk .issueSource {border-bottom:1px solid var(--line);padding:12px 0}
+.issueSource>div:first-child {flex:1 1 300px}
+.issueCard>summary {font-size:16px}
+.issueDesk .issueCard summary {cursor:pointer}
+.issueDesk .issueCard[open]>summary {margin-bottom:10px}
+.issueDesk .issueCard ol {padding-left:20px}
+.issueForm {display:grid;gap:12px}
+.issuePair>* {flex:1}

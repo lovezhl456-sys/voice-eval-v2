@@ -30,6 +30,17 @@ class TrendTest {
         assertEquals(1,TrendMetrics.summarize(b,keys,common,false).get("early"));
         assertNull(m.get("cost"));
     }
+    @Test void missingEntriesNeverCountAsAvailableInputs(){
+        var a=Map.of("present",row("x",true,12));
+        var keys=List.of("present","absent");
+        var result=TrendMetrics.summarize(a,keys,TrendMetrics.common(List.of(a),keys),false);
+        assertEquals(1L,result.get("sampleCount"));
+        assertEquals(1,result.get("inputs"));
+        assertEquals(1,result.get("missing"));
+        assertEquals(1,result.get("behaviorUnknown"));
+        assertEquals(1,result.get("behaviorScored"));
+        assertEquals(0L,result.get("cancelled"));
+    }
     @Test void matrixNeverInfersRepairsAcrossGaps(){
         var yes=row("1",true,30);var no=row("2",false,40);var unknown=row("3",null,40);
         var cells=TrendMatrix.row(Arrays.asList(yes,no,no,yes,no,unknown,yes,no,null,yes,no),yes).cells();

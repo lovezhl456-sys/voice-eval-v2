@@ -28,6 +28,7 @@ class PhoneTest {
         var echo=new Target("test","echo","1","ECHO",config,true);
         for(boolean a:new boolean[]{false,true}){
             var log=new Timeline();
+            log.trace.observe("loopback");
             int voiced=0;
             short[] sample=Audio.tone(410,true);
             try(var call=phone.dial(echo,log,()->false,"",a)){
@@ -38,6 +39,21 @@ class PhoneTest {
                 }
             }
             log.check();
+            var sides=log.trace.snapshot().phone();
+            assertEquals(2,sides.size());
+            assertEquals("caller",sides.getFirst().side());
+            assertEquals("callee",sides.getLast().side());
+            for(var leg:sides){
+                assertEquals(a?"PCMA":"PCMU",leg.codec());
+                assertTrue(leg.signal().connectedMs()>=leg.signal().inviteMs());
+                assertTrue(leg.signal().byeMs()>=leg.signal().connectedMs());
+                assertNotNull(leg.signal().byeAckMs());
+                assertTrue(leg.media().firstPacketMs()<=leg.media().firstDecodedMs());
+                assertTrue(leg.media().firstDecodedMs()<=leg.media().firstVoiceMs());
+                assertTrue(leg.media().firstVoiceMs()<=leg.media().lastPacketMs());
+                assertTrue(leg.packets().decoded()>0);
+                assertNull(leg.packets().afterBye(),"原连接挂断后不额外收包");
+            }
             assertTrue(voiced>=11,"未收到足够回声帧 "+voiced);
             for(String type:new String[]{"sip.ack","sip.bye","sip.connected","rtp.received","rtp.summary","play.end"})
                 assertTrue(log.events().stream().anyMatch(e->e.type().equals(type)),type);

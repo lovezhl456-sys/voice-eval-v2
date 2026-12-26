@@ -25,20 +25,24 @@ final class StreamSession implements Session {
     private volatile boolean closing;
     private volatile String active="";
     private int index;
+    private final ResponseTrace trace;
 
     StreamSession(Target t,Timeline log,String instruction){
         this.log=log;
+        trace=new ResponseTrace(log.trace,"stream");
         try {
             int port=URI.create(t.config().answer()).getPort();
             socket.connect(new InetSocketAddress("127.0.0.1",port),2000);
             socket.setTcpNoDelay(true);socket.setSoTimeout(4000);
             var rx=new BufferedInputStream(socket.getInputStream());
             var tx=socket.getOutputStream();
+            long setup=System.nanoTime();
             write(tx,Json.write(Map.of("type","open","protocol","voice-eval/1","version",t.revision(),
                     "rate",24000,"role_name",t.config().model(),"instruction",instruction,"usd_limit",t.config().reserve())));
             JsonNode ready=line(rx);
             require("ready".equals(ready.path("type").asText()) && "voice-eval/1".equals(ready.path("protocol").asText())
                     && t.revision().equals(ready.path("version").asText()),"流式端未确认版本或协议");
+            log.trace.elapsed("setup","ready","stream",System.nanoTime()-setup);
             log.add("stream.ready","流式系统已确认协议和版本");
             socket.setSoTimeout(1000);
             workers.execute(()->sendAll(tx));
@@ -94,12 +98,19 @@ final class StreamSession implements Session {
                 if(event.path("usd").isNumber()&&event.path("usd").asDouble()>=0)log.add("usage","报告增量 $"+event.path("usd").decimalValue().toPlainString());
                 return;
             }
-            case "resource","timing","trace","asr.partial" -> {return;}
-            case "asr.final" -> {log.add("asr.final",event.path("text").asText());return;}
+            case "resource","timing","trace" -> {return;}
+            case "asr.partial","asr.final" -> {
+                var fragment=event.path("text");
+                boolean complete=type.equals("asr.final");
+                if(fragment.isTextual()&&!fragment.textValue().isBlank())log.trace.recognition(complete);
+                if(complete)log.add("asr.final",fragment.asText());
+                return;
+            }
             case "error" -> throw new Problem("被测服务报告错误");
             case "start" -> {
                 require(id.matches("[a-z0-9_-]{1,80}") && active.isEmpty() && seen.add(id) && seen.size()<=64,
                         "回复编号重复或顺序异常");
+                trace.start(id);
                 active=id;text.setLength(0);return;
             }
         }
@@ -108,14 +119,16 @@ final class StreamSession implements Session {
             case "text.delta" -> {
                 text.append(event.path("text").asText());
                 require(text.length()<=4000,"回复过长");
+                if(event.path("text").isTextual())trace.text(id,event.path("text").textValue());
             }
-            case "audio.delta" -> downlink.audio(event.path("pcm").asText(),id);
-            case "release" -> log.add("play.release","被测端放行播放");
+            case "audio.delta" -> downlink.audio(event.path("pcm").asText(),id,trace);
+            case "release" -> {trace.release(id);log.add("play.release","被测端放行播放");}
             case "cancel","replace" -> {
-                downlink.clear();active="";
+                trace.cancel(id);downlink.clear();active="";
                 log.add("play.clear","被测系统撤回未播声音");
             }
             case "done" -> {
+                trace.done(id);
                 if(!text.isEmpty())log.add("answer",text.toString());
                 active="";
             }

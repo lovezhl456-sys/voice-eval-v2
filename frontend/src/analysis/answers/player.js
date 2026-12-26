@@ -1,10 +1,11 @@
 import {esc,exampleAudio,icon} from '../../ui.js'
 import {listenOnly} from './data.js'
+import {alignedPoint} from './queue.js'
 import {continuation,reviewEnd} from '../continuation.js'
 
 const seconds=n=>(n/1000).toFixed(2)+' 秒'
 export const deck=`<div class="ansDeck" hidden>
- <div class="ansTimes"></div>
+ <div class="ansTimes"></div><p class="ansAlign small" role="status" hidden></p>
  <div class="ansTransport">
   <select aria-label="回答复听声道"><option value="mixed">双方合听</option><option value="caller">客户原声</option><option value="assistant">助手实播</option></select>
   <audio aria-label="回答复听" controls preload="metadata"></audio>
@@ -21,6 +22,11 @@ function lane(label,signal,total){
 // 进度刷新不重建音频控件。切换录音时中止上一次读取并释放对象地址。
 export function player(root,archive,locate=false){
  const audio=root.querySelector('audio'),mode=root.querySelector('select'),notice=root.querySelector('.ansAudioError')
+ const positions=new Map()
+ const status=root.querySelector('.ansAlign')
+ let rate=1,wanted=0
+ const point=()=>({lane:mode.value,ms:audio.readyState?Math.round(audio.currentTime*1000):wanted,rate})
+ audio.addEventListener('ratechange',()=>{if(audio.readyState&&audio.hasAttribute('src'))rate=audio.playbackRate})
  let item=null,pending=null,blob='',serial=0,laneKey=''
  function stop(){
   serial++;pending?.abort();pending=null
@@ -36,7 +42,7 @@ export function player(root,archive,locate=false){
   if(!hash){error('当前声道没有录音');return}
   mode.value=key
   notice.hidden=true
-  const rate=audio.playbackRate
+  wanted=ms
   if(key!==laneKey||!audio.hasAttribute('src')){
    stop()
    const ticket=serial
@@ -49,7 +55,8 @@ export function player(root,archive,locate=false){
     }
     laneKey=key
     audio.onerror=()=>{if(ticket===serial){laneKey='';error('无法读取这条声音，请核对录音或切换声道重试')}}
-    audio.src=blob||'./api/audio/'+encodeURIComponent(hash)
+    audio.defaultPlaybackRate=rate
+   audio.src=blob||'./api/audio/'+encodeURIComponent(hash)
    }catch(err){if(ticket===serial)error(err.message);return}
   }
   const request=serial
@@ -97,7 +104,18 @@ export function player(root,archive,locate=false){
  for(const b of root.querySelectorAll('[data-at]'))b.onclick=()=>jump(b.dataset.at)
  function show(v,play=false,saved=null){
   if(v===item){if(play)jump('reply');return}
-  stop();item=v
+  const last=item,previous=last&&!root.hidden?point():null
+  if(previous)positions.set(last.id,previous)
+  const swap=locate&&previous&&v&&last.pair===v.pair
+  const aligned=swap?alignedPoint(last,v,previous.ms):null
+  const restore=locate&&v?(saved?.id===v.id?saved:positions.get(v.id)):null
+  stop();item=v;wanted=0
+  status.hidden=!locate||!v||v.pair.versions.length<2
+  if(!status.hidden){
+   const other=v.pair.versions.find(w=>w!==v)
+   const match=swap?aligned!=null:alignedPoint(v,other,0)!=null
+   status.textContent=match?'同一标注选区 · 换版按相对句末对齐':'仅能分别复听 · 无共同听点，各自保留位置'
+  }
   const s=v?.scan
   const original=listenOnly(v,archive)
   root.hidden=!s?.evidence&&!original
@@ -113,12 +131,14 @@ export function player(root,archive,locate=false){
   if(!gap.hidden)gap.textContent='听中途空白 '+seconds(s.assistant.maxGapMs)
   root.querySelector('[data-at=intro]').textContent=original?'听客户':'听问题'
   mode.querySelector('[value="mixed"]').disabled=!v.take.mixed
-  if(play)jump('reply')
-  else if(saved&&saved.id===v.id&&['mixed','caller','assistant'].includes(saved.lane)&&v.take[saved.lane]&&
-      Number.isFinite(saved.ms)&&saved.ms>=0&&saved.ms<s.durationMs)load(saved.lane,saved.ms,false)
+  if(saved?.id===v.id&&saved.rate>=0.25&&saved.rate<=4)rate=saved.rate
+  if(aligned!=null)load(v.take[previous.lane]?previous.lane:v.take.mixed?'mixed':'caller',aligned,play)
+  else if(restore&&['mixed','caller','assistant'].includes(restore.lane)&&v.take[restore.lane]&&
+      Number.isFinite(restore.ms)&&restore.ms>=0&&restore.ms<s.durationMs)load(restore.lane,restore.ms,play)
+  else if(play)jump('reply')
   else load(v.take.mixed?'mixed':'caller',0,false)
  }
- return {stop,show,jump,position:()=>({lane:mode.value,ms:Math.round(audio.currentTime*1000)}),playing:()=>!audio.paused,toggle(){
+ return {stop,show,jump,position:point,seek:at=>load(item?.take.mixed?'mixed':'assistant',Math.max(0,at-300),true),playing:()=>!audio.paused,toggle(){
   if(!audio.paused)audio.pause()
   else if(audio.hasAttribute('src'))audio.play().catch(()=>error('声音尚未就绪，请重试'))
   else jump('reply')

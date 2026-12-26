@@ -53,6 +53,7 @@ async function details(id,rev){
  if(rev!==app.revision)return
  const p=j.plan.input,d=j.result||{},judge=j.kind==='JUDGE'
  main.innerHTML=title(j.title,types[j.kind]+' · '+(active(j.status)?'后台执行':j.notice||'独立实验记录'),link('study','实验记录','back')+
+ (j.kind==='DUPLEX'&&!active(j.status)?link('validation/fulfillment/'+j.id,'履约核验','check'):'')+
  (active(j.status)?'':link(route[j.kind]+'/again-'+j.id,judge?'同音再评':'复用场景','repeat','primary')))
  if(active(j.status)){
   main.insertAdjacentHTML('beforeend',monitorBox(j.kind));attach(id,j.kind,rev);return
@@ -66,7 +67,7 @@ async function details(id,rev){
  <p>声音指纹 ${esc(d.digest.slice(0,20))} · 客户发声 ${d.callerMs} ms · 助手发声 ${d.answerMs} ms</p>
  <div class="stack">${d.evidence.map(e=>`<button data-position="${e.atMs}">${e.atMs} ms　${esc(e.text)}</button>`).join('')}</div>`:
  !judge&&j.mixed?`<p>${d.duration} ms · 最大调度迟到 ${d.lag} ms · ${intervention(d)||'无人工干预'} · ${d.answered?'助手有声':'未检测到助手发声'}</p>
- <p>模拟记录 ${d.ledger?.length||0} 项，仅代表本机条件命中。</p>
+ <p>模拟记录 ${d.ledger?.length||0} 项，仅表示文字条件命中，不能证明已提交或已告知。</p>
  ${rows(['时刻','一侧','事件','依据'],events.map(e=>`<tr><td><button data-position="${e.ms}" class="text">${e.ms} ms</button></td><td>${esc(e.side||'会话')}</td><td>${esc(e.type)}</td><td class="name">${esc(e.text)}</td></tr>`).join(''),'labTable')}`:''}
  </section><details class="panel pad"><summary>授权与场景设置</summary><pre>${esc(JSON.stringify({plan:j.plan,ledger:d.ledger,intentions:d.intentions},null,2))}</pre></details>`)
  bindWave(main).catch(fail)

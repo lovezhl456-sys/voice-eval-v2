@@ -92,6 +92,7 @@ export function chart(seg,view,legacy){
  <div class="trNumber"><strong>${valueText(calc(m),metric)}</strong>${detail(m)}</div>
  ${m.alerts?.length?'<div class="buttons">'+m.alerts.map(a=>chip(a,'red')).join('')+'</div>':''}
  <div class="trDeltas">${deltaHtml(versus,'相对固定参照',textOnly)+deltaHtml(previous,'相对上一条',textOnly)}</div>
+ ${!legacy&&m.sampleCount!=null?`<p class="small">${m.sampleCount} 题 · ${m.planned} 题次 · ${m.inputs} 个独立输入${m.small?' · 小样预警':''}<br>执行失败 ${m.failed} · 行为不可判 ${m.behaviorUnknown} · 可判 ${m.behaviorScored}<br>行为变化仅统计两侧都有可判证据的题次。</p>`:''}
  <p class="small">参照　${anchor?esc(label(anchor)):'无'}<br>上一条　${earlier?esc(label(earlier)):'无'}</p>
  <div class="buttons">${compare(versus,'base','对比参照')+compare(previous,'prev','对比上一条')}
  ${button('trendIssues','异常 '+anomalies+' 项',null,'text')}</div>

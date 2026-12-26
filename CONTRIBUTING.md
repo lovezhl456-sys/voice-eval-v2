@@ -72,3 +72,7 @@
 - `tests/answers/quality.mjs` 和 `tests/answers/performance.mjs` 随验证脚本运行。核对内容退步与综合退步、待核分母、历史证据、最长空白和配对差值。
 - 隔离实例运行 `node tests/answers/return.cjs`、`node tests/answer-ui.cjs` 和 `node tests/regression/holdout-start.mjs`。覆盖时序不改写、人工检查项、听点和标注坐标分离、旧版本、草稿冲突、首测签名与跨组并发。合成音轨仅用于执行验证。
 - 用获准的多题批次在两档桌面窗口验证末行与详情同屏、键盘往返、零结果和单条搜索刷新不扩大范围、汇总数字回查与按原题复测。比较准备耗时先取同题差值再算中位数，分别报告独立自检和沿用近期自检。慢帧和预热不能从时序成绩中扣除。
+
+## V9.12.4 专项验证
+
+设置独立 TEST_URL 后执行 node tests/validation/contracts.mjs、node tests/validation/browser.cjs。脚本会创建合成录音、两种编码的回环任务和独立试验记录。需保持本机 SIP 与 RTP 端口空闲，不在日常实例或用户预览库运行。操作与代码边界见[第三阶段说明](docs/phase-three.md)。

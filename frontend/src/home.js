@@ -2,6 +2,7 @@ import {app,$,main,actions,esc,title,link,button,icon,active,chip,go,reset,api,r
 import {openRecipes} from './tasks/recipes.js'
 import {jobTable} from './tasks/feed.js'
 import {overview} from './regression/dashboard.js'
+import {resumeReview} from './analysis/answers/position.js'
 
 const start=()=>button('demo','跑一次离线示例','play','primary')
 function signal(){
@@ -17,38 +18,75 @@ function hero(){
  '<div class="choices"><a href="#library/import" data-import><span class="emblem">'+icon('upload',21)+'</span><div><h2>用自己的录音评测</h2><p>导入 WAV，先测一个版本或直接对比。</p></div>'+icon('arrow')+'</a>'+
  '<a href="#targets"><span class="emblem">'+icon('target',21)+'</span><div><h2>接入语音系统</h2><p>连接流式语音、整段接口、内置级联或 SIP 分机。</p></div>'+icon('arrow')+'</a></div>'
 }
+function runningTasks(current){
+ if(!current.length)return ''
+ const activeTotal=Number(current[0].activeCount||current.length)
+ const queued=current.filter(job=>job.status==='QUEUED').length
+ const waiting=activeTotal>current.length&&!queued?'排队数待核对':'排队 '+(queued+activeTotal-current.length)+' 项'
+ const time=new Date().toLocaleTimeString('zh-CN',{hour12:false})
+ return `<section class="panel homeRunning"><div class="panelHead">
+ <h2>进行中 ${chip(activeTotal,'blue')}</h2><span class="small">${waiting} · 上次刷新 ${time}</span>
+ ${link('jobs/ACTIVE','全部进行中','arrow','text')}</div>
+ <div id="currentJobs">${jobTable(current.slice(0,4))}</div></section>`
+}
+function shortcuts(){
+ const resume=app.admin&&resumeReview()
+ return `<div class="homeActions"><div>
+  ${resume?link(resume.route,'继续复核','ear','primary'):app.admin?link('labels/answers','回答复核','ear'):link('calls','通话记录','ear')}
+  <span class="small">${resume?'回到上次的录音和听点':app.admin?'按批次复听实际回答':'按批次或系统查找通话'}</span></div>
+  <div>${link('new','新建评测','add',resume?'secondary':'primary')}<span class="small">先核对选题覆盖与费用</span></div></div>`
+}
+function latest(r){
+ const report='report/'+r.id
+ const change=r.column
+ const detail=change?`行为可比 ${change.compared} / ${r.count} 题次 · 退步 ${change.regressed} · 修复 ${change.fixed} · 不可判 ${change.unjudged}`:
+  `${r.count} 个题次 · 请在报告中查看原记录`
+ const risk=r.paired&&r.scope==='FIXED'?link(report+'/risk?vs=B','查看内容风险','ear','text'):''
+ return `<section class="panel latest"><div><div class="overline">本轮变化 · 最近对比 ${r.scope==='DEMO'?'· 离线示例':''} · A 对 B</div>
+  <h2>${esc(r.title)}</h2><p>${detail}</p><small>${r.failed?'候选执行失败 '+r.failed+' 通 · ':''}执行状态与行为判定分开统计</small>
+  </div><div class="buttons">${risk}${link(report,'打开报告','arrow')}</div></section>`
+}
 let recentResult
 export async function home(rev){
  const current=app.jobs.filter(j=>active(j.status))
  const paused=Number(app.jobs[0]?.pausedCount||0)
  const recent=app.jobs.filter(j=>!active(j.status)&&j.status!=='PAUSED')
- const last=recent.find(j=>!j.experiment&&j.scope!=='DEMO'&&(j.variants>=2||j.basis))||recent.find(j=>!j.experiment&&(j.variants>=2||j.basis))
- const fresh=!app.jobs.length
- const groups=app.sets.filter(g=>!g.paused&&g.samples.every(id=>app.samples.some(s=>s.id===id))).slice(0,6)
+ const paired=recent.filter(j=>!j.experiment&&['COMPLETED','PARTIAL'].includes(j.status)&&(j.variants>=2||j.basis))
+ const last=paired.find(j=>j.scope==='FIXED')||paired[0]
+ const fresh=!app.jobs.length&&!app.samples.length&&!app.targets.length&&!app.archives
+ if(fresh){main.innerHTML=hero();return}
+ const available=new Set(app.samples.map(s=>s.id))
+ const groups=app.sets.filter(g=>!g.paused&&g.samples.every(id=>available.has(id))).slice(0,6)
  const quick=groups.length?'<div class="preset"><b>快捷评测</b>'+groups.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':''
- main.innerHTML=fresh?hero()+quick+'<div class="buttons gap">'+link('library/batch','批量导入录音','library')+openRecipes()+(app.archives?link('archive','打开旧版历史报告','archive'):'')+'</div>':
- title('工作台','提交录音、跟踪任务，回到需要复听的那一通。',openRecipes()+link('new','新建评测','add','primary'))+
- quick+(paused?'<div class="panel pad spread"><b>'+paused+' 个任务已暂停</b>'+link('jobs/paused','核对剩余任务','jobs')+'</div>':'')+(current.length?'<section class="panel"><div class="panelHead"><h2>正在进行 '+chip(app.jobs[0]?.activeCount||current.length,'blue')+'</h2>'+link('jobs/ACTIVE','全部进行中','arrow','text')+'</div><div id="currentJobs">'+jobTable(current.slice(0,4))+'</div></section>':'')+
- '<div id="lastComparison"></div>'+
+ const focused=main.contains(document.activeElement)?document.activeElement:null
+ const restore=focused?.getAttribute('href')||focused?.dataset.act
+ main.innerHTML=title('工作台','跟踪任务进度，复听同一组录音的版本差异。',openRecipes())+
+ runningTasks(current)+(paused?'<div class="panel pad spread"><b>'+paused+' 个任务已暂停</b>'+link('jobs/paused','核对剩余任务','jobs')+'</div>':'')+
+ shortcuts()+'<div id="lastComparison"></div>'+quick+'<div id="regHome"></div>'+
  '<section class="panel"><div class="panelHead"><h2>最近任务</h2>'+link('jobs','查看全部','arrow','text')+'</div>'+
- (recent.length?jobTable(recent.slice(0,5)):'<p class="pad">还没有已完成的任务。你可以先跑一次示例。</p>')+'</section>'+
- '<div class="buttons">'+button('demo','跑一次离线示例','play')+link('library','用自己的录音评测','upload')+link('targets','接入语音系统','target')+'</div>'
- const monitor=document.createElement('div')
- monitor.id='regHome'
- if(fresh)main.append(monitor)
- else $('#lastComparison').before(monitor)
- await overview(rev)
- if(rev!==app.revision||!last||fresh)return
- // 同一次总览停留期间，队列进度变化不重复拉取已结束任务的通话及音频事件。
- if(recentResult?.rev!==rev||recentResult.id!==last.id){
-  const detail=await api('jobs/'+last.id)
-  if(rev!==app.revision)return
-  const reg=detail.rows.filter(row=>row.change==='REGRESSED')
-  recentResult={rev,id:detail.id,title:detail.title,scope:detail.scope,count:detail.rows.length,
-   reg:reg.length,pending:reg.filter(t=>!t.b?.review).length,fixed:detail.rows.filter(row=>row.change==='FIXED').length}
+ (recent.length?jobTable(recent.slice(0,5)):'<p class="pad">还没有已结束的任务。你可以先跑一次示例。</p>')+'</section>'+
+ '<div class="buttons">'+button('demo','跑一次离线示例','play')+link('library','用自己的录音评测','upload')+link('targets','接入语音系统','target')+
+ (app.archives?link('archive','打开旧版历史报告','archive'):'')+'</div>'
+ const host=$('#lastComparison')
+ if(last){
+  // 只使用服务端已分开的行为统计；切换候选、查阅原判和补跑均从报告进入。
+  try{
+   if(recentResult?.rev!==rev||recentResult.id!==last.id){
+    const detail=await api('jobs/'+last.id+'/brief')
+    if(rev!==app.revision||!host.isConnected)return
+    recentResult={...detail,rev}
+   }
+   host.innerHTML=latest(recentResult)
+  }catch{
+   if(rev!==app.revision||!host.isConnected)return
+   host.innerHTML='<p class="hint">最近对比暂时无法读取。'+link('report/'+last.id,'查看报告','arrow','text')+'</p>'
+  }
  }
- const r=recentResult,pending=r.pending
- $('#lastComparison').innerHTML='<section class="panel latest"><div><div class="overline">最近对比 '+(r.scope==='DEMO'?'· 离线示例':'')+'</div><h2>'+esc(r.title)+'</h2><p>'+r.count+' 个题次 · '+r.reg+' 项退步 · '+r.fixed+' 项修复'+(last.variants>2?'（A 对 B）':'')+'</p>'+link('report/'+r.id,'打开报告','arrow','text')+'</div><div class="focus"><strong>'+pending+'</strong> 项退步待复听 '+(pending?link('report/'+r.id+'/pending','逐题复听','ear','primary'):chip('已处理','green'))+'</div></section>'
+ if(restore&&document.activeElement===document.body){
+  const replacement=[...main.querySelectorAll('a[href],[data-act]')].find(el=>(el.getAttribute('href')||el.dataset.act)===restore)
+  replacement?.focus({preventScroll:true})
+ }
+ await overview(rev)
 }
 actions.demo=async basis=>{
  const ticket=await submitTask('demo',{requestId:requestId(),basis:basis||''})

@@ -14,13 +14,17 @@ import org.springframework.http.*;
 @RequestMapping("/api/answers")
 public final class AnswerApi {
     private final Access access;
+    private final AssistedIndex assisted;
+    private final AnswerOverview overview;
     private final Reports reports;
     private final AnswerExamples examples;
     private final AnswerSources sources;
     private final AnswerTasks tasks;
     private final AnswerEngine engine;
     private final AnswerReviews reviews;
-    public AnswerApi(Access access,AnswerSources sources,AnswerTasks tasks,AnswerEngine engine,AnswerReviews reviews,Reports reports,AnswerExamples examples){
+    public AnswerApi(Access access,AnswerSources sources,AnswerTasks tasks,AnswerEngine engine,AnswerReviews reviews,Reports reports,AnswerExamples examples,AssistedIndex assisted,AnswerOverview overview){
+        this.overview=overview;
+        this.assisted=assisted;
         this.examples=examples;
         this.reports=reports;
         this.access=access;this.sources=sources;this.tasks=tasks;this.engine=engine;this.reviews=reviews;
@@ -28,6 +32,18 @@ public final class AnswerApi {
     @ModelAttribute public void admin(HttpServletRequest request){access.requireAdmin(request);}
     @GetMapping("/batch/{id}") public Object batch(@PathVariable String id,@RequestParam(defaultValue="B") String candidate){
         return reports.answers(id,candidate);
+    }
+    @GetMapping("/assisted/{id}") public Map<String,AssistedIndex.Finding> assisted(
+            @PathVariable String id, @RequestParam(defaultValue="B") String candidate){
+        if(!assisted.enabled())return Map.of();
+        var result=new LinkedHashMap<String,AssistedIndex.Finding>();
+        for(var row:reports.answers(id,candidate).rows()){
+            for(var take:new Reports.Take[]{row.a(),row.b()}){
+                if(take!=null && "DONE".equals(take.status()))
+                    assisted.match(take.id(),take.mixed()).ifPresent(value->result.put(take.id(),value));
+            }
+        }
+        return result;
     }
     @GetMapping("/available") public Object available(){
         var local=engine.available();
@@ -37,7 +53,8 @@ public final class AnswerApi {
     @GetMapping("/examples/audio/{key}") public ResponseEntity<ByteArrayResource> audio(@PathVariable String key){
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/wav")).body(new ByteArrayResource(examples.audio(key)));
     }
-    @PostMapping("/scan") public Object scan(@RequestBody List<String> ids){return sources.scan(ids);}
+    @PostMapping("/overview") public Object overview(@RequestBody List<String> ids){return overview.get(ids);}
+    @PostMapping("/scan") public Object scan(@RequestBody List<String> ids){return overview.scan(ids);}
     public record Origin(String job,String slot,String run,String annotation){}
     @PostMapping("/origin") public Object origin(@RequestBody Origin input){
         require(input!=null&&input.job()!=null&&input.job().matches("[a-zA-Z0-9_-]{1,36}")

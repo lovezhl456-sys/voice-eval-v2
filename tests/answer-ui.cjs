@@ -55,7 +55,32 @@ async function verify(){
   assert.ok(v.result.events.some(e=>e.type.startsWith('label.capture.')))
   return v.id
  })
+ // 同一冻结输入，轻量视图与完整报告必须按原样配对，不能把审核文字带给分析页。
+ const brief=await get('jobs/'+job+'/brief')
+ const candidate=before.scopeAnalysis.columns[1]
+ for(const k of ['compared','regressed','fixed','unjudged'])assert.equal(brief.column[k],candidate[k])
+ assert.equal(brief.count,before.rows.length)
+ const peerPath='jobs/'+job+'/peer?candidate=B&sample='+extended.sample+'&round='
+ const [peer]=await get(peerPath+'1')
+ assert.deepEqual([peer.a.id,peer.b.id],ids)
+ assert.deepEqual(await get(peerPath+'2'),[])
+ const endpoint=await get('jobs/'+job+'/endpoint?candidate=B')
+ assert.deepEqual(Object.keys(endpoint.plan),['targets'])
+ for(const side of ['a','b']){
+  const actual=endpoint.rows[0][side],original=before.rows[0][side]
+  assert.equal(actual.id,original.id)
+  assert.equal(actual.assistant,!!original.assistant)
+  assert.deepEqual(actual.result.turns,(original.result.turns||[]).slice(0,1))
+  for(const key of ['heard','answer','trace'])assert.ok(!(key in actual.result))
+ }
  const scans=await post('answers/scan',ids)
+ const summary=await post('answers/overview',ids)
+ assert.deepEqual(await post('answers/overview',ids),summary)
+ for(const [i,scan] of summary.scans.entries()){
+  for(const k of ['id','sample','required','action','evidence','cut','assistant'])assert.deepEqual(scan[k],scans[i][k])
+ }
+ await post('answers/overview',[ids[0],ids[0]],400)
+ assert.equal((await post('answers/overview',['missing'])).scans[0].evidence,'')
  assert.ok(scans.every(r=>r.required&&r.ready&&r.extended&&r.evidence&&r.captureEnd))
  await post('answers/scan',[ids[0],ids[0]],400)
  await post('answers/scan',[],400)
@@ -151,6 +176,9 @@ async function verify(){
  await post('answers/review',{...wrong,evidence:scans[0].evidence},409)
  await post('answers/review',{...wrong,evidence:scans[0].evidence,version:1,decision:'CLARIFY'})
  const result=await post('answers/status',ids)
+ const updatedSummary=await post('answers/overview',ids)
+ assert.equal(updatedSummary.reviews.find(x=>x.id===ids[0]).decision,'CLARIFY')
+ assert.ok(updatedSummary.reviews.every(x=>!('note' in x)&&!('reviewer' in x)))
  assert.deepEqual(result.reviews.filter(v=>v.id===ids[0]).map(v=>v.version),[2,1])
  const second=result.reviews.filter(v=>v.id===ids[1])
  assert.equal(second.length,1)

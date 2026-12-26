@@ -7,7 +7,8 @@ import static cn.voicelab.audio.Audio.*;
 public final class VoiceActivity {
     private VoiceActivity(){}
 
-    public static boolean voiced(short[] frame){return level(frame)>=100;}
+    public static boolean voiced(short[] frame){return voicedLevel(level(frame));}
+    public static boolean voicedLevel(int value){return value>=100;}
 
     private static int firstFrame(int ms){return ms<=0?0:1+(ms-1)/FRAME_MS;}
 

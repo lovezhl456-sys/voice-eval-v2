@@ -16,6 +16,7 @@ import static cn.voicelab.common.Problem.require;
 final class Realtime implements Session,WebSocket.Listener {
     private final Timeline log;
     private final RealtimeEvidence evidence;
+    private final ResponseTrace trace;
     private final String strategy;
     private final CompletableFuture<Void> created=new CompletableFuture<>(), ready=new CompletableFuture<>();
     private final CompletableFuture<Void> ended=new CompletableFuture<>();
@@ -32,6 +33,7 @@ final class Realtime implements Session,WebSocket.Listener {
         strategy=target.config().model();
         this.log=log;
         evidence=new RealtimeEvidence(log);
+        trace=new ResponseTrace(log.trace,"gateway");
         try {
             URI uri=URI.create(target.config().answer().replaceFirst("^http","ws")+"/v1/realtime");
             socket=RealtimeStatus.await(HttpSpeech.CLIENT.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(4))
@@ -43,7 +45,9 @@ final class Realtime implements Session,WebSocket.Listener {
             send(Map.of("type","session.update","session",Map.of("evaluation_policy",strategy,"instructions",instruction,
                     "audio",Map.of("input",fmt,"output",fmt),"frame_stats",true)));
             RealtimeStatus.await(ready,20,stopped);
-            log.add("realtime.setup","会话设置到就绪 "+TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-prepare)+" ms，尚未送入客户声音");
+            long elapsed=System.nanoTime()-prepare;
+            log.trace.elapsed("setup","ready","gateway",elapsed);
+            log.add("realtime.setup","会话设置到就绪 "+TimeUnit.NANOSECONDS.toMillis(elapsed)+" ms，尚未送入客户声音");
             log.add("realtime.ready","已核实策略 "+strategy);
         } catch(Exception e){
             close();
@@ -87,10 +91,13 @@ final class Realtime implements Session,WebSocket.Listener {
                 if(RealtimeStatus.confirmsPolicy(strategy,e.path("session"),true)) ready.complete(null);
                 else ready.completeExceptionally(new Problem("实时服务策略不一致"));
             }
-            case "response.created" -> answering=true;
+            case "response.created" -> {trace.start(id);answering=true;}
+            case "response.text.delta","response.output_text.delta" -> {
+                if(e.path("delta").isTextual())trace.text(id,e.path("delta").textValue());
+            }
             case "response.output_audio.delta","response.audio.delta" -> {
-                if(cancelled.contains(id)) return;
-                downlink.audio(e.path("delta").asText(),id);
+                if(cancelled.contains(id)){trace.audio(id);return;}
+                downlink.audio(e.path("delta").asText(),id,trace);
                 if(downlink.available())evidence.received();
                 answering=true;
             }
@@ -98,6 +105,7 @@ final class Realtime implements Session,WebSocket.Listener {
             case "response.done" -> {
                 answering=false;
                 if("cancelled".equals(e.path("response").path("status").asText())) clear(id);
+                else trace.done(id);
             }
             case "output_audio_buffer.cleared","response.cancelled" -> clear(id);
             case "error" -> fail(evidence.modelFailure(e));
@@ -105,6 +113,7 @@ final class Realtime implements Session,WebSocket.Listener {
     }
     private void clear(String id) {
         if(!id.isBlank() && !cancelled.add(id))return;
+        trace.cancel(id);
         downlink.clear(); answering=false; log.add("play.clear","实时端要求停播");
     }
     @Override public synchronized short[] tick(short[] pcm) {
