@@ -46,7 +46,7 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.13.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.13.1");
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}

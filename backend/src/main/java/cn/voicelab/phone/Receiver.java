@@ -98,10 +98,9 @@ final class Receiver implements AutoCloseable {
 
     void serve() {
         boolean connected=false, peerEnded=false;
-        try {
+        try(var clock=new Clock()) {
             answer();
             connected=true;
-            var clock=new Clock();
             int last=0,seen=0;
             for(int ms=0;ms<180000;ms+=Audio.FRAME_MS){
                 clock.tick(ms);

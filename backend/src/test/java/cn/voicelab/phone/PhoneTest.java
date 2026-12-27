@@ -22,7 +22,7 @@ class PhoneTest {
         }
     }
 
-    @Test void realLoopback() {
+    @Test void realLoopback() throws java.io.IOException {
         var phone=new Phones(new PhoneConfig(15248,"127.0.0.1","127.0.0.1","127.0.0.1",46910,"","9928"),new Connections());
         var config=new Target.Config("","","","","","",200,80,120,0,BigDecimal.ZERO);
         var echo=new Target("test","echo","1","ECHO",config,true);
@@ -31,8 +31,7 @@ class PhoneTest {
             log.trace.observe("loopback");
             int voiced=0;
             short[] sample=Audio.tone(410,true);
-            try(var call=phone.dial(echo,log,()->false,"",a)){
-                Clock clock=new Clock();
+            try(var call=phone.dial(echo,log,()->false,"",a);Clock clock=new Clock()){
                 for(int ms=0;ms<1300;ms+=20){
                     clock.tick(ms);log.at(ms);
                     if(Audio.level(call.tick(Audio.frame(sample,ms*16)))>120) voiced++;

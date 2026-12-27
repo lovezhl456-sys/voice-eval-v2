@@ -76,7 +76,7 @@ class Conversation {
     Experiment.Result run(String id,Experiment.Input in,BooleanSupplier stopped)throws Exception{
         boolean mic=in.kind().equals("MIC");
         var bridge=new Bridge(mic);
-        var a=new Timeline();var b=new Timeline();var clock=new Clock();
+        var a=new Timeline();var b=new Timeline();int lag;
         var caller=new Audio.Track();var reply=new Audio.Track();
         var ledger=new ArrayList<Map<String,Object>>();
         var updates=new ArrayList<String>();
@@ -87,7 +87,7 @@ class Conversation {
         Future<String> intention=null;
         boolean simulated=false;
         try(Session customer=mic?null:connectors.open(targets.get(in.customer()),a,goal);
-            Session assistant=connectors.open(targets.get(in.assistant()),b,in.instruction())){
+            Session assistant=connectors.open(targets.get(in.assistant()),b,in.instruction());Clock clock=new Clock()){
             bridge.canPrompt=!mic&&targets.get(in.customer()).kind().equals("CASCADE");
             bridges.put(id,bridge);
             short[] down=new short[SAMPLES];
@@ -100,7 +100,7 @@ class Conversation {
                 }
                 require(!bridge.incoming.isEmpty(),"麦克风未送达有效音频，请检查授权");
             }
-            bridge.contact=System.nanoTime();clock=new Clock();
+            bridge.contact=System.nanoTime();
             for(int ms=0;ms<in.seconds()*1000&&!bridge.end;ms+=FRAME_MS){
                 clock.tick(ms);
                 if(stopped.getAsBoolean())throw new CancellationException();
@@ -145,12 +145,13 @@ class Conversation {
                     }
                 }
             }
+            lag=clock.lag();
         }finally{
             bridges.remove(id);policy.shutdownNow();
         }
         var result=new LinkedHashMap<String,Object>();
         result.put("customer",a.events());result.put("assistant",b.events());result.put("events",bridge.log.events());
-        result.put("duration",caller.millis());result.put("lag",clock.lag());result.put("intentions",updates);
+        result.put("duration",caller.millis());result.put("lag",lag);result.put("intentions",updates);
         result.put("ledger",ledger);
         var actions=bridge.log.events().stream().map(e->e.type()).filter(t->t.startsWith("human.")).toList();
         result.put("assisted",actions.contains("human.prompt"));

@@ -41,7 +41,8 @@ async function loadDesk(section,rev){
  if(!alive())return
  const id=wanted||recent[0]?.id||(available.examples?'examples':'')
  if(!id){
-  main.innerHTML=empty('还没有标注回放','从已确认的标注生成接话题，或选择等待后接话，完成一次回放再来核对。',back())
+  main.innerHTML=title('回答复核','语音在本机转写。需要 GPT 初筛时，再确认所选转写的外发范围和费用。',back())+
+   empty('还没有标注回放','先从已确认的标注生成接话或等待后接话用例，再回放一次。已有报告仍可在任务列表复听。',link('labels','去语料标注','add','primary')+link('jobs','查看历史任务','jobs'))
   return
  }
  if(!/^[a-zA-Z0-9_-]{1,36}$/.test(id))throw new Error('请核对原任务编号')

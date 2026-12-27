@@ -85,8 +85,8 @@ public class Playback {
             boolean pcma=mode.equals("PCMA") || (mode.equals("PHONE") && sample.spec().wire().equals("pcma"));
             String instruction=sample.spec().instruction();
             try(Session session=direct ? connections.open(target,log,instruction,stopped) :
-                    phones.dial(target,log,stopped,instruction,pcma)){
-                lag=drive(session,sample,clips,in,out,m,log,stopped,Set.of("FISH","SIP","STREAM").contains(target.kind()));
+                    phones.dial(target,log,stopped,instruction,pcma);Clock clock=new Clock()){
+                lag=drive(clock,session,sample,clips,in,out,m,log,stopped,Set.of("FISH","SIP","STREAM").contains(target.kind()));
             }
             log.check();
         } catch(CancellationException e){throw e;}
@@ -106,9 +106,8 @@ public class Playback {
         require(spec.instruction().isBlank()&&spec.expected().isBlank(),"本机识别不使用指令或回答短语，请选择无指令的原话识别题");
     }
 
-    private int drive(Session session,Sample sample,List<short[]> clips,Track in,Track out,
-                      Measurements metric,Timeline log,BooleanSupplier stopped,boolean remote) {
-        Clock clock=new Clock();
+    private int drive(Clock clock,Session session,Sample sample,List<short[]> clips,Track in,Track out,
+                      Measurements metric,Timeline log,BooleanSupplier stopped,boolean remote) throws java.io.IOException {
         long peak=0;
         int index=0,offset=0,ended=-1,lastEnd=-1,clipStart=0;
         boolean hold=sample.mode().equals("HOLD");
