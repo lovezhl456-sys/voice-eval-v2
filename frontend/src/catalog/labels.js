@@ -13,11 +13,14 @@ import {compareReferences} from '../labeling/transcript/reference.js'
 import {effect} from '../labeling/transcript/effect.js'
 import {sections,summary} from '../labeling/overview.js'
 import {manage} from '../labeling/queue/progress.js'
+import {stage,attachRanges,status,ranges,compareMoments} from '../labeling/queue/work.js'
 import {selectionTools} from '../labeling/queue/selection.js'
+import {openSemantic} from '../labeling/semantic/selection.js'
 import {beginGuide,guide,guideLink} from '../labeling/guide.js'
 
 let picks=new Map(),tag='',records=[],query='',batch='',split='',language='',available=false,progress=new Map(),selected=new Set()
 let slice='all',page=0,scope=[],progressView=null
+let spans=[]
 const pageSize=60
 const progressPath='labels/prelabel?compact=true'
 const byVersion=(id,version)=>id+'/'+version
@@ -40,31 +43,37 @@ const picker=(items,v,text)=>options({'':text,...Object.fromEntries([...new Set(
 
 export async function labels(id,version,rev){
  if(!app.admin){main.innerHTML=empty('语料标注需要管理权限','解锁后查看本机授权语料。',button('unlock','管理授权'));return}
+ if(id==='semantic')return (await import('../labeling/semantic/desk.js')).semantic(version,rev)
  if(id==='answers')return answers(version,rev)
  if(id==='timing')return timing(version,rev)
  if(id==='originals')return originals(rev)
  if(id==='effect')return effect(version,rev)
  if(id==='guide')return guide(rev)
  if(['quality','audit','policies'].includes(id))return qualityCenter(id,version,rev)
- if(id&&!['from','batch','pending'].includes(id))return editor(id,version,rev)
- let [list,jobs,auto]=await Promise.all([api('labels'),api(progressPath),api(root+'picks')])
+ if(id&&!['from','batch','pending','timingTodo','convertTodo','inScope','trainOnly'].includes(id))return editor(id,version,rev)
+ let [list,jobs,auto,areas]=await Promise.all([api('labels'),api(progressPath),api(root+'picks'),api('labels/ranges')])
  // 同时取列表和任务时，预标可能恰好发布了新版本。
  if(app.revision===rev&&newerOutput(list,jobs.tasks))list=await api('labels')
  if(app.revision!==rev)return
  applyPicks(auto)
  records=list;available=jobs.available
- if(id==='batch'||id==='pending'){
+ spans=areas;attachRanges(records,spans)
+ const preset={pending:'pending',timingTodo:'timing',convertTodo:'convert',inScope:'inputRisk',trainOnly:'training'}
+ if(id==='batch'||preset[id]){
   batch=id==='batch'?records.find(r=>r.id===version)?.batch||'':''
-  query=language=split=tag='';page=0;slice=id==='pending'?'pending':'all'
+  query=language=split=tag='';page=0;slice=preset[id]||'all'
   selected.clear()
  }
  progress=new Map(jobs.tasks.map(t=>[t.annotation,t]))
  const present=new Set(records.map(r=>r.id))
  selected=new Set([...selected].filter(k=>present.has(k)&&!working(progress.get(k))))
- main.innerHTML=title('语料标注','复核原声里的关键时刻，生成评测用例。',link('labels/timing','时序复核','wave')+link('labels/answers','回答复核','ear')+link('labels/quality','标注质检','ear')+link('labels/policies','自动采纳','sets')+(app.originalRecordings?link('labels/originals','选现有原声','wave'):'')+button('newLabels','新建标注批次','add','primary'))+
+ main.innerHTML=title('语料标注','先看时序任务，再核对用例选区内的提示。',link('labels/semantic','语义标注与转题','annotate')+link('labels/timing','时序复核','wave')+link('labels/answers','回答复核','ear')+link('labels/quality','标注质检','ear')+link('labels/policies','自动采纳','sets')+(app.originalRecordings?link('labels/originals','选现有原声','wave'):'')+button('newLabels','新建标注批次','add','primary'))+
   `<section class="panel labelInventory">
    <div class="spread pad"><div>${chip(available?'本机语音引擎已连接':'基础分段与手工标注',available?'green':'amber')} <span id="labelCount" class="small"></span></div>
-   <div class="buttons">${button('clearLabels','清空勾选',null,'text')}${button('sampleLabels','发起抽审','ear')+button('batchLabels','批量预标','wave')+button('reviewSelected','连续复核','ear')+button('convertSelected','批量转用例','library')}</div></div>
+   <div class="buttons">${button('clearLabels','清空勾选',null,'text')}${button('sampleLabels','发起抽审','ear')+button('batchLabels','批量预标','wave')}
+   <select id="labelFocus" aria-label="时序复核目标" title="首问优先显示长间隔前的位置。互动优先显示插话、附和和后续发言。"><option value="INTERACTION">互动优先</option><option value="FIRST">首问优先</option></select>
+   ${button('reviewSelected','连续复核','ear')+button('compareMoments','定位对照')+button('semanticSelected','语义转题')+button('convertSelected','批量转用例','library')}</div></div>
+   <div id="labelActionScope" role="status" hidden></div>
    ${guideLink()}
    <div class="qAutoSearch" hidden><span class="small">内部采纳 · 不计人工通过</span><select id="autoFilter" aria-label="内部检索">${options({'':'全部录音',BOUNDARY:'已采纳边界',NUMBER:'含数字',QUESTION:'提问',OTHER:'其他表达'},tag)}</select></div>
    <div class="labelFilter"><input id="labelQuery" type="search" value="${esc(query)}" placeholder="搜索录音、批次或负责人">
@@ -109,7 +118,7 @@ function draw(resetScroll=false){
  const heading=`<input type="checkbox" aria-label="勾选筛选结果" id="labelAll" ${all?'checked':''} ${selectable.length?'':'disabled'}>`
  const box=$('#labelList'),scroll=resetScroll?0:box.firstElementChild?.scrollTop||0
  const focus=box.contains(document.activeElement)?document.activeElement?.dataset?.record:null
- box.innerHTML=visible.length?rows(['选择','录音与批次','语种与用途','负责人','最近预标','已处理 / 总段数','版本',''],shown.map(r=>{
+ box.innerHTML=visible.length?rows(['选择','录音与批次','语种与用途','负责人','最近预标','已处理 / 总段数','时序与选区',''],shown.map(r=>{
   const t=progress.get(r.id)
   return `<tr><td><input type="checkbox" data-record="${esc(r.id)}" aria-label="选择 ${esc(r.title)}" ${working(t)?'disabled':''} ${selected.has(r.id)?'checked':''}></td>
    <td class="name">${link('labels/'+r.id,r.title,null,'text labelTitle')}<p>${esc(r.batch)}</p>${r.differences?link('labels/'+r.id+'/text',r.differences+' 处转写分歧',null,'text proofTag'):''}${r.leads?chip('核对开头','amber'):''}${r.cues?chip('动作提示','blue'):''}${[...new Set(internal(r).map(p=>outcome[p.prediction.tag]||'语音边界'))].map(t=>chip('内部 · '+t,'blue')).join('')}</td>
@@ -117,7 +126,7 @@ function draw(resetScroll=false){
    <td>${esc(r.assignee||'未分配')}</td><td>${feedback(t)}</td>
    <td>${r.reviewed||0} / ${r.total}<div class="meter"><i style="width:${100*Number(r.reviewed||0)/(r.total||1)}%"></i></div>
     <p>${r.splitName==='train'?'完整通过 '+r.complete:'已确认 '+r.confirmed+' 段'} · 用例 ${r.caseCount||0}</p></td>
-   <td>v${r.version}</td><td>${link('labels/'+r.id,'听音标注','ear','text')}</td></tr>`
+   <td class="rangeStatus">${status(r)}</td><td>${link('labels/'+r.id,'听音标注','ear','text')}<small>v${r.version} ${r.usable&&r.timed?link('labels/semantic/'+r.id,r.semanticDrafts?'看语义草稿':'语义转题',null,'text'):''}</small></td></tr>`
  }).join(''),'labTable'):empty(records.length?'没有匹配的标注':'还没有标注批次',records.length?'调整筛选条件，或从一份录音开始。':'从自有录音新建批次，本机预标完成后在此复核。',records.length?button('resetLabels','清空筛选'):button('newLabels','从录音开始','add'))
  if(visible.length)box.querySelector('th').innerHTML=heading
  box.firstElementChild.scrollTop=scroll
@@ -174,7 +183,7 @@ function poll(rev,step=0){
     applyPicks(auto)
    }
    if(changed){
-    records=data;progress=next
+    records=data;progress=next;attachRanges(records,spans)
     selected=new Set([...selected].filter(id=>!working(progress.get(id))))
     draw();progressView?.(records,progress)
    }
@@ -203,6 +212,9 @@ function forConversion(){
 }
 actions.proofSelected=()=>beginGuide(proofItems(),'text')
 actions.referenceSelected=()=>compareReferences(forConversion(),()=>go('labels'))
-actions.reviewSelected=()=>beginGuide(records.filter(r=>selected.has(r.id)))
+actions.reviewSelected=()=>beginGuide(records.filter(r=>selected.has(r.id)&&stage(r)==='timing'&&!working(progress.get(r.id))),'timing',$('#labelFocus').value)
+actions.semanticSelected=()=>openSemantic(records.filter(r=>selected.has(r.id)&&r.usable&&r.timed>0))
+actions.compareMoments=()=>compareMoments(records.filter(r=>selected.has(r.id)))
+actions.labelRange=id=>ranges(records.find(v=>v.id===id))
 actions.sampleLabels=()=>newRound(records.filter(r=>selected.has(r.id)),null,()=>selected.clear())
 actions.convertSelected=()=>batchCases(forConversion(),()=>go('labels'))

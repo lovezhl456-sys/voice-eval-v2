@@ -65,7 +65,7 @@ for(const file of ['server','predict','alignment','recognition','spoken']){
  if(file!=='server')assert.doesNotMatch(code,/subprocess|\bsocket\.|\bos\.system/)
 }
 assert.ok(start.includes('"$VOICE_ANSWER_SOCKET" "$VOICE_ANSWER_CONFIG" "$$"'),'回答复核须跟随本机启动器')
-for(const file of ['server','engine','verdict','semantic']){
+for(const file of ['server','engine','verdict','semantic','label_draft']){
  const code=readFileSync('answer-worker/'+file+'.py','utf8')
  assert.doesNotMatch(code,/https?:\/\/|sqlite|mysql|voice-eval-workbench|\.AF_INET|\brequests\.|shell=True|\/Users\//)
  assert.doesNotMatch(code,/subprocess|\bos\.system|urlopen|Authorization/)

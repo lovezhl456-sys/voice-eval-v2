@@ -83,3 +83,8 @@
 - 处理器测试见 `label-worker/tests/test_spoken.py` 和 `answer-worker/tests/test_semantic.py`，不调用外部模型。带 NumPy 的本机环境另测长音轨分窗和空白输入。
 - 仅获准使用模型并确认费用后，可在 `answer-worker` 目录运行 `python3 -B -m tests.synthetic --config "$VOICE_ANSWER_CONFIG" --confirm-synthetic`。只向复核工作流发送内置的 24 对虚构转写，不读取业务库。输出包含工作流修订、题集摘要、48 条逐条结果和用量。添加 `--challenge` 仅运行另留的 12 对，并与初始题集分开报告。对照只验证这些用例，不能代替未见语音上的准确率。
 - 从固定题集报告核对入口、录音定位、人工意见、过期审批、切换版本、抽样、快照和筛选导出。按 [评测分析](docs/inspection.md) 逐项核对分母与排除原因。
+
+## V9.17 语义标注与转题
+
+- 执行 `deploy/verify.sh` 核对排序、选区边界、旧提示、外发字段白名单、版本、费用与失败回执。设置隔离服务 `TEST_URL` 后运行 `tests/semantic/cases.mjs`、`tests/semantic/browser.cjs` 检查训练隔离、原文引用、等待后接话、同题修订、事务回滚、重复提交、刷新读回与评测草稿。用合成录音与文字，无需模型配置。
+- 本机模型实测另行核对授权、用量上限和工作流修订。区分有草稿、有证据、人工核准与回答正确。任务中止后核对队列、未收回执和旧版本。不得把个人转写、模型正文、音频或真实题目标识写入代码或测试夹具。

@@ -5,6 +5,7 @@ import {endpoint} from './analysis/endpoint/index.js'
 import {app,$,main,modal,actions,empty,button,link,api,go,busy,active,requestId,toast} from './ui.js'
 import {labels} from './catalog/labels.js'
 import {releaseListen} from './labeling/listen.js'
+import {leaveSemantic} from './labeling/semantic/selection.js'
 import {canLeaveGuide} from './labeling/guide.js'
 import {leaveTiming} from './analysis/timing.js'
 import {leaveAnswers} from './analysis/answers/desk.js'
@@ -75,6 +76,7 @@ async function originalEntry(rev){
  if(app.revision===rev)await archive(location.hash.slice(1),rev)
 }
 async function route(){
+ if(!leaveSemantic())return
  if(!canLeaveGuide()){history.replaceState(history.state,'','#labels/guide');return}
  const rev=++app.revision
  leaveTrace()

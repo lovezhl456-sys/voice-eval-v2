@@ -113,3 +113,8 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 - `answers/inspection` 只读核准的原始投递，处理器仅接收其所需音轨或经确认的转写。`reports/inspection` 管理同版补跑关系和另存证据。`web/InspectionApi` 只负责管理权限及接口。浏览器入口 `analysis/inspection` 与原报告摘要共用原始判据。
 - 旧判据、人工复核与模型建议分别保存。标注和要点变更不得覆盖历史。费用回执按任务和授权尝试区分，已发未收回执不得按零处理。禁止把个人语料、旧报告内容或本机授权写入测试。
 - [验证入口](CONTRIBUTING.md) 包含批次分母、失败、时钟、证据快照、未授权拦截和并发冲突。按业务维护纯计算与浏览器交互边界。
+
+## V9.17 语义标注
+
+- `labeling/queue` 只比较原轨坐标和机器版本。`labeling/semantic` 从已核时序的转题预览提取选区，`answers/semantics` 管理候选、授权回执及核准。仅在确认后向 `answer-worker/label_draft.py` 提交客户转写字符串列表。不得携带音轨、题名、预期、历史判据或对侧信息。
+- 正式用例遵循 `LabelCases` 的留出、签名和争议保护。实答题复用 `InspectionReviews` 要点修订，禁止替人背书、覆写旧版本、重启时重新外发。工作台入口在 `frontend/src/labeling/semantic`。见[操作与口径](docs/semantic-labeling.md)和[验证入口](CONTRIBUTING.md)。

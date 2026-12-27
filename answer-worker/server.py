@@ -1,4 +1,4 @@
-"""只接收本机两份转写。父进程退出或请求取消时中断本轮网关请求。"""
+"""只接收本机按用途筛选的转写。父进程退出或请求取消时中断本轮网关请求。"""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -39,7 +39,6 @@ def serve(sock, config, parent):
             or directory.stat().st_uid != os.getuid() or path.name != "answers.sock"):
         raise ValueError("请使用仅本账户可访问的套接字目录")
     trusted(Path(config))
-    model = Engine(config)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
@@ -47,39 +46,52 @@ def serve(sock, config, parent):
     def alive():
         return os.getppid() == parent and not stop.is_set()
 
-    with socket.socket(socket.AF_UNIX) as server, ThreadPoolExecutor(max_workers=1) as pool:
+    # 连接独占引擎与取消标志，避免切换题目或中断一个批次时关闭另一路连接。
+    slots = threading.BoundedSemaphore(6)
+
+    def handle(client):
+        model = Engine(config)
+        with client:
+            client.settimeout(3)
+            cancel = threading.Event()
+            try:
+                req = packet(client)
+                pending = workers.submit(model.handle, req, cancel)
+                while not pending.done():
+                    if not alive() or select.select([client], [], [], .05)[0]:
+                        cancel.set()
+                        model.close()
+                        break
+                result = pending.result()
+                if not cancel.is_set() and alive():
+                    response(client, result)
+            except Exception:
+                try:
+                    response(client, {"revision": ""})
+                except OSError:
+                    pass
+            finally:
+                cancel.set()
+                model.close()
+                slots.release()
+
+    with socket.socket(socket.AF_UNIX) as server, ThreadPoolExecutor(max_workers=6) as workers, \
+            ThreadPoolExecutor(max_workers=6) as clients:
         server.bind(sock)
-        server.listen(3)
+        server.listen(8)
         server.settimeout(.4)
         try:
             while alive():
+                if not slots.acquire(timeout=.2):
+                    continue
                 try:
                     client, _ = server.accept()
                 except socket.timeout:
+                    slots.release()
                     continue
-                with client:
-                    client.settimeout(3)
-                    cancel = threading.Event()
-                    try:
-                        req = packet(client)
-                        pending = pool.submit(model.handle, req, cancel)
-                        while not pending.done():
-                            if not alive() or select.select([client], [], [], .05)[0]:
-                                cancel.set()
-                                model.close()
-                                break
-                        result = pending.result()
-                        if not cancel.is_set() and alive():
-                            response(client, result)
-                    except Exception:
-                        # 私有套接字上也不回传文件名、模型异常中的输入或堆栈。
-                        model.close()
-                        try:
-                            response(client, {"revision": ""})
-                        except OSError:
-                            pass
+                clients.submit(handle, client)
         finally:
-            model.close()
+            stop.set()
             path.unlink(missing_ok=True)
             try:
                 directory.rmdir()

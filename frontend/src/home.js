@@ -33,9 +33,10 @@ async function inbox(rev){
  const box=$('#labelInbox')
  if(!app.admin||!box)return
  try{
-  const {pending,total}=await api('labels/inbox')
+  const {pending,total,timing,convert,content}=await api('labels/work')
   if(rev!==app.revision||!box.isConnected||!total)return
-  box.innerHTML=pending?link('labels/pending','待处理 '+pending+' 份','arrow','text'):'已处理 '+total+' 份'
+  box.innerHTML=link('labels/timingTodo','待核时序 '+timing,null,'text')+link('labels/convertTodo','待转题 '+convert,null,'text')+
+   link('labels/semantic/answer','待核内容 '+content+' 题',null,'text')+(pending?link('labels/pending','全录音待处理 '+pending+' 份',null,'text'):'')
  }catch{/* 统计暂不可用时保留标注入口。 */}
 }
 function shortcuts(){

@@ -31,7 +31,7 @@ export async function editor(id,anchor,rev){
  const done=items.filter(finished).length
  const tracks=[{name:'客户',id:d.track},{name:'对侧',id:d.other}]
  main.innerHTML=title(d.title,d.batch+' · '+d.lang+' · '+(splits[d.split]||d.split)+' · '+(d.assignee||'未分配'),
-  link('labels','标注库','back')+link('labels/quality','质检','ear')+(old?'':button('assignLabel','分配'))+(cases.length?button('priorCases','关联用例 · '+cases.length,'library'):'')+
+  link('labels','标注库','back')+link('labels/quality','质检','ear') +(!old&&items.some(v=>canConvert(d,v))?link('labels/semantic/'+id,'语义标注与转题','annotate'):'')+(old?'':button('assignLabel','分配'))+(cases.length?button('priorCases','关联用例 · '+cases.length,'library'):'')+
   (d.allowed&&d.split==='train'?button('exportLabel','导出训练包','archive'):'') )+
   returnCard(d,returning)+`<section class="panel labelAudio" id="labelAudio"><div class="spread">
     <div class="labelRights">${chip(d.other?'同步双轨':'单轨')} ${ms(d.durationMs)} ${chip(d.allowed?'训练需审核':'禁止训练导出',d.allowed?'green':'amber')} <span class="small" title="${esc(d.rights)}">${esc(d.rights)}</span>${button('recordInfo','录音资料',null,'text')}</div>

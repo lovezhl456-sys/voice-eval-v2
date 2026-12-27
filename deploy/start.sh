@@ -42,7 +42,7 @@ fi
 if [ -n "${VOICE_ANSWER_CONFIG:-}" ] && [ -n "${VOICE_LABEL_SOCKET:-}" ]; then
   judge_file=${VOICE_ANSWER_SERVER:-answer-worker/server.py}
   judge_dir=$(dirname "$judge_file")
-  if [ -r "$VOICE_ANSWER_CONFIG" ] && [ -r "$judge_file" ] && [ -r "$judge_dir/engine.py" ] && [ -r "$judge_dir/verdict.py" ] && [ -r "$judge_dir/semantic.py" ]; then
+  if [ -r "$VOICE_ANSWER_CONFIG" ] && [ -r "$judge_file" ] && [ -r "$judge_dir/engine.py" ] && [ -r "$judge_dir/verdict.py" ] && [ -r "$judge_dir/semantic.py" ] && [ -r "$judge_dir/label_draft.py" ]; then
     judge_sock_dir=$(mktemp -d /tmp/voice-answer.XXXXXXXX)
     export VOICE_ANSWER_SOCKET="$judge_sock_dir/answers.sock"
     env -i HOME="$HOME" PATH="/usr/bin:/bin" LANG="${LANG:-C}" TMPDIR="${TMPDIR:-/tmp}" \

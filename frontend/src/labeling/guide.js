@@ -1,4 +1,5 @@
 import {app,main,$,title,button,link,empty,esc,api,go,busy,dialog} from '../ui.js'
+import {openSemantic} from './semantic/selection.js'
 import {releaseListen} from './listen.js'
 import {reviewForm} from './turn-form.js'
 import {batchCases} from './batch-cases.js'
@@ -29,8 +30,8 @@ function read(){
  }catch{}
 }
 function store(q){
- const {at,items,mode}=q
- sessionStorage.setItem(key,JSON.stringify({at,mode,items:items.map(({id,version,mark,positions})=>({id,version,mark,positions}))}))
+ const {at,items,mode,focus}=q
+ sessionStorage.setItem(key,JSON.stringify({at,mode,focus,items:items.map(({id,version,mark,positions})=>({id,version,mark,positions}))}))
 }
 export function guideLink(){
  const q=read()
@@ -38,11 +39,11 @@ export function guideLink(){
  const done=q.items.filter(x=>x.mark==='saved').length
  return `<div class="resumeGuide">${q.mode==='text'?'转写校对':'连续复核'} · 本标签页已完成 ${done} / ${q.items.length} 份 ${link('labels/guide','返回复核队列','arrow','text')}</div>`
 }
-export function beginGuide(records,mode='timing'){
+export function beginGuide(records,mode='timing',focus='INTERACTION'){
  if(!records.length||records.length>200)throw new Error('连续复核每次选 1 至 200 份录音，请按批次选择')
  const old=read()
  if(old&&old.items.some(x=>x.mark==='todo')&&!window.confirm('替换此标签页尚未看完的队列？已保存的标注会保留。'))return
- store({at:0,mode,items:records.map(r=>({id:r.id,version:r.version,mark:'todo'}))})
+ store({at:0,mode,focus,items:records.map(r=>({id:r.id,version:r.version,mark:'todo'}))})
  go('labels/guide')
 }
 export async function guide(rev){
@@ -51,6 +52,7 @@ export async function guide(rev){
  const labels=await api('labels')
  if(!valid())return
  const map=new Map(labels.map(r=>[r.id,r])),list=queue.items,proof=queue.mode==='text'
+ const focus=queue.focus==='FIRST'?'FIRST':'INTERACTION'
  for(const r of list){
   const source=map.get(r.id)
   r.title=source?.title||'无法读取录音'
@@ -58,7 +60,7 @@ export async function guide(rev){
   r.training=source?.splitName==='train'
   r.stale=source?.version!==r.version
  }
- main.innerHTML=title(proof?'连续校对转写':'连续复核',proof?'逐段复听有分歧的录音。只确认文字，保留已核准的时序。':'每份录音核准一个时序事件。可跳过，已保存的版本随时可回查。',
+ main.innerHTML=title(proof?'连续校对转写':'连续复核',proof?'逐段复听有分歧的录音。只确认文字，保留已核准的时序。':(focus==='FIRST'?'首问优先':'互动优先')+' · 每份核准一处时序。确认前请听前后文。',
   link('labels','标注库','back')+button('guideKeys','快捷键',null,'text')+button('guideConvert',proof?'本轮转写生成识别用例':'已确认项转用例','library','primary'))+
   `<div class="guideDesk"><section class="panel guideRail" aria-label="队列进度">
     <div class="guideCount"></div><div class="guideRows" aria-label="复核队列"></div>
@@ -99,9 +101,11 @@ export async function guide(rev){
    '还有 '+marked('todo')+' 份待处理，已跳过 '+marked('skip')+' 份。'+(stale?stale+' 份版本有变更，请重新选择。':'')+
     (proof?'可预览本轮 '+segmentCount(saved())+' 段，训练组不转用例。':'转用例前可以逐条核对回放范围。'),
    (pending>=0?button('reviewRest','继续复核','arrow'):'')+(skip>=0?button('reviewSkip','回看跳过项','ear'):'')+
+    (!proof&&saved().length?button('guideSemantic','语义标注与转题','annotate'):'')+
     (saved().length?button('reviewCases','预览用例','library','primary'):link('labels','返回标注库','back')))
   if(pending>=0)ctl('reviewRest').onclick=()=>show(pending)
   if(skip>=0)ctl('reviewSkip').onclick=()=>show(skip)
+  if(!proof&&saved().length)ctl('guideSemantic').onclick=()=>busy(ctl('guideSemantic'),()=>openSemantic(saved()))
   if(saved().length)ctl('reviewCases').onclick=()=>ctl('guideConvert').click()
  }
  async function show(i){
@@ -126,7 +130,7 @@ export async function guide(rev){
   }
   host.innerHTML='<p class="pad" role="status">正在定位原声…</p>'
   try{
-   const d=proof?loadText((await api(url)).data,r.version):await api(url+'?version='+r.version)
+   const d=proof?loadText((await api(url)).data,r.version):await api(url+'?version='+r.version+'&focus='+focus)
    if(!active())return
    if(d.notice){unavailable(d.notice);return}
    const render=proof?checkForm:reviewForm
@@ -134,7 +138,7 @@ export async function guide(rev){
     if(!active()||saving)return
     saving=true;desk.inert=true;ctl('guideConvert').disabled=true
     try{
-     const result=await api(url,body)
+     const result=await api(url,proof?body:{...body,focus})
      if(!active())return
      if(result.version!==r.version+1)throw new Error('请回到标注库核对保存版本')
      if(proof)r.positions=[...new Set([...(r.positions||[]),body.index])]

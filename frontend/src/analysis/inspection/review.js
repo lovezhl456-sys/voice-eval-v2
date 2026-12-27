@@ -5,7 +5,7 @@ import {diagnosis} from './diagnosis.js'
 
 const judgement=(v,k)=>!v?'—':ratings[v.ratings[k]]||'—'
 const select=(dict,v)=>Object.entries(dict).map(([id,label])=>option(id,label,v)).join('')
-const expected={intent:'最终意图',subject:'应答对象',conditions:'有效条件',withdrawn:'已撤回条件',key:'关键结果'}
+const expected={intent:'最终意图',subject:'应答对象',conditions:'有效条件',withdrawn:'已撤回条件',key:'关键结果',forbidden:'禁止行为'}
 const sampleLabel={MANUAL:'逐轮复核',RISK:'风险抽样',CONTROL:'对照抽样'}
 function jump(label,at,kind=''){
  return '<button type="button" class="ix-pin '+kind+'" '+(Number.isFinite(at)?'data-at="'+at+'"':'disabled')+'><small>'+label+'</small><strong>'+pointLabel(at)+'</strong></button>'
@@ -35,7 +35,7 @@ function rubric(t){
  const v=t.rule?.value||{}
  return '<details class="ix-details" id="ixRule"><summary>同题核对要点 · '+(t.rule?'v'+t.rule.revision:'尚未定义')+'</summary>'+
  '<p>只供工作台人工核对，不传给被测系统或模型。修订后原复核意见保留，需重新核准。</p>'+
- '<form id="ixRuleForm">'+Object.entries(expected).map(([k,name],i)=>'<label>'+name+'<input name="'+k+'" value="'+esc(v[k])+'" maxlength="'+[150,120,240,240,140][i]+'"'+(!i?' required':'')+'></label>').join('')+
+ '<form id="ixRuleForm">'+Object.entries(expected).map(([k,name],i)=>'<label>'+name+'<input name="'+k+'" value="'+esc(v[k])+'" maxlength="'+[150,120,240,240,140,240][i]+'"'+(!i?' required':'')+'></label>').join('')+
  '<label class="ix-allow"><input type="checkbox" name="allowClarify" '+(v.allowClarify?'checked':'')+'>允许必要澄清</label><button type="submit">保存为新修订</button></form></details>'
 }
 function form(t,blind){

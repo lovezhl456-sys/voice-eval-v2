@@ -125,10 +125,21 @@ export async function previewCase(doc,index,listen,asr=false){
  }
 }
 
+function semanticLink(c,id,sample){
+ return (c.semanticKey?'<button class="text" data-version-key="'+esc(c.semanticKey)+'">核准版本与依据</button>':'')+
+  (c.semanticCurrent?link('labels/semantic/'+id+'~'+sample,'语义标注','annotate','text'):'')
+}
+function historyLinks(){
+ for(const b of modal.querySelectorAll('[data-version-key]'))b.onclick=()=>busy(b,async()=>{
+  const {historyFor}=await import('./semantic/history.js')
+  await historyFor(b.dataset.versionKey,()=>b.isConnected&&modal.open)
+ })
+}
 export function showCases(doc,cases){
  dialog('已关联的用例',cases.map((c,i)=>`<section class="labelRule"><b>${esc(c.title)}</b>
   <p>v${c.version} · 片段 ${c.itemIndex+1} · 回放原声 ${c.startMs}–${c.endMs} ms</p>
-  <div class="buttons">${link('labels/'+doc.id+'/'+c.version+'~'+c.itemIndex,'查看当时标注','ear','text')}${button('openPlan:'+i,'去新建评测','arrow')}</div></section>`).join(''))
+  <div class="buttons">${link('labels/'+doc.id+'/'+c.version+'~'+c.itemIndex,'查看当时标注','ear','text')}${semanticLink(c,doc.id,c.sample)}${button('openPlan:'+i,'去新建评测','arrow')}</div></section>`).join(''))
+ historyLinks()
  for(const b of modal.querySelectorAll('[data-act^="openPlan:"]'))b.onclick=()=>{
   const c=cases[+b.dataset.act.split(':')[1]]
   preparePlan(c.sample,c.title)
@@ -137,5 +148,6 @@ export function showCases(doc,cases){
 export async function showSources(sample){
  const rows=await api('labels/by-sample/'+sample)
  dialog('用例来源',rows.map(r=>`<section class="labelRule"><b>标注 v${r.version} · 片段 ${r.itemIndex+1}</b>
-  <p>投递原声 ${r.startMs}–${r.endMs} ms</p>${link('labels/'+r.annotation+'/'+r.version+'~'+r.itemIndex,'回查原标注','ear','text')}</section>`).join('')||'<p>没有可回查的标注。</p>')
+  <p>投递原声 ${r.startMs}–${r.endMs} ms</p>${link('labels/'+r.annotation+'/'+r.version+'~'+r.itemIndex,'回查原标注','ear','text')}${semanticLink(r,r.annotation,sample)}</section>`).join('')||'<p>没有可回查的标注。</p>')
+ historyLinks()
 }

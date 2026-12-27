@@ -11,7 +11,7 @@ import static cn.voicelab.answers.inspection.SpokenText.*;
 
 @Service
 final class InspectionEngine {
-    static final String MODEL="gpt-6.3-astra";
+    static final String MODEL=cn.voicelab.answers.JudgeReceipt.MODEL;
     static final String BUILD="audible-turn-4";
     static final Set<String> FIELDS=Set.of("intent","subject","conditions","correction","context","coverage","clarification","grounding");
     private static final short[] EMPTY={};
@@ -82,8 +82,6 @@ final class InspectionEngine {
     }
     static long cost(Raw r){
         if(r.guarded())return 0;
-        long x=r.inputTokens(),y=r.outputTokens(),read=r.cachedTokens(),write=r.writtenTokens();
-        require(x>0&&x<=38000&&y>0&&y<=2048&&read>=0&&write>=0&&read+write<=x,"复核用量有误");
-        return (x-read-write)*8000+read*400+write*10000+y*40000;
+        return cn.voicelab.answers.JudgeReceipt.cost(r.inputTokens(),r.outputTokens(),r.cachedTokens(),r.writtenTokens());
     }
 }

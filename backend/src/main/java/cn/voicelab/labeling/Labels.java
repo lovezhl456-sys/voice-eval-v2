@@ -30,6 +30,9 @@ public class Labels {
     public Labels(JdbcTemplate db,AudioStore audio,Library library,PolicyGate gate){this.db=db;this.audio=audio;this.library=library;this.gate=gate;}
     private static final String REVIEWED="('timing','approved','transcribed','excluded')";
 
+    private static final String TIMED="IFNULL(machine,0)=0 AND act IN ('REPLY','WAIT','STOP','CONTINUE') "
+            +"AND (timing=1 OR (timing IS NULL AND st IN ('timing','approved')))";
+
     // 总览只读取最新版本的录音数。与标注列表的 total > reviewed 共用已处理状态。
     public Map<String,Object> inbox(){
         return db.queryForMap("""
@@ -42,7 +45,21 @@ public class Labels {
             ) b ON a.id=b.id AND a.version=b.v
             """.formatted(REVIEWED));
     }
-    public Object list(){
+    public Map<String,Integer> work(){
+        var busy=new HashSet<>(db.queryForList("SELECT annotation_id FROM vl_label_task WHERE state IN ('QUEUED','RUNNING')",String.class));
+        int timing=0,convert=0,content=0,whole=0,total=0;
+        for(var row:list()){
+            total++;
+            if(number(row,"total")>number(row,"reviewed"))whole++;
+            if(!Set.of("1","true").contains(Objects.toString(row.get("usable"))))continue;
+            if(number(row,"timed")==0&&number(row,"candidates")>0&&!busy.contains(row.get("id")))timing++;
+            convert+=number(row,"toConvert");
+            content+=number(row,"contentTodo");
+        }
+        return Map.of("total",total,"pending",whole,"timing",timing,"convert",convert,"content",content);
+    }
+    private static int number(Map<String,Object> r,String k){return ((Number)r.get(k)).intValue();}
+    public List<Map<String,Object>> list(){
         return summaryRows(null);
     }
     List<Map<String,Object>> summaryRows(List<String> ids){
@@ -55,12 +72,32 @@ public class Labels {
              a.payload->>'$.durationMs' durationMs,
              (SELECT count(*) FROM vl_label_case x WHERE x.annotation_id=a.id) caseCount,
              stats.reviewed,stats.complete,stats.suspect,stats.leads,stats.cues,stats.differences,
+             stats.candidates,stats.timed,stats.worded,stats.toConvert,
+             (SELECT COUNT(*) FROM vl_label_case lc JOIN vl_sample sc ON sc.id=lc.sample_id
+                WHERE lc.annotation_id=a.id AND lc.version=a.version
+                AND (JSON_UNQUOTE(JSON_EXTRACT(sc.spec->>'$.rule','$.labelEvent.action'))='REPLY'
+                  OR JSON_UNQUOTE(JSON_EXTRACT(sc.spec->>'$.rule','$.labelEvent.requireReply'))='true')
+                AND NOT EXISTS(SELECT 1 FROM vl_semantic_case ok WHERE ok.sample_id=lc.sample_id
+                  AND ok.annotation_id=lc.annotation_id AND ok.version=lc.version AND ok.position_no=lc.position_no
+                  AND ok.rubric_revision IS NOT NULL)) contentTodo,
+             (SELECT COUNT(DISTINCT st.source_key) FROM vl_semantic_task st WHERE st.annotation_id=a.id
+               AND st.version=a.version AND st.state='DONE') semanticDrafts,
+             (a.payload->>'$.split' IN ('dev','holdout','evaluation') AND a.payload->>'$.allowed'='false') usable,
+             (SELECT COUNT(*) FROM vl_label_case c WHERE c.annotation_id=a.id AND c.version=a.version) currentCases,
              IF(a.payload->>'$.split' IN ('dev','holdout','evaluation') AND a.payload->>'$.allowed'<>'true',
                 stats.ready,0) confirmed
             FROM vl_annotation a JOIN (SELECT id,MAX(version) v FROM vl_annotation WHERE kind='annotation'%1$s GROUP BY id) b
             ON a.id=b.id AND a.version=b.v
             JOIN LATERAL (
               SELECT COUNT(IF(st IN %2$s,1,NULL)) reviewed,
+                COUNT(IF(st='pending' AND machine=1,1,NULL)) candidates,
+                COUNT(IF(%3$s,1,NULL)) timed,
+                COUNT(IF(IFNULL(machine,0)=0 AND (wording=1 OR (wording IS NULL AND st IN ('transcribed','approved') AND hasText<>'')),1,NULL)) worded,
+                COUNT(IF(%3$s AND NOT EXISTS(
+                  SELECT 1 FROM vl_label_case c JOIN vl_sample s ON s.id=c.sample_id
+                  WHERE c.annotation_id=a.id AND c.version=a.version AND c.position_no=e.idx-1
+                    AND JSON_UNQUOTE(JSON_EXTRACT(s.spec->>'$.rule','$.labelEvent.action'))=act
+                ),1,NULL)) toConvert,
                 COUNT(IF(st='approved' OR completed=1,1,NULL)) complete,
                 COUNT(IF(st NOT IN %2$s AND risk=1,1,NULL)) suspect,
                 COUNT(IF(st='pending' AND leadHint=1,1,NULL)) leads,
@@ -70,14 +107,14 @@ public class Labels {
                   OR (timing IS NULL AND st IN ('approved','timing') AND act IN ('REPLY','WAIT','STOP','CONTINUE'))
                   OR (wording IS NULL AND st IN ('approved','transcribed') AND hasText<>'')),1,NULL)) ready
               FROM JSON_TABLE(a.payload,'$.items[*]' COLUMNS(
-                st VARCHAR(25) PATH '$.status', completed INT PATH '$.reviews.complete',
+                idx FOR ORDINALITY,st VARCHAR(25) PATH '$.status', completed INT PATH '$.reviews.complete',
                 machine INT PATH '$.machine', timing INT PATH '$.reviews.timing', wording INT PATH '$.reviews.text',
                 act VARCHAR(24) PATH '$.action',hasText VARCHAR(4000) PATH '$.text',
                 risk INT EXISTS PATH '$.risks[0]', leadHint INT EXISTS PATH '$.leadMs', cue INT EXISTS PATH '$.cue',
                 alternate INT EXISTS PATH '$.alternative'
               )) e
             ) stats ON TRUE ORDER BY a.created DESC,a.title,a.id
-            """.formatted(filter,REVIEWED),ids==null?new Object[0]:ids.toArray());
+            """.formatted(filter,REVIEWED,TIMED),ids==null?new Object[0]:ids.toArray());
     }
     public Object read(String id,int version){
         ObjectNode payload=get(id,version,false);

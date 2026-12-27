@@ -165,18 +165,25 @@ public class LabelCases {
                 id,req.version(),req.index(),sample.id(),req.fromMs(),req.toMs());
         return new Saved(sample,false,c.family());
     }
+    // 语义版本按原用例、原标注版本和位置回查。换了标注版本仍可读历史判据。
+    private static final String SEMANTIC_LINK="""
+             (SELECT z.source_key FROM vl_semantic_case z WHERE z.sample_id=c.sample_id AND z.annotation_id=c.annotation_id
+               AND z.version=c.version AND z.position_no=c.position_no ORDER BY z.revision DESC LIMIT 1) semanticKey,
+             (NOT EXISTS(SELECT 1 FROM vl_annotation n WHERE n.id=c.annotation_id AND n.kind='annotation' AND n.version>c.version)
+               AND JSON_UNQUOTE(JSON_EXTRACT(s.spec->>'$.rule','$.labelEvent.action')) <> 'ASR') semanticCurrent
+             """;
     public Object list(String id){
         return db.queryForList("""
              SELECT c.version,c.position_no AS itemIndex,c.sample_id AS sample,s.title,
-                 c.start_ms AS startMs,c.end_ms AS endMs,s.spec->>'$.rule' AS rule
+                 c.start_ms AS startMs,c.end_ms AS endMs,s.spec->>'$.rule' AS rule,%s
              FROM vl_label_case c JOIN vl_sample s ON s.id=c.sample_id
              WHERE c.annotation_id=? ORDER BY c.created DESC, c.version DESC
-             """,id);
+             """.formatted(SEMANTIC_LINK),id);
     }
     public Object source(String sample){
         return db.queryForList("""
-             SELECT annotation_id AS annotation,version,position_no AS itemIndex,start_ms AS startMs,end_ms AS endMs
-             FROM vl_label_case WHERE sample_id=? ORDER BY created DESC
-             """,sample);
+             SELECT c.annotation_id AS annotation,c.version,c.position_no AS itemIndex,c.start_ms AS startMs,c.end_ms AS endMs,%s
+             FROM vl_label_case c JOIN vl_sample s ON s.id=c.sample_id WHERE c.sample_id=? ORDER BY c.created DESC
+             """.formatted(SEMANTIC_LINK),sample);
     }
 }

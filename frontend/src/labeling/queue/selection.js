@@ -1,3 +1,4 @@
+import {selectionSummary} from './work.js'
 import {$,button} from '../../ui.js'
 
 const limit=200
@@ -35,6 +36,7 @@ export function selectionTools(records,visible,selectable,shown,selected,slice,d
   }
   if(first)first.hidden=selectable.length<=limit||selected.size>0
   const items=records.filter(r=>selected.has(r.id)),queue=items.filter(r=>r.differences>0)
+  selectionSummary(items,overflow)
   const canCheck=items.some(r=>r.sourceId?.startsWith('material:')&&r.lang==='zh')
   const bar=$('#textPriority')
   bar.hidden=!overflow&&!hidden&&slice!=='differences'&&!queue.length&&!canCheck

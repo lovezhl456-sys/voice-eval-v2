@@ -1,5 +1,6 @@
 package cn.voicelab.web;
 import cn.voicelab.labeling.*;
+import cn.voicelab.labeling.queue.LabelWork;
 import cn.voicelab.reports.RecognitionReview;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.io.IOException;
 @RequestMapping("/api/labels")
 public class LabelApi {
     private final Labels labels;
+    private final LabelWork work;
+    private final MomentComparison comparison;
     private final Access access;
     private final LabelTasks tasks;
     private final LabelReview review;
@@ -25,7 +28,8 @@ public class LabelApi {
     private final PrelabelEffects effects;
     public LabelApi(Labels labels,Access access,LabelTasks tasks,LabelReview review,LabelCases cases,LabelSources sources,
                     BatchCases batch,MaterialLabels materials,TurnGuide guide,RecognitionReview recognition,MaterialReferences references,
-                    PrelabelEffects effects){
+                    PrelabelEffects effects,LabelWork work,MomentComparison comparison){
+        this.work=work;this.comparison=comparison;
         this.effects=effects;
         this.references=references;
         this.recognition=recognition;
@@ -35,14 +39,20 @@ public class LabelApi {
         this.labels=labels;this.access=access;this.tasks=tasks;this.review=review;this.cases=cases;this.sources=sources;
     }
     @ModelAttribute public void admin(HttpServletRequest r){access.requireAdmin(r);}
+    @GetMapping("/work") public Object work(){return labels.work();}
+    @GetMapping("/ranges") public Object ranges(){return work.ranges();}
+    @PostMapping("/moments/compare") public Object compare(@RequestBody List<LabelTasks.Entry> entries){
+        return comparison.compare(entries);
+    }
     @GetMapping("/inbox") public Object inbox(){return labels.inbox();}
     @GetMapping public Object list(){return labels.list();}
     @GetMapping("/prelabel/effect") public Object effect(@RequestParam(defaultValue="")String task){return effects.read(task);}
     @PostMapping("/recognition/review") public Object recognition(@RequestBody List<String> ids){
         return recognition.review(ids);
     }
-    @GetMapping("/{id}/moments") public Object moments(@PathVariable String id,@RequestParam int version){
-        return guide.screen(id,version);
+    @GetMapping("/{id}/moments") public Object moments(@PathVariable String id,@RequestParam int version,
+                                                             @RequestParam(defaultValue="INTERACTION") String focus){
+        return guide.screen(id,version,focus);
     }
     @PostMapping("/{id}/moments") public Object confirm(@PathVariable String id,@RequestBody TurnGuide.Confirm input){
         return guide.confirm(id,input);

@@ -44,6 +44,8 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/materials.mjs
   node tests/labels.mjs
   node tests/label-batch.mjs
+  node tests/semantic/cases.mjs
+  node tests/semantic/browser.cjs
   node tests/label-concurrency.mjs
   node tests/label-queue.mjs
   node tests/label-ui.cjs

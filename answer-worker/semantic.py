@@ -95,6 +95,11 @@ def judge(req, exchange, model):
     if (outcome in ("GENERAL", "OFF_TOPIC", "CLARIFY", "UNKNOWN") or not raw["first"]
             or any(ratings[k] == "NO" for k in DIMENSIONS)):
         raw["key"] = ""
+    return dict(outcome=outcome, ratings=ratings, first=raw["first"], key=raw["key"], conflict=raw["conflict"],
+                guarded=False, **usage_receipt(response))
+
+
+def usage_receipt(response):
     usage = response["usage"]
     inp, out = usage["prompt_tokens"], usage["completion_tokens"]
     details = usage.get("prompt_tokens_details") or {}
@@ -103,5 +108,4 @@ def judge(req, exchange, model):
     if (not all(type(v) is int and v >= 0 for v in (inp, out, cached, written))
             or not 0 < inp <= 38000 or not 0 < out <= 2048 or cached + written > inp or usage["total_tokens"] != inp+out):
         raise ValueError("用量证据不符")
-    return dict(outcome=outcome, ratings=ratings, first=raw["first"], key=raw["key"], conflict=raw["conflict"],
-                inputTokens=inp, outputTokens=out, cachedTokens=cached, writtenTokens=written, guarded=False)
+    return dict(inputTokens=inp, outputTokens=out, cachedTokens=cached, writtenTokens=written)

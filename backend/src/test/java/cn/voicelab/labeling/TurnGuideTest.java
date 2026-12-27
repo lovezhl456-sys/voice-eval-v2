@@ -7,6 +7,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TurnGuideTest {
+    @Test void firstQuestionOrdersWithoutRelabeling(){
+        var items=list(segment(0,480,"先问",.2),segment(2900,3600,"再问",.8));
+        var late=new TurnGuide.Option(1,"STOP","LATER",2900,3600,null,2900,3600,null,"","","",.8,100,false);
+        var gap=new TurnGuide.Option(0,"WAIT","GAP",0,480,2900,0,480,2900,"","","",.2,0,false);
+        var start=new TurnGuide.Option(0,"","ENDING",0,480,null,0,480,null,"","","",.2,0,false);
+        var base=List.of(late,gap,start);
+        assertEquals(List.of(start,gap,late),TurnGuide.order(items,base,"FIRST"));
+        assertSame(base,TurnGuide.order(items,base,"INTERACTION"));
+        assertSame(base,TurnGuide.order(items,base,null));
+        assertThrows(cn.voicelab.common.Problem.class,()->TurnGuide.order(items,base,"UNKNOWN"));
+        ((ObjectNode)items.get(1)).put("startMs",2100);
+        assertEquals(base,TurnGuide.order(items,base,"FIRST"));
+    }
     private static ObjectNode segment(int a,int b,String text,double score){
         var x=Json.MAPPER.createObjectNode().put("machine",true).put("status","pending")
                 .put("startMs",a).put("endMs",b).put("text",text).put("endScore",score);

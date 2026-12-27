@@ -19,7 +19,8 @@ public class TurnGuide {
     public record Screen(String id,int version,String title,String batch,int durationMs,String track,String other,
                          String notice,int total,List<Option> options){}
     public record Confirm(int version,int option,int index,String action,int startMs,int endMs,
-                          Integer untilMs,String tail,String reviewBy,String notes,boolean confirmed){}
+                          Integer untilMs,String tail,String reviewBy,String notes,boolean confirmed,String focus){}
+    private static final int LONG_GAP=2300;
     private record Rank(int priority,Option value){}
     private final Labels labels;
     private final AudioStore audio;
@@ -57,7 +58,7 @@ public class TurnGuide {
         for(var item:items)if(!item.path("machine").asBoolean())ordered=false;
         for(int i=1;i<items.size();i++){
             int gap=items.path(i).path("startMs").asInt()-previous(items,i);
-            if(gap>=2300)longGaps++;
+            if(gap>=LONG_GAP)longGaps++;
             if(gap<0)ordered=false;
         }
         for(int i=0;i<items.size();i++){
@@ -78,8 +79,8 @@ public class TurnGuide {
             String hint=TurnCue.suggest(Labels.normal(full),b-a,full);
             Integer overlap=item.path("overlapMs").isNumber()?item.get("overlapMs").intValue():null;
             boolean joint=overlap!=null&&overlap>0;
-            boolean delayed=before>=0&&a-before>=2300;
-            boolean separate=after<0||after-b>=2300;
+            boolean delayed=before>=0&&a-before>=LONG_GAP;
+            boolean separate=after<0||after-b>=LONG_GAP;
             Double score=score(item,"endScore");
             // 有对侧轨而未检出重叠时，不能仅凭间隔长就预填停播或续播。
             boolean context=joint||overlap==null&&delayed&&longGaps==1;
@@ -117,7 +118,7 @@ public class TurnGuide {
                 String suffix=inner?"":items.get(i+1).path("text").asText("");
                 boolean question=!inner&&span<CaseProposal.PHRASE_GAP_MS&&
                         (rounded>=500&&TurnCue.questionFragment(full,suffix)||span>=320&&TurnContext.questionLead(full,suffix));
-                boolean plausible=span>=CaseProposal.PHRASE_GAP_MS&&span<2300||question;
+                boolean plausible=span>=CaseProposal.PHRASE_GAP_MS&&span<LONG_GAP||question;
                 int rank=(plausible?60:22)+Math.min(12,span/120);
                 if(halt!=null&&halt<=.24)rank+=4;
                 if(joint)rank-=20;
@@ -128,12 +129,34 @@ public class TurnGuide {
         return choices.stream().sorted(Comparator.comparingInt(Rank::priority).reversed()).map(Rank::value).toList();
     }
 
-    public Screen screen(String id,int version){
+    // 首问复核优先展示首个长间隔之前的句末和停顿，不替用户选择动作。
+    // 对练、附和与打断仍按原始优先级，保存时从相同目标重新计算候选。
+    static List<Option> order(JsonNode items,List<Option> base,String focus){
+        if(!first(focus))return base;
+        for(int i=0;i+1<items.size();i++){
+            int end=items.get(i).path("endMs").asInt();
+            if(next(items,i)-end<LONG_GAP)continue;
+            var out=new ArrayList<Option>(base.size());
+            final int idx=i;
+            base.stream().filter(o->o.index()==idx&&!Set.of("GAP","UNMARKED").contains(o.kind())).findFirst().ifPresent(out::add);
+            base.stream().filter(o->o.index()==idx&&o.kind().equals("GAP")&&o.originalEnd()==end).findFirst().ifPresent(out::add);
+            var front=List.copyOf(out);
+            for(var option:base)if(!front.contains(option))out.add(option);
+            return out;
+        }
+        return base;
+    }
+    private static boolean first(String focus){
+        require(focus==null||focus.isEmpty()||Set.of("INTERACTION","FIRST").contains(focus),"请选择首问或互动复核");
+        return "FIRST".equals(focus);
+    }
+    public Screen screen(String id,int version,String focus){
         var doc=labels.get(id,0,false);
         if(doc.path("version").asInt()!=version)throw new Problem(409,"标注已有新版本，请回标注库重选");
-        return review(doc);
+        return review(doc,focus);
     }
-    private Screen review(ObjectNode d){
+    private Screen review(ObjectNode d,String focus){
+        first(focus);
         var items=d.path("items");
         String notice="";
         if(d.path("allowed").asBoolean()||!Set.of("evaluation","dev","holdout").contains(d.path("split").asText()))
@@ -148,7 +171,7 @@ public class TurnGuide {
         if(notice.isEmpty()){
             short[] pcm=Audio.annotationTrack(audio.file(track));
             require(pcm.length/16==duration,"录音与标注时长不匹配，请核对来源");
-            choices=find(items,new SignalEdges(pcm));
+            choices=order(items,find(items,new SignalEdges(pcm)),focus);
             if(choices.isEmpty())notice="没有待核机器片段，请进入逐段标注";
         }
         return new Screen(d.path("id").asText(),d.path("version").asInt(),d.path("title").asText(),d.path("batch").asText(),
@@ -160,7 +183,7 @@ public class TurnGuide {
         require(cmd!=null&&cmd.confirmed(),"请复听并明确确认本条时序");
         var doc=labels.get(id,0,true);
         if(doc.path("version").asInt()!=cmd.version())throw new Problem(409,"标注已更新，未覆盖新版本");
-        var guide=review(doc);
+        var guide=review(doc,cmd.focus());
         require(guide.notice().isEmpty()&&cmd.option()>=0&&cmd.option()<guide.options().size(),"请重新核对该录音的时序候选");
         var opt=guide.options().get(cmd.option());
         require(opt.index()==cmd.index(),"候选已改变，请刷新后再核对");

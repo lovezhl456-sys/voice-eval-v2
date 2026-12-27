@@ -9,6 +9,7 @@ import time
 
 import verdict
 import semantic
+import label_draft
 
 WORKFLOW = "eval.judge.gpt"
 PROVIDER = "openai"
@@ -105,6 +106,14 @@ class Engine:
 
     def handle(self, req, cancel):
         revision = self.current(cancel)
+        if isinstance(req, dict) and req.get("op") in ("label-profile", "label-draft"):
+            version = hashlib.sha256((revision+"/"+digest(Path(label_draft.__file__))).encode()).hexdigest()
+            if req == {"op": "label-profile"}:
+                return {"revision": version}
+            if req.get("revision") != version:
+                raise ValueError("语义标注版本已变更")
+            result = label_draft.generate(req, lambda data: self.exchange(cancel, data), MODEL)
+            return dict(**result, revision=version)
         if req == {"op": "profile"}:
             return {"revision": revision}
         if isinstance(req, dict) and req.get("op") == "semantic" and req.get("revision") == revision:

@@ -1,0 +1,88 @@
+/* 核对时原声与依据并排。切题只滚动列表，不切换页面。 */
+.semDesk{--sp:18px;font-size:14px}
+.semDesk button,.semDesk .btn,.semDesk select,.semDesk input,.semDesk textarea,.semAuth button{font-size:13px;min-height:32px;padding:6px 10px}
+.semDesk input[type=checkbox],.semAuth input[type=checkbox]{min-height:0;padding:0;flex:none;width:16px;height:16px;margin:0;accent-color:var(--brand)}
+.semMetrics{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px}
+.semMetrics button{display:flex;justify-content:space-between;gap:6px;text-align:left;background:var(--panel);color:var(--sub);border:1px solid var(--line);padding:10px 12px;border-radius:10px}
+.semMetrics button b{font-size:19px;color:var(--fg);font-variant-numeric:tabular-nums}
+.semMetrics button[aria-pressed=true]{background:var(--brand);color:var(--button);border-color:var(--brand)}
+.semMetrics button[aria-pressed=true] b{color:inherit}
+.semProgress,.semChoose,.semSign,.semUtterances>div>div,.semFilters,.semHint,.semQueue li{display:flex;align-items:center;gap:9px}
+.semProgress,.semChoose{justify-content:space-between;flex-wrap:wrap;color:var(--sub);font-size:13px}
+.semProgress{padding:12px 2px;justify-content:flex-start;gap:8px 20px}
+.semProgress>span:last-of-type{margin-left:auto;font-variant-numeric:tabular-nums}
+.semGrid{display:grid;grid-template-columns:clamp(232px,19vw,285px) minmax(0,1fr);gap:15px;align-items:start}
+.semQueue{overflow:hidden;position:sticky;top:80px}
+.semFilters{padding:14px 12px 0;gap:6px}
+.semFilters input{min-width:0;width:100%}
+.semFilters select{width:auto;max-width:48%;padding-left:6px}
+.semChoose{padding:10px 12px 12px}
+.semQueue ul{padding:0;margin:0;list-style:none;overflow:auto;max-height:clamp(255px,calc(100vh - 425px),720px);overscroll-behavior:contain}
+.semQueue li{padding:6px 12px;border-top:1px solid var(--line)}
+.semQueue li button{display:block;text-align:left;min-width:0;overflow:hidden;flex:1;white-space:normal;line-height:1.5;background:none;border:0;box-shadow:none;color:var(--fg);padding:4px}
+.semQueue li button b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.semQueue li button span{display:block;color:var(--sub);font-size:12px;margin-top:3px}
+.semQueue li button em{font-style:normal;color:var(--amber);margin-right:5px}
+.semQueue li.selected,.semQueue li:hover{background:var(--tint)}
+.semQueue li.selected{box-shadow:inset 3px 0 var(--accent)}
+.semQueue li.selected b{color:var(--accent)}
+.semGrid>.panel+.panel{margin-top:0}
+.semDesk label{margin:0}
+.semDesk .semFilters select{min-width:96px;max-width:none;padding-right:9px}
+.semCase{min-width:0;overflow-wrap:anywhere}
+.semTitle{padding:12px var(--sp);border-bottom:1px solid var(--line)}
+.semTitle small,.semUtterances small,.semField label>span,.semChoose,.semSign label,.semAuth,.semReceipts p{color:var(--sub)}
+.semColumns{display:grid;grid-template-columns:minmax(0,0.93fr) minmax(0,1.15fr);align-items:start}
+.semEvidence,#semReview{min-width:0;padding:var(--sp)}
+.semEvidence{position:sticky;top:72px;max-height:calc(100vh - 90px);overflow:auto}
+.semEvidence .playbar[hidden]{display:none}
+.semEvidence .buttons,.semTitle .buttons{gap:6px}
+.semEvidence>.buttons{margin:10px 0 2px}
+.semDesk h2{font-size:16px}
+.semDesk .small,.semDesk small{font-size:12px}
+.semUtterances>div{padding:12px 0;border-top:1px solid var(--line)}
+.semUtterances>div>div{flex-wrap:wrap}
+.semUtterances p{font-size:16px;line-height:1.68;margin:6px 0;user-select:text}
+.semDesk [data-cue]{min-height:26px;padding:3px 7px;font-size:12px;white-space:nowrap}
+.semDesk [data-cue].primary{padding:7px 12px;font-size:13px}
+.semHint,.semWarn{font-size:13px;padding:9px 12px;border-radius:9px;background:var(--sand);color:var(--amber);margin:8px 0}
+.semHint{flex-wrap:wrap}
+.semHint span{flex:1 1 125px}
+.semDesk .semMode{margin-top:10px;color:var(--accent)}\n.semProposal{border-radius:10px;background:var(--soft);padding:13px;margin-top:12px}
+.semProposal p,.semCurrent p,.semReceipts p,.semAuth p{margin-top:7px;font-size:13px;overflow-wrap:anywhere}
+.semCurrent,.semSkipped,.semReceipts details{margin:12px 0;padding:10px 0;border-top:1px solid var(--line)}
+.semDesk summary,.semReceipts summary{cursor:pointer;color:var(--accent);font-weight:600;overflow-wrap:anywhere}
+#semReview{display:block;border-left:1px solid var(--line)}
+#semReview fieldset{border:none;padding:0;min-width:0;margin:0}
+#semReview>.small{margin-top:5px}
+.semField{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:3px 10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.semField label{display:block;min-width:0}
+.semField label:first-child{grid-row:span 2}
+.semField label span{display:block;font-size:12px;margin-bottom:4px}
+.semField label:first-child span{color:var(--fg);font-weight:600}
+.semField textarea,.semField input{display:block;width:100%;min-width:0}
+.semField textarea{height:57px;resize:vertical;line-height:1.5}
+.semHits{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-size:12px;min-height:22px}
+.semHits.bad{color:var(--amber)}
+.semHits [data-cue]{background:var(--tint);border:0;min-height:21px;padding:2px 6px;color:var(--accent)}
+.semSign{flex-direction:column;align-items:stretch;gap:12px;padding-top:14px}
+.semSign>label:first-child{display:flex;flex-direction:row;align-items:center;gap:14px}
+.semSign>label:first-child input{flex:1;min-width:0}
+label.semTick{display:flex;flex-direction:row;align-items:center;gap:7px;font-size:13px;font-weight:400;cursor:pointer}
+#semReview fieldset>label.semTick,.semAuth .semTick{margin:12px 0}
+.semAuth,.semReceipts{overflow-wrap:anywhere}
+.semAuth b,.semReceipts b{color:var(--fg)}
+.semAuth .semReceipts{max-height:36vh;overflow:auto;border-bottom:1px solid var(--line);padding-right:10px}
+.semReceipts{font-size:14px}
+#labelInbox{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px}
+#labelInbox .text,.labelInventory .labTable small .text{font-size:12px;padding:3px 5px;min-height:24px}
+@media(max-width:1410px){
+ .semDesk{--sp:14px}.semGrid{gap:10px}.semMetrics button{padding:8px 10px}.semDesk .buttons{gap:4px}
+ .semColumns{grid-template-columns:minmax(0,.86fr) minmax(0,1.2fr)}
+ .semQueue ul{max-height:clamp(280px,calc(100vh - 390px),620px)}
+}
+@media(max-width:1180px){
+ .semMetrics button{flex-direction:column;gap:0;align-items:flex-start}
+ .semGrid{grid-template-columns:224px minmax(0,1fr)}.semColumns{display:block}.semEvidence{position:static;max-height:none}
+ #semReview{border:0;border-top:1px solid var(--line)}
+}

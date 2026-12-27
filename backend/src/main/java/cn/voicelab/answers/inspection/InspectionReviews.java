@@ -17,7 +17,17 @@ public final class InspectionReviews {
     InspectionReviews(InspectionSource src,InspectionLog log,JdbcTemplate db,TransactionTemplate tx){
         this.src=src;this.log=log;this.db=db;this.tx=tx;
     }
-    public record Rubric(String intent,String subject,String conditions,String withdrawn,String key,boolean allowClarify){}
+    public record Rubric(String intent,String subject,String conditions,String withdrawn,String key,boolean allowClarify,
+                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                         String forbidden){}
+    public record Active(int revision,Rubric value){}
+    public Active active(String sample){
+        if(sample.isBlank())return new Active(0,null);
+        var rows=db.query("""
+              SELECT revision,payload FROM vl_inspect_rubric WHERE sample_id=? AND turn_no=1 ORDER BY revision DESC LIMIT 1
+              """,(rs,n)->new Active(rs.getInt(1),Json.read(rs.getString(2),Rubric.class)),sample);
+        return rows.isEmpty()?new Active(0,null):rows.getFirst();
+    }
     public record Revision(String run,String stamp,int turn,int version,Rubric rubric){}
     public record Decision(String outcome,Map<String,String> ratings,Integer usefulMs,Integer keyMs,
                            String reason,String reviewer,int rubricVersion,String sampleGroup,int seconds,String playback){}
@@ -41,15 +51,23 @@ public final class InspectionReviews {
                 Integer.class,x.sample(),turn);
     }
     public int rubric(Revision r){
-        var x=check(r.run(),r.stamp(),r.turn());var a=r.rubric();
+        var x=check(r.run(),r.stamp(),r.turn());
+        return append(x.sample(),x.fingerprint(),r.turn(),r.version(),r.rubric());
+    }
+    public int append(String sample,String fingerprint,int turn,int expected,Rubric a){
         require(a!=null,"请填写预期");
         var next=new Rubric(Problem.label(a.intent(),150,"问题意图"),text(a.subject(),120),text(a.conditions(),240),
-                text(a.withdrawn(),240),text(a.key(),140),a.allowClarify());
+                text(a.withdrawn(),240),text(a.key(),140),a.allowClarify(),text(Objects.toString(a.forbidden(),""),240));
         return tx.execute(s->{
-            int old=lock(x,r.turn());
-            require(old==r.version(),"要点已更新，请重新核对");
+            String fp=db.queryForObject("SELECT fingerprint FROM vl_sample WHERE id=? FOR UPDATE",String.class,sample);
+            require(fingerprint.equals(fp),"用例指纹不符");
+            var versions=db.queryForList("""
+              SELECT revision FROM vl_inspect_rubric WHERE sample_id=? AND turn_no=? ORDER BY revision DESC LIMIT 1 FOR UPDATE
+              """,Integer.class,sample,turn);
+            int old=versions.isEmpty()?0:versions.getFirst();
+            require(old==expected,"要点已更新，请重新核对");
             db.update("INSERT INTO vl_inspect_rubric(sample_id,turn_no,revision,fingerprint,payload) VALUES(?,?,?,?,?)",
-                    x.sample(),r.turn(),old+1,x.fingerprint(),Json.write(next));
+                    sample,turn,old+1,fingerprint,Json.write(next));
             return old+1;
         });
     }

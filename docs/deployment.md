@@ -96,7 +96,7 @@ V9.10 追加 Flyway V10 和 V11，创建回答核对任务、分声道转写与�
 
 - `VOICE_ANSWER_CONFIG` 使用受信任账户拥有、非符号链接、无组写或其他用户写权限的 JSON 文件。内容为 `{"workflow":"eval.judge.gpt","provider":"openai","model":"gpt-6.3-astra"}`，不保存凭据。
 - 处理器从 `127.0.0.1:8790/v1/models` 核对工作流、外部标记、上游服务、型号和目录版本。只有用户确认后才把本次双方转写交给 GPT。网关检查版本、按请求先预留额度，禁止在请求失败时改走其他模型。旧配置需要显式迁移。
-- `VOICE_ANSWER_SERVER` 默认为 [answer-worker/server.py](../answer-worker/server.py)，保持同一版本的 `engine.py`、`verdict.py` 和 `semantic.py` 在旁。使用 `deploy/start.sh` 创建私有套接字目录。两份处理器各自随主进程退出，推理按需启动。避免让进程继承云端凭据。容器部署需自行提供受支持的模型运行环境，默认不包含处理器权重。
+- `VOICE_ANSWER_SERVER` 默认为 [answer-worker/server.py](../answer-worker/server.py)，保持同一版本的 `engine.py`、`verdict.py`、`semantic.py` 和 `label_draft.py` 在旁。使用 `deploy/start.sh` 创建私有套接字目录。两份处理器各自随主进程退出，推理按需启动。避免让进程继承云端凭据。容器部署需自行提供受支持的模型运行环境，默认不包含处理器权重。
 - 可选 `VOICE_ANSWER_EXAMPLES` 指向可信本机的独立实录目录，`VOICE_ANSWER_EXAMPLES_HASH` 为 `index.json` 的小写 SHA-256。清单格式为 `answer-review-1`，包含 `job.rows`、`scans`、`tasks` 以及可选的 `studies`。三轨文件名为内容摘要加 `.wav`，只允许读取清单列出的音轨。清单和单文件各不超过 8 MiB。实录含录音和对话内容，请放在 Web 静态目录以外，不随源码分发。
 - 实录分组可以带 `proof`，只用于已有完整证据的单次采集对照。保存前核对 `groups` 的两版分母和原报告、`details` 的 B 版通话编号、候选时间和确认位置。此视图适用于每题一次、A 版原生与 B 版 ATD、仅时序判断、AI 辅助确认的实例。其他实验应省略该字段，按本机任务查看原报告。
 
