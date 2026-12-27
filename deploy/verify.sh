@@ -24,6 +24,7 @@ node tests/perturbation.mjs
 sh -n deploy/start.sh
 sh -n deploy/issue-first.sh
 if command -v python3 >/dev/null 2>&1; then
+  (cd deploy && python3 -B -m unittest test_transfer_labels)
   (cd label-worker && python3 -B -m unittest discover -s tests)
   (cd answer-worker && python3 -B -m unittest discover -s tests)
 fi
