@@ -6,12 +6,19 @@ const recording=await sample(tone(.14+Number.parseInt(seed,16)/4294967296*.02))
 const task={name:'独立标注'+seed,samples:[recording.id],lang:'zh',split:'train',rights:'自有测试材料',allowed:true,assignee:'听评人'}
 await post('labels',{...task,split:'evaluation'},400)
 const id=(await post('labels',task)).ids[0]
+async function checkInbox(){
+ const list=await get('labels')
+ const count=await get('labels/inbox')
+ assert.deepEqual(count,{total:list.length,pending:list.filter(v=>v.reviewed<v.total).length})
+}
+await checkInbox()
 const entry='labels/'+id
 const edit={version:1,index:0,item:{startMs:0,endMs:160,text:'测试',intent:'turn',tail:'complete',notes:'确认',status:'approved',words:[{word:'测',start:0,end:70},{word:'试',start:70,end:160}]}}
 await post(entry,{...edit,item:{...edit.item,endMs:90}},400)
 await post(entry,{...edit,item:{...edit.item,text:'不一致'}},400)
 await post(entry,edit)
 await post(entry,edit,409)
+await checkInbox()
 assert.equal((await get(entry+'?version=1')).data.items.length,0)
 assert.equal((await get(entry)).data.items[0].words.length,2)
 const pack=await fetch(url+'api/'+entry+'/export?version=2',{method:'POST',headers})

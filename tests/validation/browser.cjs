@@ -1,3 +1,4 @@
+const navigate=require('../support/navigation.cjs')
 // 此用例只在隔离库创建合成材料和本机回声任务，不能对日常或预览实例执行。
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright')
@@ -48,7 +49,7 @@ async function run(){
   }
 
   await p.goto(url+'#home')
-  await click('#nav [href="#validation"]')
+  await navigate(p,'#validation')
   await visible('.telCharts')
   await click('[data-check=SILENT]')
   assert.equal(await q('[data-clock-event=firstVoiceMs] b').innerText(),'—')

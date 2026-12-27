@@ -30,9 +30,10 @@ public class MaterialCatalog {
         if(!enabled)return Map.of("enabled",false,"facets",List.of(),"rows",List.of(),"total",0);
         require(page>=0 && page<100000 && q.length()<=200,"请检查页码和搜索词");
         if(categories==null)categories=db.queryForList("""
-            SELECT suite,family,lang,COUNT(*) n,SUM(recorded) audio,MAX(revision) revision,
+            SELECT suite,family,lang,revision,payload->>'$.cn.recording' recording,
+                   COUNT(*) n,SUM(recorded) audio,SUM(COALESCE(JSON_LENGTH(payload,'$.clips'),0)) clips,
                    SUM(IF(payload->>'$.cn.review'='true',1,0)) review
-            FROM vl_material GROUP BY suite,family,lang ORDER BY suite,family,lang
+            FROM vl_material GROUP BY suite,family,lang,revision,recording ORDER BY suite,family,lang,revision,recording
             """);
         var clauses=new ArrayList<String>();
         var parameters=new ArrayList<Object>();

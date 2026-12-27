@@ -28,6 +28,20 @@ public class Labels {
     private final Library library;
     private final PolicyGate gate;
     public Labels(JdbcTemplate db,AudioStore audio,Library library,PolicyGate gate){this.db=db;this.audio=audio;this.library=library;this.gate=gate;}
+    private static final String REVIEWED="('timing','approved','transcribed','excluded')";
+
+    // 总览只读取最新版本的录音数。与标注列表的 total > reviewed 共用已处理状态。
+    public Map<String,Object> inbox(){
+        return db.queryForMap("""
+            SELECT COUNT(*) total, COUNT(IF(EXISTS (
+              SELECT 1 FROM JSON_TABLE(a.payload,'$.items[*]' COLUMNS(st VARCHAR(25) PATH '$.status')) j
+              WHERE st IS NULL OR st NOT IN %s
+            ),1,NULL)) pending
+            FROM vl_annotation a JOIN (
+              SELECT id,MAX(version) v FROM vl_annotation WHERE kind='annotation' GROUP BY id
+            ) b ON a.id=b.id AND a.version=b.v
+            """.formatted(REVIEWED));
+    }
     public Object list(){
         return summaryRows(null);
     }
@@ -43,12 +57,12 @@ public class Labels {
              stats.reviewed,stats.complete,stats.suspect,stats.leads,stats.cues,stats.differences,
              IF(a.payload->>'$.split' IN ('dev','holdout','evaluation') AND a.payload->>'$.allowed'<>'true',
                 stats.ready,0) confirmed
-            FROM vl_annotation a JOIN (SELECT id,MAX(version) v FROM vl_annotation WHERE kind='annotation'%s GROUP BY id) b
+            FROM vl_annotation a JOIN (SELECT id,MAX(version) v FROM vl_annotation WHERE kind='annotation'%1$s GROUP BY id) b
             ON a.id=b.id AND a.version=b.v
             JOIN LATERAL (
-              SELECT COUNT(IF(st IN ('timing','approved','transcribed','excluded'),1,NULL)) reviewed,
+              SELECT COUNT(IF(st IN %2$s,1,NULL)) reviewed,
                 COUNT(IF(st='approved' OR completed=1,1,NULL)) complete,
-                COUNT(IF(st NOT IN ('timing','approved','transcribed','excluded') AND risk=1,1,NULL)) suspect,
+                COUNT(IF(st NOT IN %2$s AND risk=1,1,NULL)) suspect,
                 COUNT(IF(st='pending' AND leadHint=1,1,NULL)) leads,
                 COUNT(IF(st='pending' AND cue=1,1,NULL)) cues,
                 COUNT(IF(st NOT IN ('approved','transcribed','excluded') AND IFNULL(wording,0)=0 AND alternate=1,1,NULL)) differences,
@@ -63,7 +77,7 @@ public class Labels {
                 alternate INT EXISTS PATH '$.alternative'
               )) e
             ) stats ON TRUE ORDER BY a.created DESC,a.title,a.id
-            """.formatted(filter),ids==null?new Object[0]:ids.toArray());
+            """.formatted(filter,REVIEWED),ids==null?new Object[0]:ids.toArray());
     }
     public Object read(String id,int version){
         ObjectNode payload=get(id,version,false);

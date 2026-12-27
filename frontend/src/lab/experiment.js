@@ -29,7 +29,7 @@ export async function experiment(kind,id,rev){
  <label>任务名称<input required name="title" maxlength="140" value="${esc(titleOf)}"></label>
  ${judge?`<label>录音来源（完成的任务）<input id="source" name="source" list="allRecordings" value="${esc(source)}" required placeholder="选择实验或从通话记录进入">
  <datalist id="allRecordings">${Object.entries(known).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('')}</datalist></label>
- <div class="buttons">${link('calls','选择固定评测录音','ear')+link('archive','历史通话','archive')}</div>
+ <div class="buttons">${link('calls','选择固定评测录音','ear')}</div>
  <div class="labGrid"><label>开始毫秒<input name="fromMs" type="number" min="0" required value="${copy.fromMs||0}"></label>
  <label>结束毫秒（0 到结尾）<input name="toMs" type="number" min="0" required value="${copy.toMs||0}"></label></div>
  <p>单次最长 180 秒。保留区间摘要，裁判不读取原分数。缺失、静音或越界会在发送前提示。</p>`:

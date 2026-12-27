@@ -18,7 +18,9 @@ public class ReviewApi {
     public ReviewApi(BatchSource batches,Comparisons comparisons,Hearings hearing,Snapshots snapshots,Suites suites){
         this.batches=batches;this.comparisons=comparisons;this.hearing=hearing;this.snapshots=snapshots;this.suites=suites;
     }
-    @GetMapping("/batches") public Object batches(){return batches.choices();}
+    @GetMapping("/batches") public Object batches(@RequestParam(defaultValue="true") boolean includeArchive){
+        return batches.choices(includeArchive);
+    }
     @PostMapping("/compare") public Object compare(@RequestBody Comparisons.Request body){return comparisons.analyze(body);}
     public record Freeze(String title,Comparisons.Request request,String revision){}
     @Transactional

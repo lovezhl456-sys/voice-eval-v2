@@ -9,7 +9,7 @@
 
 ## V9.1 专项
 
-在隔离实例设置 TEST_URL 后，按顺序运行原浏览器与契约测试、tests/retry.mjs、tests/acceptance.mjs、tests/experiments.mjs、tests/materials.mjs、tests/workspace.cjs、tests/microphone.cjs。统一入口 ./deploy/verify.sh 已包含这些检查，实例需要预先启动。麦克风测试只使用页面内测试输入，先插入一项占用媒体资源的任务，验证排队时未开启采集。tests/presets.mjs 仅在已经导入原始固定题的隔离实例手动执行，按 16 题档使用本机回声检查投递与留存。没有接入真实目标时不能据此给出语音模型质量结论。
+在隔离实例设置 TEST_URL 后，按顺序运行原浏览器与契约测试、tests/retry.mjs、tests/acceptance.mjs、tests/experiments.mjs、tests/materials.mjs、tests/workspace.cjs、tests/catalog/directory.cjs、tests/microphone.cjs。统一入口 ./deploy/verify.sh 已包含这些检查，实例需要预先启动。麦克风测试只使用页面内测试输入，先插入一项占用媒体资源的任务，验证排队时未开启采集。tests/presets.mjs 仅在已经导入原始固定题的隔离实例手动执行，按 16 题档使用本机回声检查投递与留存。没有接入真实目标时不能据此给出语音模型质量结论。
 
 ## V9.2 验收回归
 

@@ -64,9 +64,11 @@ function controls(){
 export async function compare(id,rev,section){
  const retry=/^recheck-([a-f0-9-]{36})-([B-E])$/.exec(id||'')
  if(id?.startsWith('recheck-')&&!retry)throw new Error('请从补跑任务进入对比')
- const [list,history,source]=await Promise.all([api('batches'),api('decisions'),retry?recheck(retry[1],retry[2]):null])
+ const archived=/^(benchmark|tasks)\//.test(id||'')
+ const [all,history,source]=await Promise.all([api('batches?includeArchive='+archived),api('decisions'),retry?recheck(retry[1],retry[2]):null])
  if(app.revision!==rev)return
  generation++
+ const list=all.filter(x=>x.scope!=='V8'||x.id===id)
  batches=list;query=null;result=null;dirty=false
  if(retry&&(!source||!source.request.lines.every(x=>lookup(x.job)?.slots[x.slot])))
   throw new Error('没有找到完整的补跑记录与原回归门槛，请回到原始任务确认')

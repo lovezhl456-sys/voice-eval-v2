@@ -46,16 +46,16 @@ export async function labels(id,version,rev){
  if(id==='effect')return effect(version,rev)
  if(id==='guide')return guide(rev)
  if(['quality','audit','policies'].includes(id))return qualityCenter(id,version,rev)
- if(id&&id!=='from'&&id!=='batch')return editor(id,version,rev)
+ if(id&&!['from','batch','pending'].includes(id))return editor(id,version,rev)
  let [list,jobs,auto]=await Promise.all([api('labels'),api(progressPath),api(root+'picks')])
  // 同时取列表和任务时，预标可能恰好发布了新版本。
  if(app.revision===rev&&newerOutput(list,jobs.tasks))list=await api('labels')
  if(app.revision!==rev)return
  applyPicks(auto)
  records=list;available=jobs.available
- if(id==='batch'){
-  batch=records.find(r=>r.id===version)?.batch||''
-  query=language=split=tag='';page=0;slice='all'
+ if(id==='batch'||id==='pending'){
+  batch=id==='batch'?records.find(r=>r.id===version)?.batch||'':''
+  query=language=split=tag='';page=0;slice=id==='pending'?'pending':'all'
   selected.clear()
  }
  progress=new Map(jobs.tasks.map(t=>[t.annotation,t]))

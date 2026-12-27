@@ -1,3 +1,4 @@
+const navigate=require('./support/navigation.cjs')
 // 在桌面浏览器用公开合成夹具验收，不请求已配置的语音模型。
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright')
@@ -88,7 +89,7 @@ async function verify(){
   await page.waitForURL(/#new$/)
   await q('main').getByText(label+'等待题',{exact:true}).first().waitFor()
   assert.equal(await q('#systemChoice input:checked').count(),0)
-  await q('#nav a[href="#library"]').click()
+  await navigate(page,'#library')
   await q('#search').fill(seed)
   const sample=q('[data-sample="'+instances[0].sample+'"]')
   await sample.getByRole('button',{name:'回查标注'}).click()

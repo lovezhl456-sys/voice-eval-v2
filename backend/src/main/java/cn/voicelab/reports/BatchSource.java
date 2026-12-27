@@ -53,7 +53,7 @@ public class BatchSource {
 
     private volatile List<Object> legacyChoices;
 
-    public List<Object> choices(){
+    public List<Object> choices(boolean includeArchive){
         var result=new ArrayList<Object>();
         var versions=new HashMap<String,String>();
         db.query("SELECT id,name,revision FROM vl_target",r->{
@@ -78,6 +78,7 @@ public class BatchSource {
                     "mode",rs.getString(4),"slots",labels,"basis",basis,"created",rs.getString("created"),
                     "basisSlot",Objects.toString(rs.getString("basis_slot"),""),"status",rs.getString("status")));
         });
+        if(!includeArchive)return result;
         // 旧版归档在启动导入后只读，只缓存条目标题与版本名，不保留音轨或报告正文。
         if(legacyChoices==null)legacyChoices=ArchivedBatches.choices(db);
         result.addAll(legacyChoices);

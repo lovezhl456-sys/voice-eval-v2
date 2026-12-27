@@ -9,6 +9,7 @@ javap -verbose backend/target/classes/cn/voicelab/VoiceApplication.class | grep 
   exit 1
 }
 node tests/layout.mjs
+node tests/catalog/sources.mjs
 node tests/label-match.mjs
 node tests/continuation.mjs
 node tests/answers/performance.mjs
@@ -67,6 +68,7 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/quality/desktop.cjs
   node tests/quality/bridge.cjs
   node tests/workspace.cjs
+  node tests/catalog/directory.cjs
   node tests/microphone.cjs
   node tests/decisions.mjs
   node tests/issues.mjs

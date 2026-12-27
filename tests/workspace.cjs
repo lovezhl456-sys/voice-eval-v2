@@ -1,3 +1,4 @@
+const navigate=require('./support/navigation.cjs')
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const url=process.env.TEST_URL
@@ -13,8 +14,13 @@ async function verify(){
  try{
   await page.goto(url,{waitUntil:'networkidle'})
   const links=await page.locator('#nav a').evaluateAll(xs=>xs.map(x=>x.hash))
+  assert.deepEqual(await page.locator('#nav > a').evaluateAll(xs=>xs.map(x=>x.hash)),['#home','#labels'])
+  assert.equal(await page.locator('#nav > details').count(),5)
+  assert.equal(new Set(links).size,links.length)
+  assert.ok(!links.includes('#archive'))
+  assert.ok(links.includes('#library')&&links.includes('#models')&&links.includes('#targets'))
   for(const hash of links){
-   if(hash!=='#home')await page.locator('#nav a[href="'+hash+'"]').click()
+   if(hash!=='#home')await navigate(page,hash)
    await page.waitForSelector('#nav a[href="'+hash+'"][aria-current]')
    await page.waitForSelector('main[aria-busy="false"][data-route="'+hash.slice(1)+'"]')
    await page.waitForLoadState('networkidle')
@@ -28,7 +34,7 @@ async function verify(){
    await page.goto(url+'#'+hash)
    await page.waitForSelector('#nav a[aria-current][href="#'+hash+'"]')
    await page.waitForSelector('main[aria-busy="false"][data-route="'+hash+'"]')
-   const target={bench:'#catalogFilter,main .empty',duplex:'select[name=scenario]',live:'#experiment',models:'[data-act="addRole"]',calls:'#callFilters',compare:'#versions,main .empty'}
+   const target={bench:'#catalogFilter,main .empty',duplex:'select[name=scenario]',live:'#experiment',models:'[data-act="addRole"],.voiceRoute',calls:'#callFilters',compare:'#versions,main .empty'}
    if(target[hash])await page.waitForSelector(target[hash])
    await page.waitForLoadState('networkidle')
   }

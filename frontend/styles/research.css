@@ -2,10 +2,8 @@ aside{overflow-y:auto}
 nav{gap:2px}
 nav a{min-height:37px;padding:7px 13px}
 .navGroup{margin-top:14px}
-.catalogGrid,.statGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
-.sourceCard{align-items:flex-start;flex-direction:column;padding:16px;background:var(--panel);box-shadow:var(--shadow)}
-.sourceCard strong,.bigValue{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.6px}
-.sourceCard span{color:var(--sub);font-size:13px}
+.statGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.bigValue{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.6px}
 .buttons select,.buttons input:not([type=checkbox]):not([type=radio]){width:auto;max-width:100%;min-width:0}
 .buttons{flex-wrap:wrap}
 #catalogFilter [type=search]{flex:1 1 160px}
@@ -22,34 +20,46 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:375px;overflow:auto;p
 .railNote{padding:12px 16px;color:var(--sub);background:var(--soft);border-radius:9px}
 .panel+.panel{margin-top:16px}
 .panel .panel{box-shadow:none}
-@media(max-width:1190px){.catalogGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .versionRow{display:grid;align-items:center;grid-template-columns:28px minmax(0,1.6fr) minmax(0,1fr) auto;gap:10px}.versionRow select{min-width:0}.matrix td,.matrix th{min-width:152px;vertical-align:top;white-space:normal}.matrix th:first-child{position:sticky;left:0;background:var(--panel)}
 .waveform{display:grid;gap:7px;margin:14px 0}.soundLane{display:grid;grid-template-columns:58px 1fr;align-items:center;position:relative;background:var(--soft);border-radius:8px;padding:6px 10px;overflow:hidden}.soundLane b{font-size:13px}.soundLane canvas{height:54px;width:100%;min-width:0;cursor:crosshair}.soundLane:after{content:'';position:absolute;top:0;bottom:0;left:calc(68px + (100% - 78px) * var(--progress,0));width:2px;background:var(--accent);pointer-events:none}.playbar{display:grid;grid-template-columns:1fr 100px;gap:12px;align-items:center}.playbar audio{width:100%}
 .labelDesk{display:grid;grid-template-columns:minmax(235px,32%) minmax(0,1fr);gap:14px;align-items:start}.labelDesk .scrollRows{max-height:80vh}.labelDesk .segment{display:grid;gap:4px;text-align:left;justify-content:start}.segment span{overflow-wrap:anywhere}#saveLabel fieldset{border:0;padding:0;min-width:0}
 
-/* 工作台常用入口在前，低频工具可收起。紧凑高度仍保留清晰的键盘焦点。 */
-aside{padding:18px 13px 12px}
-.brand{margin-bottom:18px}
-nav{display:flex;flex-direction:column;gap:1px}
-nav a{padding:5px 12px;min-height:36px}
-nav details summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;padding:9px 12px 4px;font-size:12px;color:var(--sub)}
+/* 总览和语料标注常驻，其他功能按任务分组。 */
+aside{padding:20px 14px 15px}
+.brand{margin-bottom:22px;gap:11px;padding-inline:11px}
+.brand small{display:block;margin:1px 0 0;font-size:12px;letter-spacing:.35px;color:var(--sub)}
+.crumb #category{padding:0}
+nav{display:flex;flex-direction:column;gap:5px}
+nav a,nav details summary{min-height:43px;line-height:1.4;padding:9px 13px}
+nav>a[href="#labels"]{font-weight:650;color:var(--accent)}
+nav>details:first-of-type{border-top:1px solid var(--line);padding-top:12px;margin-top:9px}
+nav details summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;border-radius:10px;font-weight:550;color:var(--sub)}
 nav summary::-webkit-details-marker{display:none}
-nav details summary:after{content:'›';font-size:16px;line-height:1}
-nav details[open] summary:after{transform:rotate(90deg)}
-nav details summary:hover{color:var(--accent)}
-.foot{padding:12px 12px 2px}
+nav details summary:after{content:'';width:6px;height:6px;margin-left:auto;margin-right:4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+nav details[open] summary:after{transform:rotate(45deg);margin-bottom:4px}
+nav details summary:hover{background:var(--soft)}
+nav details[open] summary{color:var(--fg)}
+nav details.selected summary{color:var(--accent)}
+nav details>div{border-left:1px solid var(--line);margin:2px 0 6px 22px;padding-left:9px;display:grid;gap:2px}
+nav details a{position:relative;min-height:37px;font-size:14px;padding:7px 12px}
+nav details a[aria-current]:before{position:absolute;left:-11px;top:21%;height:58%;width:3px;border-radius:2px;content:'';background:var(--accent)}
+nav summary:focus-visible,nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.foot{padding:12px 11px 2px}
 .footName{display:none}
-@media(max-height:960px){
- aside{padding:12px 12px 8px}
- .brand{margin-bottom:10px}
- nav a{font-size:14px;min-height:clamp(28px,3.76vh,35px);padding:3px 12px;line-height:1.35}
- nav details summary{padding:6px 12px 3px;line-height:1.24}
- .foot{padding-top:6px}
+@media(max-width:1160px){
+ aside{padding-inline:10px}
+ nav details a{padding-inline:8px}
+ nav details>div{margin-left:20px;padding-left:7px}
+ nav details a[aria-current]:before{left:-9px}
 }
-@media(max-height:795px){
- .brand{margin-bottom:5px;padding-block:0}
- nav{gap:0}
- nav details summary{padding-block:4px 2px}
+@media(max-height:800px){
+ aside{padding-block:12px 8px}
+ .brand{margin-bottom:12px}
+ nav{gap:3px}
+ nav a,nav details summary{min-height:38px;padding-block:7px}
+ nav details a{min-height:33px;padding-block:6px}
+ nav>details:first-of-type{padding-top:8px;margin-top:5px}
+ .foot{padding-top:7px}
 }
 .readiness{margin-bottom:16px}
 .readiness p{margin-top:8px;max-width:78ch}
@@ -67,12 +77,34 @@ fieldset.draftConflict,fieldset.matrixTools{border:0;margin:0;padding:0;min-widt
 
 nav details{margin:0}
 
-/* 中文公开基准的数量按题目统计，多段录音仍算一题。 */
-.cnHead{margin-top:18px}
+/* 本库基准目录按题目统计，多段录音仍算一题。 */
+.cnHead{margin:8px 0 14px}
+.cnHead .selected{color:var(--accent);background:var(--tint);border-color:transparent}
 .cnHint{margin:0 0 16px;color:var(--sub)}
-.cnCards .sourceCard{min-width:0;padding:14px;gap:5px}
-.cnCards .sourceCard span{white-space:normal;text-align:left}
-.cnCards small{font-weight:400;font-size:12px;color:var(--sub);white-space:normal;text-align:left}
-.cnCards .selected :is(span,small){color:inherit}
+#catalogFilter{scroll-margin-top:74px}
 #catalogFilter select{min-width:0;max-width:min(260px,100%)}
-@media(min-width:1320px){.catalogGrid.cnCards{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.catalogGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0 22px}
+.sourceCard.panel{position:relative;min-width:0;display:flex;flex-direction:column;margin:0;padding:18px 19px 12px;box-shadow:none}
+.sourceCard:hover,.sourceCard:focus-within{border-color:var(--mint);box-shadow:var(--shadow)}
+.sourceCard .spread,.sourceFoot,.sourceMeta,.sourceOrigin{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.sourceCard h2{font-size:16px;letter-spacing:-.2px;overflow-wrap:anywhere}
+.sourceCard strong{color:var(--accent);font-size:18px;font-variant-numeric:tabular-nums}
+.sourceCard p{margin:9px 0 auto;line-height:1.6;text-wrap:pretty}
+.sourceMeta{margin:13px 0 3px;color:var(--sub);font-size:13px}
+.sourceFoot{border-top:1px solid var(--line);justify-content:space-between;margin-top:12px;padding-top:9px;color:var(--sub);font-size:13px}
+.sourceFoot a{position:relative;z-index:1;font-weight:550}
+.sourceFoot .text{font-size:13px;padding:3px 0;min-height:25px}
+.sourceFoot button:after{content:'';position:absolute;inset:0;border-radius:14px}
+.sourceFoot .text:hover{background:none}
+.sourceOrigin{font-size:13px;color:var(--sub);gap:7px 20px;overflow-wrap:anywhere}
+.sourceNumbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:16px 0;background:var(--line);border-radius:10px;overflow:hidden}
+.sourceNumbers span{display:flex;flex-direction:column;gap:2px;padding:11px 17px;background:var(--soft);font-size:13px;color:var(--sub)}
+.sourceNumbers b{font-size:21px;font-variant-numeric:tabular-nums;color:var(--fg)}
+.benchmarkInfo summary{font-size:14px;color:var(--accent);cursor:pointer}
+.benchmarkBreakdown{display:grid;grid-template-columns:80px minmax(0,1fr);align-items:baseline;margin-top:14px;font-size:13px}
+.benchmarkBreakdown div{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px}
+.benchmarkBreakdown button{background:var(--soft);color:var(--sub);border:1px solid transparent;border-radius:6px;padding:5px 10px;min-height:30px;font-size:13px;font-weight:400;white-space:normal;overflow-wrap:anywhere}
+.benchmarkBreakdown button:hover{border-color:var(--mint);color:var(--accent)}
+.benchmarkBreakdown button b{color:var(--fg);margin-left:5px}
+@media(min-width:1580px){.catalogGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1240px){.catalogGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}

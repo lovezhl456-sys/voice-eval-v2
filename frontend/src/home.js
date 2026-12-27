@@ -29,9 +29,20 @@ function runningTasks(current){
  ${link('jobs/ACTIVE','全部进行中','arrow','text')}</div>
  <div id="currentJobs">${jobTable(current.slice(0,4))}</div></section>`
 }
+async function inbox(rev){
+ const box=$('#labelInbox')
+ if(!app.admin||!box)return
+ try{
+  const {pending,total}=await api('labels/inbox')
+  if(rev!==app.revision||!box.isConnected||!total)return
+  box.innerHTML=pending?link('labels/pending','待处理 '+pending+' 份','arrow','text'):'已处理 '+total+' 份'
+ }catch{/* 统计暂不可用时保留标注入口。 */}
+}
 function shortcuts(){
  const resume=app.admin&&resumeReview()
- return `<div class="homeActions"><div>
+ return `<div class="homeActions">
+  ${app.admin?'<div>'+link('labels','语料标注','annotate')+'<span class="small" id="labelInbox">复听原声，生成用例</span></div>':''}
+  <div>
   ${resume?link(resume.route,'继续复核','ear','primary'):app.admin?link('labels/answers','回答复核','ear'):link('calls','通话记录','ear')}
   <span class="small">${resume?'回到上次的录音和听点':app.admin?'按批次复听实际回答':'按批次或系统查找通话'}</span></div>
   <div>${link('new','新建评测','add',resume?'secondary':'primary')}<span class="small">先核对选题覆盖与费用</span></div></div>`
@@ -53,7 +64,7 @@ export async function home(rev){
  const recent=app.jobs.filter(j=>!active(j.status)&&j.status!=='PAUSED')
  const paired=recent.filter(j=>!j.experiment&&['COMPLETED','PARTIAL'].includes(j.status)&&(j.variants>=2||j.basis))
  const last=paired.find(j=>j.scope==='FIXED')||paired[0]
- const fresh=!app.jobs.length&&!app.samples.length&&!app.targets.length&&!app.archives
+ const fresh=!app.jobs.length&&!app.samples.length&&!app.targets.length
  if(fresh){main.innerHTML=hero();return}
  const available=new Set(app.samples.map(s=>s.id))
  const groups=app.sets.filter(g=>!g.paused&&g.samples.every(id=>available.has(id))).slice(0,6)
@@ -65,8 +76,8 @@ export async function home(rev){
  shortcuts()+'<div id="lastComparison"></div>'+quick+'<div id="regHome"></div>'+
  '<section class="panel"><div class="panelHead"><h2>最近任务</h2>'+link('jobs','查看全部','arrow','text')+'</div>'+
  (recent.length?jobTable(recent.slice(0,5)):'<p class="pad">还没有已结束的任务。你可以先跑一次示例。</p>')+'</section>'+
- '<div class="buttons">'+button('demo','跑一次离线示例','play')+link('library','用自己的录音评测','upload')+link('targets','接入语音系统','target')+
- (app.archives?link('archive','打开旧版历史报告','archive'):'')+'</div>'
+ '<div class="buttons">'+button('demo','跑一次离线示例','play')+link('library','用自己的录音评测','upload')+link('targets','语音系统','target')+'</div>'
+ inbox(rev)
  const host=$('#lastComparison')
  if(last){
   // 只使用服务端已分开的行为统计；切换候选、查阅原判和补跑均从报告进入。

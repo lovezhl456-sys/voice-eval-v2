@@ -35,6 +35,7 @@ public class LabelApi {
         this.labels=labels;this.access=access;this.tasks=tasks;this.review=review;this.cases=cases;this.sources=sources;
     }
     @ModelAttribute public void admin(HttpServletRequest r){access.requireAdmin(r);}
+    @GetMapping("/inbox") public Object inbox(){return labels.inbox();}
     @GetMapping public Object list(){return labels.list();}
     @GetMapping("/prelabel/effect") public Object effect(@RequestParam(defaultValue="")String task){return effects.read(task);}
     @PostMapping("/recognition/review") public Object recognition(@RequestBody List<String> ids){

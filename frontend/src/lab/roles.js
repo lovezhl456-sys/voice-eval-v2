@@ -1,5 +1,6 @@
 import {app,$,main,actions,api,button,dialog,modal,esc,options,busy,chip,link,title,go,toast,empty} from '../ui.js'
 import {resumeButton} from '../shared/drafts.js'
+import {voiceRoutes,modelActions} from '../shared/voice-routes.js'
 let modelList=[]
 const types={POLICY:'客户策略',JUDGE:'录音裁判'}
 export async function roles(rev,back){
@@ -7,8 +8,15 @@ export async function roles(rev,back){
  const data=await api('lab')
  if(rev!==app.revision)return
  modelList=data.roles
+ const routes=voiceRoutes(app.targets)
+ const controls=resumeButton(back)+link(back?'targets/'+back:'targets','语音系统','target')
+ if(routes){
+  main.innerHTML=title('模型中心','查看两条语音路线的当前配置、连通状态与成功通话数。',controls)+
+   modelActions(routes,data.checks,back)+'<p class="small">只有点击「检查连通性」才会探测连接。检查不会发送录音或拨号，连接成功也不能证明已完成通话。</p>'
+  return
+ }
  const cards=[...app.targets,...modelList]
- main.innerHTML=title('模型中心','配置客户、助手、策略与独立裁判。每次修改生成新版本，历史报告沿用原配置。',resumeButton(back)+link(back?'targets/'+back:'targets','语音系统','target')+button('addRole','添加策略或裁判','add','primary'))+
+ main.innerHTML=title('模型中心','配置客户、助手、策略与独立裁判。每次修改生成新版本，已有任务沿用原配置。',controls+button('addRole','添加策略或裁判','add','primary'))+
  `<p class="railNote">连通检查只建立连接或核对网关能力，不发送录音，不拨号。地址连通不代表凭据有效或完成过一通。</p>
  <div class="labGrid gap">${cards.map(c=>{
  const status=data.checks.find(x=>x.id===c.id)

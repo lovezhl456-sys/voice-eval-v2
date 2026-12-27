@@ -15,7 +15,7 @@ export async function calls(id,part,rev){
  const data=await api('calls?'+new URLSearchParams({q,state:kind,page,job}))
  if(rev!==app.revision)return
  list=data.slice(0,40);focus=list.filter(x=>x.mixed).map(x=>x.reused||x.id)
- main.innerHTML=title('通话记录','按批次、系统、题号或结果定位。选择通话可建立匿名顺序的双人听评。',link('blind','盲评校准','ear')+link('archive','旧通话','archive'))+
+ main.innerHTML=title('通话记录','按批次、系统、题号或结果定位。选择通话可建立匿名顺序的双人听评。',link('blind','盲评校准','ear'))+
  `<section class="panel"><form id="callFilters" class="buttons pad"><input type="search" placeholder="搜索录音、版本、批次" value="${esc(q)}">
  <select aria-label="按通话结果筛选">${options({'':'全部结果',DONE:'执行完成',CANCELLED:'已取消',FAILED:'执行失败',...outcomes},kind)}</select>
  <button>筛选</button>${job?link('calls','清除批次条件'):''}${button('createBlind','创建盲评组','ear','primary')+button('exportCalls','脱敏导出本页')}</form>
@@ -43,19 +43,13 @@ actions.createBlind=()=>{
 export async function blind(id,part,rev){
  if(part){const [run,n]=part.split('~');return detail(run,id,+n||1,rev)}
  const data=await api(id?'blind/'+id:'blind')
- const legacy=id?[]:await api('legacy-panels')
  if(app.revision!==rev)return
  main.innerHTML=title('盲评与校准','独立听评后再核对分歧。统计按话轮计算，单人意见不计入一致率。',link('calls','从通话抽样','add','primary')+(id?link('blind','所有盲评组'):''))+
  (id?`<section class="panel pad"><h2>双人及以上一致 ${data.agreed} / ${data.total} · 末轮规则与人工一致 ${data.aligned} / ${data.known}</h2>
  <p>分歧项由复核人以“裁决”身份处理。此处的名字是本机标识，不验证身份。</p>
  ${rows(['序号','话轮','参与人数','结论',''],data.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r.turn}</td><td>${r.votes}</td><td>${esc(feedback[r.decision]||r.decision)}</td>
  <td>${link('blind/'+id+'/'+r.run+'~'+r.turn,r.decision==='分歧'?'复核分歧':'匿名复听','ear')}</td></tr>`).join(''),'labTable')}</section>`:
- data.length?data.map(x=>`<section class="panel pad spread"><b>${esc(x.title)}</b><span>${date(x.created)}</span>${link('blind/'+x.id,'进入盲评')}</section>`).join(''):empty('暂无新盲评组','在通话记录中勾选原声齐全的记录，创建盲评组。',link('calls','选择录音')))+
- (legacy.length?'<section class="panel pad"><h2>旧版校准样本 · 只读</h2><div class="buttons gap">'+legacy.map(x=>button('legacyPanel:'+x.id,x.title)).join('')+'</div></section>':'')
-}
-actions.legacyPanel=async id=>{
- const d=await api('legacy-panels/'+id)
- dialog('旧版校准 · '+d.title,rows(['序号','原分层','原意见数',''],d.items.map((t,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(t.stratum)+'</td><td>'+t.votes+'</td><td>'+link('detail/'+t.call,'查看原声')+'</td></tr>').join(''),'labTable'),'listen')
+ data.length?data.map(x=>`<section class="panel pad spread"><b>${esc(x.title)}</b><span>${date(x.created)}</span>${link('blind/'+x.id,'进入盲评')}</section>`).join(''):empty('暂无新盲评组','在通话记录中勾选原声齐全的记录，创建盲评组。',link('calls','选择录音')))
 }
 async function detail(id,panel,n,rev){
  const c=await api('calls/'+id+(panel?'?panel='+panel:''))

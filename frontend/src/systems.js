@@ -3,6 +3,7 @@ import {resumeButton} from './shared/drafts.js'
 import {includeTarget} from './shared/versions.js'
 import {offerPlans} from './regression/join.js'
 import {localButton,localOnly,localHint} from './shared/local-asr.js'
+import {voiceRoutes,systemActions} from './shared/voice-routes.js'
 const descriptions={
  LOCAL_ASR:'离线读取已核对的客户选区，只评识别终稿。版本绑定本机处理器和权重，运行时不拨号或合成回复。',
  ECHO:'将检测到的一轮语音原样返回。可检查媒体路径、调度和打断，不评判回答内容。',
@@ -40,9 +41,15 @@ function bindCascade(form,original){
 }
 const general=Object.fromEntries(Object.entries(connectors).filter(([k])=>k!=='LOCAL_ASR'))
 export function systems(back){
- const items=app.targets
+ const items=app.targets,routes=voiceRoutes(items)
+ const resume=resumeButton(back)+(draft.samples.length&&!back?link('new','返回已选 '+draft.samples.length+' 题','back'):'')
+ if(routes){
+  main.innerHTML=title('语音系统','选择主测或对照版本开始评测。已有任务保留当时的版本记录。',
+   resume+(app.admin?link(back?'models/'+back:'models','模型中心','gear'):''))+systemActions(routes,app.admin)
+  return
+ }
  main.innerHTML=title('语音系统','每个配置保存为独立版本。停用后仍可以查看历史记录。',
- resumeButton(back)+(draft.samples.length&&!back?link('new','返回已选 '+draft.samples.length+' 题','back'):'')+localButton()+button('addTarget','接入语音系统','add','primary'))+
+ resume+localButton()+button('addTarget','接入语音系统','add','primary'))+
  '<p class="railNote">本机回声只检查链路。评测回答可接入内置级联或支持文字事件的实时系统。外部地址和凭据由部署者配置，页面只填写变量名。</p>'+
  (items.length?'<div class="grid">'+items.map(t=>'<section class="panel pad target"><div class="spread"><h2>'+esc(t.name)+' <small>'+esc(t.revision)+'</small></h2>'+chip(t.enabled?'已启用':'停用',t.enabled?'green':'')+'</div><h3>'+connectors[t.kind]+'</h3><p>'+descriptions[t.kind]+'</p><div class="tags">'+(localOnly(t)?chip('仅识别题'):t.modes.map(m=>chip(modes[m])).join(''))+'</div><div class="buttons">'+
  (t.enabled?button('choose:'+t.id,'用此版本评测','play'):'')+(app.admin?(localOnly(t)?'':button('addTarget:'+t.id,'复制为新版本',null,'text'))+button('toggle:'+t.id,t.enabled?'停用':'启用',null,'text'):'')+'</div></section>').join('')+'</div>':
@@ -128,7 +135,7 @@ actions.addTarget=key=>{
  if(localOnly(t)||key==='LOCAL_ASR')return actions.localAsr()
  const cfg=t?.config||{}
  const kind=t?.kind||((key in connectors)?key:'ECHO')
- dialog(t?'复制为新版本':'接入语音系统','<form id="connect"><label>接入方式<select name="kind">'+options(general,kind)+'</select></label><p class="hint" id="desc"></p><div class="grid">'+
+ dialog(t?'复制为新版本':'接入语音系统','<form id="connect"><label>接入方式<select name="kind">'+options(t?.voiceRoute?{STREAM:connectors.STREAM}:general,kind)+'</select></label><p class="hint" id="desc"></p><div class="grid">'+
  input('系统名称','name',t?.name||'','autofocus required maxlength="90" placeholder="例如 售后助手"')+
  input('版本','revision',t?'':'v1','required maxlength="48" placeholder="例如 v2"')+'</div><div id="fields"></div>'+
  '<details><summary>话轮与媒体参数</summary><div class="grid">'+number('句末静音（ms）','silenceMs',cfg.silenceMs??360,120,3000)+number('插话确认（ms）','interruptMs',cfg.interruptMs??100,40,1200)+number('语音能量阈值','threshold',cfg.threshold??180,20,5000)+number('额外播放延时（ms）','latencyMs',cfg.latencyMs??0,0,6000)+'</div><p class="small">句末与打断参数用于本机回声及内置级联。整段接口每段只调用一次，流式系统和分机由对端决定何时开口。</p></details>'+
@@ -154,6 +161,11 @@ actions.addTarget=key=>{
    k==='SIP'&&!app.phone.dial?'<p class="warn">请先由部署者设置 VOICE_SIP_DIAL。只测本机回环时，选择上面的本机回声或内置级联。</p>':'')+
    (net&&k!=='FISH'?input('回答接口凭据的环境变量名（选填）','keyRef',cfg.keyRef||'','placeholder="VOICE_KEY_MODEL，没有凭据可留空"')+'<p class="small">只填变量名。地址限本机 127.0.0.1 或管理员允许的 HTTPS 服务。</p>':'')+
    (k!=='ECHO'?input('单通最高预留（美元）','reserve',cfg.reserve??0,'required type="number" min="0" max="1000" step="0.000001"')+'<p class="small">确认无费用时填 0。外部 HTTPS 需预留费用。平台按预留金额控制提交，实际结算由服务商处理。</p>':'')
+  if(t?.voiceRoute){
+   // 从双路线复制时保留当前适配器，避免新版本保存后被分到其他路线。
+   for(const name of ['answer','reserve'])f.elements[name].readOnly=true
+   f.elements.model.replaceChildren(new Option('智能体','agent',true,true))
+  }
   if(k==='CASCADE')bindCascade(f,t?.kind==='CASCADE'?t:null)
   if(k==='FISH'){
    const model=f.elements.model,hint=$('#resumeHint')

@@ -27,7 +27,10 @@ public class TrendAnalysis {
                 q.lines().stream().noneMatch(Objects::isNull)&&new HashSet<>(q.lines()).size()==q.lines().size(),"请选择 1 至 100 条不重复的记录");
         require("TIME".equals(q.axis())||"VERSION".equals(q.axis()),"请选择按时间或版本观察");
         var index=new HashMap<Line,Point>();
-        for(Point p:catalog.choices())index.put(p.line(),p);
+        // 工作台日常只看本版，只有显式引用旧记录时才读取归档。
+        boolean archive=q.lines().stream().map(Line::job).filter(Objects::nonNull)
+                .anyMatch(id->id.startsWith("benchmark/")||id.startsWith("tasks/"));
+        for(Point p:catalog.choices(archive))index.put(p.line(),p);
         var points=new ArrayList<Point>();
         for(var line:q.lines()){
             Point p=index.get(line);

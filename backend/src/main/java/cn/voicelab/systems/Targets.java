@@ -154,6 +154,8 @@ public class Targets {
         t.put("id",target.id()); t.put("name",target.name()); t.put("revision",target.revision());
         t.put("kind",target.kind()); t.put("enabled",target.enabled()); t.put("modes",target.modes());
         t.put("external",target.external()); t.put("reserve",target.config().reserve());
+        if(target.gptPhone()) t.put("voiceRoute","JAVA_ATD");
+        if(target.gptLive()) t.put("voiceRoute","GPT_LIVE");
         if(admin) t.put("config",target.config());
         return t;
     }

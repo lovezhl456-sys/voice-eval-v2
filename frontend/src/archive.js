@@ -1,5 +1,5 @@
 import {chineseNames} from './catalog/chinese.js'
-import {app,$,main,esc,title,link,empty,button,api,chip,rows,player,options,actions,go} from './ui.js'
+import {app,$,main,esc,title,link,empty,api,chip,rows,player} from './ui.js'
 
 const ms=v=>Number.isFinite(v)?Math.round(v*1000)+' ms':'—'
 const status=s=>({completed:'已完成',failed:'失败',partial:'部分失败',cancelled:'停止',running:'导出时执行中',interrupted:'中断'}[s]||s||'—')
@@ -8,34 +8,7 @@ const heading=s=>'<h2 class="gap">'+esc(s)+'</h2>'
 const panel=html=>'<section class="panel pad">'+html+'</section>'
 const family={fish:'Fish 提前起草',fish_end:'Fish 定稿',native:'AmphionLive',amphion:'ATD 并行',gated:'ATD 门控','ext-mjsip-atd':'中控 · 预调用','ext-mjsip-atd-final':'中控 · 定稿'}
 const takeLink=(id,text='复听')=>id?link('detail/'+id,text,'ear','text'):'—'
-let data=[],scope='',query='',page=0
-function index(){
- const filtered=data.filter(x=>(!scope||x.category===scope)&&x.title.toLowerCase().includes(query.toLowerCase()))
- const count=filtered.length
- const top=page*60
- $('#archive-list').innerHTML='<div class="panelHead"><span>'+count+' 条记录</span><div class="buttons">'+
- (count?'第 '+(page+1)+' / '+Math.ceil(count/60)+' 页':'')+
- (page>0?button('archivePage:prev','上一页','back'):'')+
- (top+60<count?button('archivePage:next','下一页','arrow'):'')+'</div></div>'+
- (count?rows(['记录','类别','记录日期',''],filtered.slice(top,top+60).map(x=>
- '<tr><td class="name">'+esc(x.title)+'</td><td>'+chip(x.category)+'</td><td>'+esc(x.recorded?.slice(0,10))+'</td><td>'+link(x.route,'查看','arrow','text')+'</td></tr>').join(''),'listScroll'):
- empty('无匹配记录','换一个词，或清空筛选。',button('archiveAll','清空筛选')))
-}
-actions.archivePage=k=>{page+=k==='prev'?-1:1;index()}
-actions.archiveAll=()=>{scope='';query='';page=0;$('#archive-kind').value='';$('#archive-query').value='';index()}
-async function catalog(rev,kind){
- if(!data.length)data=await api('archive')
- if(rev!==app.revision)return
- if(kind && kind!==scope){scope=kind;page=0;query=''}
- const kinds={'':'所有记录'}
- for(const item of data)kinds[item.category]=item.category
- main.innerHTML=title('历史报告','保留 V8 的批次、通话与评分口径，所有记录只读。')+
- '<div class="buttons gap"><input id="archive-query" type="search" placeholder="搜索历史标题" aria-label="搜索历史标题" value="'+esc(query)+'"><select id="archive-kind" aria-label="记录类别">'+options(kinds,scope)+'</select></div><section class="panel" id="archive-list"></section>'
- $('#archive-kind').onchange=e=>{scope=e.target.value;page=0;index()}
- $('#archive-query').oninput=e=>{query=e.target.value;page=0;index()}
- index()
-}
-
+// 兼容引用归档原件的存量快照和书签，不提供旧版本的列表或搜索入口。
 function assessment(review){
  if(review?.kind!=='chinese')return ''
  const yes=review.result==='ok',different=review.result==='different'
@@ -103,13 +76,11 @@ function render(item,parts){
 }
 export async function archive(path,rev){
  const parts=path.split('/'),kind=parts[0]
- if(['overview','cases','models'].includes(kind)){go({overview:'home',cases:'library',models:'targets'}[kind]);return}
- if(!app.archives){main.innerHTML=empty('旧记录尚未导入','新建评测和用例库可以独立使用。',link('home','回到工作台'));return}
- if(!parts[1]||kind==='archive'||kind==='bench')return catalog(rev,{systems:'多路同题',calls:'通话',tasks:'批次',changes:'版本对比',bench:'分项报告'}[kind])
- const key=(kind==='listen'?'detail/'+parts[1]:parts.slice(0,['changes','regression'].includes(kind)?3:2).join('/'))
+ if(!app.archives||!parts[1]){main.innerHTML=empty('找不到原始记录','请从评测任务重新选择。',link('jobs','评测任务'));return}
+ const key=parts.slice(0,['changes','regression'].includes(kind)?3:2).join('/')
  const item=await api('archive/entry?path='+encodeURIComponent(key))
  if(rev!==app.revision)return
- main.innerHTML=title(item.title,'V8 · '+item.category+' · '+(item.recorded||'').slice(0,10)+' · 只读',link('archive','历史报告','back')+(item.category==='通话'?link('hear/'+encodeURIComponent(item.route),'按原声复判','ear'):item.category==='分项报告'?link('compare/'+encodeURIComponent(item.route),'跨批比较','jobs'):''))+
+ main.innerHTML=title(item.title,'V8 · '+item.category+' · '+(item.recorded||'').slice(0,10)+' · 只读',link('jobs','评测任务','back')+(item.category==='通话'?link('hear/'+encodeURIComponent(item.route),'按原声复判','ear'):item.category==='分项报告'?link('compare/'+encodeURIComponent(item.route),'跨批比较','jobs'):''))+
  render(item,parts)+'<details class="panel pad"><summary>完整历史记录与统计字段</summary><pre id="snapshot"></pre></details>'
  $('#snapshot').parentNode.ontoggle=e=>{if(e.target.open)$('#snapshot').textContent=JSON.stringify(item.data,null,2)}
 }

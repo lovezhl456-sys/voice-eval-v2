@@ -2,7 +2,7 @@ import {validation,leaveValidation} from './lab/validation/index.js'
 import {issues} from './trends/issues/index.js'
 import {trace,leaveTrace} from './analysis/trace/index.js'
 import {endpoint} from './analysis/endpoint/index.js'
-import {app,$,main,modal,actions,esc,icon,empty,button,link,api,go,busy,active,requestId,toast} from './ui.js'
+import {app,$,main,modal,actions,empty,button,link,api,go,busy,active,requestId,toast} from './ui.js'
 import {labels} from './catalog/labels.js'
 import {releaseListen} from './labeling/listen.js'
 import {canLeaveGuide} from './labeling/guide.js'
@@ -26,11 +26,10 @@ import {listening,leaveListening} from './analysis/listening/index.js'
 import {calls,blind} from './analysis/hearing.js'
 import {compare} from './analysis/comparison.js'
 import {trends} from './trends/index.js'
-import {materials} from './catalog/materials.js'
-import {archive} from './archive.js'
 import {rememberRow,restoreRow} from './shared/position.js'
 
-const routes={insight:['评测分析','wave'],validation:['专项验证','check'],issues:['问题追踪','sets'],home:['总览','home'],new:['新建评测','add'],library:['用例库','library'],jobs:['评测任务','jobs'],sets:['回归集','sets'],bench:['公开基准','library'],labels:['语料标注','sets'],compare:['对比与验收','jobs'],calls:['通话记录','ear'],blind:['盲评校准','ear'],duplex:['双 AI 对练','wave'],live:['实时对话','play'],hear:['录音裁判','ear'],study:['对练与裁判报告','jobs'],models:['模型中心','gear'],targets:['语音系统','target'],phone:['电话接入','phone'],replay:['弱网复演','wave'],archive:['历史报告','archive']}
+import {navigation} from './shared/navigation.js'
+
 const theme=$('#theme')
 theme.value=localStorage.getItem('voice-appearance')||'system'
 const pref=matchMedia('(prefers-color-scheme: dark)')
@@ -40,31 +39,6 @@ function activity(count=Number(app.jobs[0]?.activeCount||0)){
  app.running=count
  $('#active').textContent=count?count+' 个任务进行中':''
  $('#active').hidden=!count
-}
-function navigation(current){
- const selected=['report','regression','listen'].includes(current)?'jobs':current==='trace'?'calls':current==='endpoint'?'labels':current==='trends'?'compare':routes[current]?current:'archive'
- const item=id=>`<a href="#${id}" ${id===selected?'aria-current="page"':''}>${icon(routes[id][1],18)}${routes[id][0]}${id==='library'&&app.samples.length?'<small>'+app.samples.length+'</small>':''}</a>`
- const sections=[
-  ['语料与复核',['bench','sets','labels','blind']],
-  ['对话与裁判',['duplex','live','hear','study']],
-  ['接入与配置',['targets','models','phone','replay']]
- ]
- const nav=$('#nav')
- nav.innerHTML=['home','new','jobs',...(app.admin?['insight']:[]),'compare',...(app.trends?['issues']:[]),'calls',...(app.admin?['validation']:[]),'library',...(app.archives?['archive']:[])].map(item).join('')+
-  sections.map(([name,keys])=>{
-   const closed=sessionStorage.getItem('nav:'+name)==='closed'&&!keys.includes(selected)
-   return `<details ${closed?'':'open'}><summary>${name}</summary>${keys.map(item).join('')}</details>`
-  }).join('')
- nav.querySelectorAll('details').forEach(group=>group.ontoggle=()=>{
-  sessionStorage.setItem('nav:'+group.querySelector('summary').textContent,group.open?'open':'closed')
- })
- $('#nav a[aria-current]')?.scrollIntoView({block:'nearest'})
- $('#section').textContent=current==='trace'?'全链路时间轴':current==='endpoint'?'判停策略分析':current==='listen'?'同题复听':current==='report'?'评测报告':current==='regression'?'回归计划':current==='trends'?'版本趋势':routes[selected][0]
- document.title=$('#section').textContent+' · 语音评测工作台'
- $('#access').textContent=app.admin?'管理权限已启用':'普通访问'
- $('#unlock').hidden=app.admin
- $('#unlock').textContent='管理授权'
- activity()
 }
 let poll,inspection
 function schedule(current,id,rev,prior=null){
@@ -96,6 +70,10 @@ function schedule(current,id,rev,prior=null){
   finally{if(rev===app.revision)schedule(current,id,rev,prior)}
  },app.running?950:5500)
 }
+async function originalEntry(rev){
+ const {archive}=await import('./archive.js')
+ if(app.revision===rev)await archive(location.hash.slice(1),rev)
+}
 async function route(){
  if(!canLeaveGuide()){history.replaceState(history.state,'','#labels/guide');return}
  const rev=++app.revision
@@ -112,12 +90,16 @@ async function route(){
  leaveMonitor(location.hash)
  if(!location.hash.startsWith('#study/'))detach()
  if(modal.open)modal.close()
+ // 停用旧索引。存量快照仍可通过原始记录链接追溯。
+ if(/^#(?:archive|overview)(?:\/|$)/.test(location.hash))history.replaceState(null,'','#home')
+ if(location.hash==='#cases')history.replaceState(null,'','#library')
+ if(location.hash==='#trends/archive')history.replaceState(null,'','#trends')
  const [key,id,section]=location.hash.slice(1).split('/')
  const path=key||'home'
  try{
   const data=await api('bootstrap?unified=true&compact=true')
   if(app.revision!==rev)return
-  Object.assign(app,data);navigation(path)
+  Object.assign(app,data);navigation(path);activity()
   switch(path){
    case 'home':await home(rev);break
    case 'new':if(!app.samples.length)clearLibrary();plan();break
@@ -140,10 +122,15 @@ async function route(){
    case 'trends':await trends(id,section,rev);break
    case 'compare':await compare(id?decodeURIComponent(id):id,rev,section?decodeURIComponent(section):'');break
    case 'labels':await labels(id,section,rev);break
-   case 'bench':await materials(rev);break
+   case 'bench':{
+    const {materials}=await import('./catalog/materials.js')
+    if(app.revision===rev)await materials(rev)
+    break
+   }
    case 'library':library(id,section);break
    case 'regression':
-    if(id==='history')await historyPage(section,rev)
+    if(id==='report'&&section)await originalEntry(rev)
+    else if(id==='history')await historyPage(section,rev)
     else if(id==='plan')await planDetail(section,rev)
     else if(id==='run')await runDetail(section,rev)
     else if(['edit','new','baseline'].includes(id))await editor(id,section,rev)
@@ -155,7 +142,9 @@ async function route(){
    case 'phone':phone();break
    case 'listen':await listening(id,section,rev);break
    case 'report':await loadReport(id,section,rev);break
-   default:await archive(location.hash.slice(1),rev)
+   case 'detail':case 'tasks':case 'systems':case 'changes':case 'benchmark':case 'audio':case 'session':
+    await originalEntry(rev);break
+   default:main.innerHTML=empty('页面不存在','请从左侧菜单选择功能。',link('home','回到工作台'))
   }
   if(app.revision!==rev)return
   main.dataset.route=path;main.inert=false;restoreRow(main)

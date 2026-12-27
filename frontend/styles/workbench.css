@@ -44,6 +44,13 @@ tr:has(input:checked),tr:hover {background:color-mix(in srgb,var(--tint) 54%,tra
 .sticky {position:sticky;bottom:12px;padding:15px 22px;background:var(--panel);border-radius:13px;box-shadow:0 7px 32px #17292620;border:1px solid var(--line);z-index:2}
 .preset {margin:12px 0 18px;font-size:14px}
 .preset button {min-height:32px;font-size:13px;padding:7px 12px}
+.voiceRoutes > .panel + .panel {margin-top:0}
+.voiceRoute h2 {margin:16px 0 22px;font-size:21px}
+.routeVersion {padding-top:16px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.routeVersion + .routeVersion {margin-top:18px}
+.routeVersion small {display:block;margin:4px 0 17px;font-variant-numeric:tabular-nums}
+.routeVersion .buttons {margin-top:18px}
+.routeVersion .tags {display:flex;flex-wrap:wrap;gap:6px}
 .target h3,.target .tags {margin-top:20px}
 .target .buttons {margin-top:22px}
 .target h2,.grid h2,.latest h2 {overflow-wrap:anywhere}

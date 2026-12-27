@@ -48,7 +48,7 @@ export async function dashboard(rev){
   `<section class="panel pad regWelcome"><div class="overline">首次回归</div><h2>先留一版结果，再让每次改动有据可查</h2>
    <div class="regSteps">${[['固定录音','从题集或方案开始，保留题序与遍数。'],['确认基线','已有完成的报告可直接选用，未采集时先跑一版。'],['看变化','每轮结束自动比对，点开异常项就能复听。']].map(([k,t],i)=>`<div><span>${i+1}</span><h3>${k}</h3><p>${t}</p></div>`).join('')}</div>
    <div class="buttons">${!app.targets.some(t=>t.enabled)?link('targets','接入语音系统','target','primary'):''}
-   ${button('recipes','已有评测方案','sets')+link('library','选择录音','library')+(app.trends?link('trends/archive','观察历史版本','arrow','text'):'')}</div></section>`)
+   ${button('recipes','已有评测方案','sets')+link('library','选择录音','library')}</div></section>`)
  if(!items.length)return
  function draw(){
   const term=$('#regQuery').value.toLowerCase().trim(),status=$('#regStatus').value

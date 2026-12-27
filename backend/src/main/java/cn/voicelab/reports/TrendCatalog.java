@@ -23,8 +23,9 @@ public class TrendCatalog {
     private static String group(String key,String mode,String rule,String route,Gate gate){
         return Json.digest(List.of(key,mode,rule,route,gate));
     }
-    public List<Point> choices(){
+    public List<Point> choices(boolean includeArchive){
         var current=new ArrayList<>(fixed());
+        if(!includeArchive)return current;
         if(legacy==null)legacy=archive();
         current.addAll(legacy);
         return current;
@@ -35,7 +36,7 @@ public class TrendCatalog {
                 row->{dates.put(row.getString(1),row.getString(2));});
         var list=new ArrayList<Point>();
         var gate=Comparisons.validated(null);
-        for(Object x:source.choices()){
+        for(Object x:source.choices(true)){
             var item=(Map<?,?>)x;
             if(!"V8".equals(item.get("scope")))continue;
             String id=item.get("id").toString();

@@ -1,35 +1,43 @@
 import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,reset,api,busy,player,rows} from '../ui.js'
 
-import {chineseNames,chineseSuite,sourcePicker,chineseFilters,materialTags,sourceDetail} from './chinese.js'
+import {names,sourcePicker} from './benchmark.js'
+import {aggregate,languageName} from './benchmark-sources.js'
+import {familyName} from './benchmark-groups.js'
+import {chineseSuite,chineseFilters,materialTags,sourceDetail} from './chinese.js'
 import {labelMaterials} from '../labeling/from-material.js'
 
-const names={...chineseNames,eot:'EOT · 话轮结束',fdb:'Full-Duplex-Bench',audiomc:'Audio MultiChallenge',audiofc:'AudioFC',seatau:'SEATauBench',entity:'τ-Entity',tauvoice:'τ-Voice',hallufdb:'HalluFDB 中文'}
 let pairs=true
 const picked=new Set()
 const overrides=new Map()
-const initial=suite=>({suite,family:'',lang:'',kind:'',q:'',page:0,scope:chineseSuite(suite)?'candidate':'',recording:'',mode:''})
-let current=initial(''),epoch=0,lastRoute=''
+const initial=(suite,candidates=false)=>({suite,family:'',lang:'',kind:'',q:'',page:0,scope:candidates?'candidate':'',recording:'',mode:''})
+let current=initial(''),epoch=0,lastRoute='',cnList=false
+const resetQuery=()=>initial(current.suite,cnList)
 function selector(field,hint,items){
  return `<select aria-label="${hint}" name="${field}">${options({'':hint,...items},current[field])}</select>`
 }
 const next=()=>materials(app.revision)
 export async function materials(rev){
- const route=location.hash==='#bench/cn5'?'cn5':''
- if(lastRoute!==route){current=initial(route);lastRoute=route}
+ const [,first,second]=location.hash.split('/')
+ cnList=first==='cn5'
+ const suite=cnList?(second&&chineseSuite(second)?second:'cn5'):first||''
+ if(lastRoute!==location.hash){current=initial(suite,cnList);lastRoute=location.hash}
  const token=++epoch
  const [data,snaps]=await Promise.all([api('materials?'+new URLSearchParams(current)),api('materials/snapshots')])
  if(rev!==app.revision||token!==epoch)return
- const suites={}
- for(const f of data.facets)suites[f.suite]=(suites[f.suite]||0)+Number(f.n)
+ const index=aggregate(data.facets)
+ if(index.size&&current.suite&&current.suite!=='cn5'&&!index.has(current.suite)){
+  main.innerHTML=empty('没有这套基准','请从已导入的基准中选择。',link('bench','返回公开基准','back'))
+  return
+ }
  const cn=chineseSuite(current.suite)
  const facets=data.facets.filter(f=>!current.suite||f.suite===current.suite||(current.suite==='cn5'&&chineseSuite(f.suite)))
- const values=k=>Object.fromEntries(facets.map(f=>[f[k],f[k]]))
- const total=Object.values(suites).reduce((a,b)=>a+b,0)
- main.innerHTML=title('公开基准','先核对原声和标注，再把选题保存为可复测的输入。',link('library','打开用例库','library'))+
- (total?sourcePicker(suites,data.facets,current,names)+`
+ const values=(k,format)=>Object.fromEntries(facets.map(f=>[f[k],format(f[k])]))
+ const total=index.size
+ main.innerHTML=title('公开基准','以下为本库收录量。一条题目可含多段录音，只有文字或剧本的题目需先补录或绑定原声。',link('library','打开用例库','library'))+
+ (total?sourcePicker(index,current,cnList)+`
  <section class="panel"><form id="catalogFilter" class="pad buttons">
  <input type="search" name="q" value="${esc(current.q)}" placeholder="题号、标题或内容" aria-label="搜索基准">
- ${selector('family','全部分组',values('family'))}${cn?chineseFilters(selector):selector('lang','全部语言',values('lang'))}
+ ${selector('family','全部分组',values('family',familyName))}${cn?chineseFilters(selector):selector('lang','全部语言',values('lang',languageName))}
  ${cn?'':selector('kind','所有材料',{audio:'带原声',text:'文字或剧本'})}
  <button>筛选</button>${button('catalogReset','重置')}</form>
  <div class="panelHead"><b>${data.total} 条 · 已选 <span id="pickCount">${picked.size}</span> 题</b><div class="buttons">
@@ -38,7 +46,7 @@ export async function materials(rev){
  ${app.admin?button('catalogLabel','送去标注','ear'):''}${button('catalogPrepare','准备已选','add','primary')}</div></div>
  ${!data.rows.length?empty('没有符合条件的题目','试试清空筛选条件，跨页选择的题目仍会保留。',button('catalogReset','清空筛选')):rows(['选择','题目','来源与分组','可用材料',''],data.rows.map((r,i)=>`<tr><td><input aria-label="选择第 ${i+1} 题" type="checkbox" data-id="${esc(r.id)}" data-ready="${r.recorded?1:0}" ${picked.has(r.id)?'checked':''}></td>
  <td class="name">${esc(r.title)}${materialTags(r)}<p>${esc(r.metric)} · ${esc(r.lang)} ${esc(r.pairId)}</p></td>
- <td>${esc(names[r.suite]||r.suite)}<p>${esc(r.family)}</p></td>
+ <td>${esc(names[r.suite]||r.suite)}<p title="${esc(r.family)}">${esc(familyName(r.family))}</p></td>
  <td>${r.prepared?chip('已准备','green'):r.recorded?chip('可试听'):overrides.has(r.id)?chip('已绑定'):chip('需补录','amber')}</td>
  <td>${button('catalogItem:'+encodeURIComponent(r.id),'查看')}</td></tr>`).join(''),'listScroll')}
  <div class="buttons pad" ${data.total?'':'hidden'}>${current.page?button('catalogPage:prev','上一页'):''} 第 ${current.page+1} 页 ${(current.page+1)*30<data.total?button('catalogPage:next','下一页'):''}</div>
@@ -47,8 +55,16 @@ export async function materials(rev){
  if(!total)return
  for(const a of main.querySelectorAll('.cnHead a'))a.addEventListener('click',e=>{
   if(a.hash===location.hash && !e.metaKey && !e.ctrlKey){
-   e.preventDefault();current=initial(lastRoute);busy(a,next)
+   e.preventDefault();current=resetQuery();busy(a,next)
   }
+ })
+ for(const group of main.querySelectorAll('[data-benchmark-pick]'))group.onclick=()=>busy(group,async()=>{
+  const field=group.dataset.benchmarkPick
+  current=initial(current.suite)
+  // 中文五套单项只有中文，语言由套件限定，表单不再重复显示语种筛选。
+  if(field!=='lang'||!cn)current[field]=group.value
+  await next()
+  if(rev===app.revision)actions.catalogJump()
  })
  $('#pairPick').onchange=e=>{pairs=e.target.checked}
  $('#catalogFilter').onsubmit=e=>{e.preventDefault();Object.assign(current,Object.fromEntries(new FormData(e.target)),{page:0});busy(null,next)}
@@ -58,8 +74,13 @@ actions.catalogPage=k=>{current.page+=k==='prev'?-1:1;return next()}
 actions.catalogPick=()=>main.querySelectorAll('input[data-ready="1"]:not(:checked)').forEach(c=>c.click())
 actions.catalogClear=()=>{picked.clear();overrides.clear();return next()}
 actions.catalogLabel=()=>labelMaterials(picked,()=>{picked.clear();overrides.clear()})
-actions.catalogReset=()=>{current=initial(lastRoute);return next()}
-actions.catalogSuite=k=>{current=initial(k===current.suite?lastRoute:k);return next()}
+actions.catalogReset=()=>{current=resetQuery();return next()}
+actions.catalogSuite=k=>go((cnList?'bench/cn5/':'bench/')+k)
+actions.catalogJump=()=>{
+ const filter=$('#catalogFilter')
+ filter.scrollIntoView({block:'start'})
+ filter.elements.q.focus({preventScroll:true})
+}
 actions.catalogItem=async key=>{
  const group=await api('materials/group?id='+key)
  const clips=Object.fromEntries(app.samples.filter(s=>s.source==='USER').map(s=>[s.id,s.title]))

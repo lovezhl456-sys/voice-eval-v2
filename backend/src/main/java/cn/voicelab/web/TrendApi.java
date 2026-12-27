@@ -22,8 +22,8 @@ public class TrendApi {
     }
     private void check(){if(!enabled)throw new Problem(404,"当前实例已关闭趋势分析");}
 
-    @GetMapping("/options") public Object options(){
-        check();return Map.of("items",catalog.choices(),"series",snapshots.list("trend"));
+    @GetMapping("/options") public Object options(@RequestParam(defaultValue="true") boolean includeArchive){
+        check();return Map.of("items",catalog.choices(includeArchive),"series",snapshots.list("trend"));
     }
     @PostMapping public Object trends(@RequestBody TrendAnalysis.Request request){
         check();return analysis.analyze(request);

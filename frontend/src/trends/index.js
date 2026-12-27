@@ -15,12 +15,12 @@ const update=()=>{
 }
 export async function trends(kind,id,revision){
  if(!app.trends){main.innerHTML=empty('版本趋势已关闭','原始任务和快照仍可在对比页查看。',link('compare','对比与验收'));return}
- const [catalog,series]=await Promise.all([api('trends/options'),kind==='series'?api('trends/series/'+id):null])
+ const [catalog,series]=await Promise.all([api('trends/options?includeArchive=false'),kind==='series'?api('trends/series/'+id):null])
  if(revision!==app.revision)return
  rev=revision;data=catalog;seq++;result=null
  const stored=history.state?.voiceTrends
- const prior=stored?.path===location.hash?stored:null
- w=prior?.w||(series?compatibleSeries(data.items,series):defaults(data.items,kind==='archive'?'V8':'',kind==='plan'?id:'',kind==='job'?id:''))
+ const prior=stored?.path===location.hash&&stored.w?.scope!=='V8'?stored:null
+ w=prior?.w||(series?compatibleSeries(data.items,series):defaults(data.items,'FIXED',kind==='plan'?id:'',kind==='job'?id:''))
  open=prior?.open||false
  v=prior?.v||reset()
  main.innerHTML=title('版本趋势','沿同一组题次追踪变化，点开记录可比较两版并复听。',
@@ -38,8 +38,7 @@ function editors(){
 }
 async function change(field){
  const {name,value}=field
- if(name==='scope')w=defaults(data.items,value)
- else if(name==='plan')w=defaults(data.items,'FIXED',value)
+ if(name==='plan')w=defaults(data.items,'FIXED',value)
  else if(name==='axis'&&value==='VERSION'){
   field.value=w.axis
   pick(true)
@@ -62,7 +61,7 @@ function emptyResult(){
  if(!w.lines.length&&!data.items.some(p=>p.scope===w.scope)){
   return legacy()?empty('还没有历史批次','可先完成一次固定评测。',link('new','新建评测','add')+link('regression','回归计划')):
    empty('还没有可观察的固定评测','完成第一版采集并指定基线。示例、来电和自由对练单独保留。',link('regression','回归计划','repeat')+
-    link(app.targets.length?'new':'targets',app.targets.length?'新建评测':'接入语音系统','add','primary')+(data.items.some(p=>p.scope==='V8')?link('trends/archive','观察旧版历史'):''))
+    link(app.targets.length?'new':'targets',app.targets.length?'新建评测':'接入语音系统','add','primary'))
  }
  return empty('此范围没有完整批次',w.from>w.to&&w.to?'开始日期晚于结束日期，请调整。':'请选择其他日期、题集或记录。',button('trendReset','重置筛选'))
 }

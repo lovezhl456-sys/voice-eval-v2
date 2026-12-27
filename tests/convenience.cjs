@@ -1,3 +1,4 @@
+const navigate=require('./support/navigation.cjs')
 // 通过真实 UI 验证选题、版本、确认、草稿与跨队列导航。只允许本机隔离库。
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
@@ -52,31 +53,36 @@ async function check(){
   assert.match(await q('dialog').innerText(),/配对增加 1 题/)
   await btn('返回修改').click()
   console.log('跨页不重置配对，准备前显示最终原题数量。')
-  // 分数像素恰好落在视口边缘时，返回不应触发页面二次滚动。
+  // 旧索引已下线，旧书签仍指向同一条只读原件。
   await p.route('**/api/bootstrap?unified=true*',async r=>{
    const response=await r.fetch()
    await r.fulfill({response,json:{...await response.json(),archives:120}})
   })
-  const history=Array.from({length:120},(_,i)=>({route:'detail/test'+i,title:'通话 '+i,category:'通话',recorded:'2026-12-24'}))
-  await p.route('**/api/archive',r=>r.fulfill({json:history}))
-  await p.route('**/api/archive/entry?*',r=>r.fulfill({json:{...history[59],data:{status:'completed',audio:[]}}}))
-  await route('archive')
-  const last=q('#archive-list .listScroll a').nth(59)
-  const locationOf=()=>last.evaluate(el=>({top:el.closest('.listScroll').scrollTop,y:window.scrollY,focus:document.activeElement===el}))
-  await last.evaluate(el=>{
-   const box=el.closest('.listScroll')
-   box.scrollTop=box.scrollHeight
-   window.scrollTo(0,Math.floor(el.getBoundingClientRect().bottom+window.scrollY-innerHeight))
-   el.focus({preventScroll:true})
-  })
-  const start=await locationOf()
-  await p.keyboard.press('Enter')
-  await q('#snapshot').waitFor({state:'attached'})
-  await p.goBack()
-  await last.waitFor()
-  assert.deepEqual(await locationOf(),start)
+  let pulled=false
+  await p.route('**/api/archive',r=>{pulled=true;return r.fulfill({json:[]})})
+  await p.route('**/api/archive/entry?*',r=>r.fulfill({json:{route:'detail/test59',title:'通话 59',category:'通话',data:{status:'completed',audio:[]}}}))
+  await p.goto(url+'#archive')
+  await q('main[data-route="home"][aria-busy=false]').waitFor()
+  assert.equal(new URL(p.url()).hash,'#home')
+  assert.equal(await q('a[href="#archive"]').count(),0)
+  assert.equal(pulled,false)
+  await route('detail/test59')
+  assert.equal(await q('main h1').innerText(),'通话 59')
+  assert.match(await q('main').innerText(),/只读/)
+  assert.equal(await q('a[href="#archive"]').count(),0)
+  const snapshots=[
+   ['audio/fixture','录音评审',{score:1}],
+   ['session/fixture','对练',{results:[],status:'completed'}],
+   ['regression/report/fixture','验收快照',{comparison:{stats:{total:2,paired:2,unresolved:0}}}]
+  ]
+  for(const [path,category,data] of snapshots){
+   await p.route('**/api/archive/entry?*',r=>r.fulfill({json:{route:path,title:category,category,data}}),{times:1})
+   await route(path)
+   assert.equal(await q('main h1').innerText(),category)
+   assert.equal(await q('a[href="#archive"]').count(),0)
+  }
   await p.unroute('**/api/bootstrap?unified=true*')
-  console.log('历史通话末行返回后页面、局部列表及焦点保持。')
+  console.log('历史索引不再请求，原始记录仍可追溯。')
   await route('library')
   for(const s of [a,b])await q('tr[data-sample="'+s.id+'"] input').check()
   await btn('评测已选').click()
@@ -159,7 +165,7 @@ async function check(){
   await btn('预检并确认').click();await btn('提交到后端').click()
   await p.getByText(/通话中/).first().waitFor()
   const lab=p.url().split('/').at(-1)
-  await p.click('#nav a[href="#jobs"]')
+  await navigate(p,'#jobs')
   const monitor=q('#jobTable a[href="#study/'+lab+'"]')
   await monitor.first().waitFor()
   assert.match(await q('#active').innerText(),/任务进行中/)

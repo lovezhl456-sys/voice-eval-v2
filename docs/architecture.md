@@ -207,3 +207,10 @@ flowchart LR
 5. [GPT 回答初筛](../answer-worker/) 仅接收双方转写、截尾标志和阶段控制字段。Java 通过私有 Unix 套接字联系复核进程，后者核对配置、指定型号和网关版本。提交或继续前需确认文字外发，转写数据经 `eval.judge.gpt` 复核。受限结构只允许固定类别。提示式文本、缺失和矛盾证据保留不确定性。第二次核对与两路转写均不增加独立投票数。只读实录经独立配置挂载，语音依据不进入写接口。
 6. [回答复核前端](../frontend/src/analysis/answers/) 的 `desk` 管理筛选和页面生命周期，`data` 合并同一录音的版本，`detail` 与 `player` 分离以避免轮询打断声音，`listen` 支持隐藏提示连续复听，`actions` 与 `follow-up` 负责批量提交、审阅和复测草稿。进度请求只发送活动任务号，状态未变不重绘。
 7. [RunReports](../backend/src/main/java/cn/voicelab/regression/RunReports.java) 从按项补跑的父任务查回归轮次与原有门槛。沿用基线和同轮重采复用生成回归报告时的配对规则。`regression-recheck` 只给比较条件，按最新证据调用既有 `compare`。原回归轮次不重写。
+
+## V9.16 导航、目录和旧记录
+
+- [侧栏](../frontend/src/shared/navigation.js)负责分组、权限、选中项和面包屑。[主入口](../frontend/src/main.js)保留 V9 任务和 V8 原件的独立路由。`#archive` 回到总览。日常的 `GET api/batches` 和 `GET api/trends/options` 传 `includeArchive=false` 跳过旧版目录。省略参数时沿用原接口行为，显式引用旧批次的只读快照继续可用。
+- `GET api/labels/inbox` 复用标注管理员授权，只返回 `total` 与 `pending` 两个录音数。最新版本只要有任一段未处理就计入待处理，未分段的录音不计入。与标注列表共用已处理状态。
+- `GET api/materials` 的 `facets` 按套件、分组、语种、来源版本和录制方式分组。客户端汇总 `n`、`audio`、`clips` 和 `review`，分别表示题目、含原声题目、音频段和待复核题目。前端[公开来源](../frontend/src/catalog/benchmark-sources.js)提供介绍和外链，[分组译名](../frontend/src/catalog/benchmark-groups.js)只影响显示，筛选仍传原始代码。
+- `bootstrap.targets[].voiceRoute` 来自已有的适配器识别逻辑，取值为 `JAVA_ATD` 或 `GPT_LIVE`，其他系统省略。两个配置页使用[同一目录](../frontend/src/shared/voice-routes.js)，不删减全局版本表，报告仍可显示停用版本。访客拿不到连接配置。

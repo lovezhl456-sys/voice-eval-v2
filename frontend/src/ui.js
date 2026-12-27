@@ -1,4 +1,5 @@
 const icons={
+ annotate:'M3 7v10 M7 4v16 M11 9v6 M15 6v6 M19 3v6 M13 21l1-3 6-6 2 2-6 6z',
  home:'M3 4h7v7H3z M14 4h7v4h-7z M14 12h7v8h-7z M3 15h7v5H3z',
  add:'M12 5v14M5 12h14', arrow:'M4 12h15m-6-6 6 6-6 6',
  play:'M7 4v16l13-8z', back:'M20 12H5m6 6-6-6 6-6',

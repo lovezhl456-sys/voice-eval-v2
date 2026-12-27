@@ -72,12 +72,11 @@ export function filters(data,w,open){
   const p=items.find(x=>key(x.line)===key(w.baseline))
   if(p)reference[key(p.line)]=label(p)
  }
- const source=select('scope','数据来源',{FIXED:'V9 固定评测',V8:'V8 历史观察'},w.scope)
  const plans=choices(newest(items.filter(p=>p.plan)),'全部固定批次','plan',p=>p.planName)
  if(w.plan&&!(w.plan in plans))plans[w.plan]='本计划 · 尚无记录'
  const tl=select('limit','观察窗口',{'10':'最近 10 条','20':'最近 20 条','50':'最近 50 条','100':'最近 100 条','':'自选记录'},w.limit)
  return `<section class="panel pad windowPanel"><div class="trendFields">
-  ${source}${archive?'':select('plan','回归计划',plans,w.plan)}
+  ${archive?'':select('plan','回归计划',plans,w.plan)}
   ${select('group','题次与规则',setOptions,w.group)}${tl}
   <label>横轴<select name="axis" id="twaxis" ${archive?'disabled':''}>${options({TIME:archive?'按记录时间':'按运行时间',VERSION:'按版本顺序'},w.axis)}</select></label>
   </div><div class="spread"><div class="buttons">
