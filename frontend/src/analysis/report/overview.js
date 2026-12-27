@@ -45,6 +45,8 @@ function toolbar(r,{demo,live,canReuse,labeled,scope,running,enhanced}){
   if(app.trends)analysis.push(link('issues/'+id,'问题追踪','sets'))
  }
  if(!running&&!live){
+  if(r.scope==='FIXED'&&r.paired&&plan.targets.length===2&&['COMPLETED','PARTIAL','INTERRUPTED','FAILED','CANCELLED'].includes(r.status))
+   analysis.push(link('listen/'+id,'同题复听','ear'))
   analysis.push(link('compare/'+id,'多路同题与验收','jobs'))
   if(app.trends&&!demo)history.push(link('trends/job/'+id+'~'+(r.paired?candidate:'A'),'版本趋势','jobs'))
   history.push(link('calls/batch/'+id,'查看本批通话','ear'))

@@ -6,7 +6,19 @@ export const stages={setup:'连接准备',input:'客户输入',vad:'判停与门
 export const sources={recorder:'录音侧',controller:'会话控制',http:'HTTP 请求',gateway:'网关',stream:'流式接入',downlink:'本地下行',local:'本机',legacy:'原始记录',label:'标注与评分'}
 export const states={observed:'实测',reported:'上报',cancelled:'已取消',late:'迟到',failed:'失败',truncated:'已截断',legacy:'原记录'}
 export const sides={direct:'工作台直连',loopback:'电话回环',sip:'主叫收包',inbound:'被叫发送',asr:'本地识别'}
-const verbs={partial:'首次非空识别',final:'识别定稿',loop:'防重复',fallback:'判停回退',start:'开始',end:'结束',ready:'就绪',first_delta:'首段文本',first_chunk:'首个音频包',first_voice:'有效起声',
+const verbs={
+ turn_start:'检测到发言开始',eager:'检测到候选句末',turn_end:'检测到发言结束',eot_hold:'等待判停确认',eot_release:'判停确认结束',
+ resumed:'用户继续说话',continuation_wait:'句意未完，继续收音',recovered_end:'续说后重新判停',wait_for_user:'用户要求等待',tail_check:'复核句尾',near_request:'来电人要说话',
+ asr_first:'首次识别',asr_stable:'转写连续一致',asr_final:'识别定稿',asr_failed:'识别失败',
+ draft:'准备回答草稿',draft_reuse:'复用被确认的草稿',draft_continued:'用户续说',draft_revised:'识别修订',draft_failed:'草稿未成功',withdraw:'撤销草稿',
+ commit_draft:'批准匹配的草稿',commit_final:'按定稿重新作答',llm_first:'中控收到首段文字',reply_local:'本机规则处理',
+ first_clause:'首句通过检查',response_complete:'回答生成结束',response_limited:'回答到达长度上限',goal_correction:'用户改口',
+ goal_cancel:'用户撤回',goal_switch:'切换话题',goal_follow_up:'继续追问',tts_request:'请求语音合成',tts_audio:'合成音频返回',
+ draft_audio_hit:'复用预合成',draft_audio_miss:'预合成未命中',delegated:'Live 发出委派',delegate_request:'请求文字模型',
+ delegate_ready:'文字结果返回',delegate_sent:'向 Live 回传建议',delegate_ack:'Live 确认收到',delegate_cancel:'委派撤销',
+ delegate_spoken:'回执后检出实播',delegate_unheard:'未检出回传后的播音',delegate_control_failed:'委派控制失败',delegate_bill:'用量回执缺失',
+ delegate_limit:'委派回答超长',delegate_receipt:'委派结果不完整',delegate_failed:'委派请求失败',waiting_audio:'检出等待语',waiting_expired:'等待后未接答',
+ partial:'首次非空识别',final:'识别定稿',loop:'防重复',fallback:'判停回退',start:'开始',end:'结束',ready:'就绪',first_delta:'首段文本',first_chunk:'首个音频包',first_voice:'有效起声',
  cancel:'撤回',late:'迟到数据',release:'放行',detected:'检出发言结束',hold:'等待',resume:'恢复',truncated:'截断',
  probe:'自检',probe_reused:'沿用自检',idle:'等待释放',wait:'待播',continued:'继续听',revoked:'撤回待播',
  withdrawn:'撤销旧稿',open:'开口许可',reheard:'复核整句',yield:'准备让话',expired:'等待到期',context:'补充语境',inherited:'继承语境'}

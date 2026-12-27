@@ -22,6 +22,7 @@ import {library,sets,clearLibrary} from './library.js'
 import {systems,phone} from './systems.js'
 import {plan} from './plan.js'
 import {loadReport} from './analysis/report/index.js'
+import {listening,leaveListening} from './analysis/listening/index.js'
 import {calls,blind} from './analysis/hearing.js'
 import {compare} from './analysis/comparison.js'
 import {trends} from './trends/index.js'
@@ -41,7 +42,7 @@ function activity(count=Number(app.jobs[0]?.activeCount||0)){
  $('#active').hidden=!count
 }
 function navigation(current){
- const selected=['report','regression'].includes(current)?'jobs':current==='trace'?'calls':current==='endpoint'?'labels':current==='trends'?'compare':routes[current]?current:'archive'
+ const selected=['report','regression','listen'].includes(current)?'jobs':current==='trace'?'calls':current==='endpoint'?'labels':current==='trends'?'compare':routes[current]?current:'archive'
  const item=id=>`<a href="#${id}" ${id===selected?'aria-current="page"':''}>${icon(routes[id][1],18)}${routes[id][0]}${id==='library'&&app.samples.length?'<small>'+app.samples.length+'</small>':''}</a>`
  const sections=[
   ['语料与复核',['bench','sets','labels','blind']],
@@ -58,7 +59,7 @@ function navigation(current){
   sessionStorage.setItem('nav:'+group.querySelector('summary').textContent,group.open?'open':'closed')
  })
  $('#nav a[aria-current]')?.scrollIntoView({block:'nearest'})
- $('#section').textContent=current==='trace'?'全链路时间轴':current==='endpoint'?'判停策略分析':current==='report'?'评测报告':current==='regression'?'回归计划':current==='trends'?'版本趋势':routes[selected][0]
+ $('#section').textContent=current==='trace'?'全链路时间轴':current==='endpoint'?'判停策略分析':current==='listen'?'同题复听':current==='report'?'评测报告':current==='regression'?'回归计划':current==='trends'?'版本趋势':routes[selected][0]
  document.title=$('#section').textContent+' · 语音评测工作台'
  $('#access').textContent=app.admin?'管理权限已启用':'普通访问'
  $('#unlock').hidden=app.admin
@@ -99,6 +100,7 @@ async function route(){
  if(!canLeaveGuide()){history.replaceState(history.state,'','#labels/guide');return}
  const rev=++app.revision
  leaveTrace()
+ leaveListening()
  leaveValidation()
  releaseListen()
  leaveTiming()
@@ -146,6 +148,7 @@ async function route(){
    case 'sets':sets();break
    case 'replay':await replay(id,rev);break
    case 'phone':phone();break
+   case 'listen':await listening(id,section,rev);break
    case 'report':await loadReport(id,section,rev);break
    default:await archive(location.hash.slice(1),rev)
   }

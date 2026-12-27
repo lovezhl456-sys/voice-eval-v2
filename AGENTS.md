@@ -102,3 +102,8 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 ## V9.12.4 专项验证
 
 电话统计不得改变媒体调度、接收取舍或原评分。履约与干扰入口分别在 lab/fulfillment、lab/perturbation，保存经各自服务端重算，lab/trials 只处理已确认的试验快照。共享入口在 frontend/src/lab/validation，动态导入使用字面相对路径以供依赖检查。操作与代码边界见[第三阶段说明](docs/phase-three.md)。
+
+## V9.14 同题复听
+
+- 已用单轨标注题迁入走 [清单预览与事务读回](docs/labeling.md#把已经冻结的标注题迁入另一套-v9)。处理前检查同源分组与训练用途。不得覆盖已有版本或首次使用记录。
+- [实播核对](docs/answer-review.md#同题复听与实播要点)只读。StreamEvidence 只记录枚举阶段，ListeningEvidence 校验本地复查坐标。前端 analysis/listening 在揭晓前隐藏路线和机器判定，切题停止音频。两侧必须按用例指纹、遍次和通话摘要核对。回归入口为 deploy/verify.sh、tests/listening.mjs 及本机固定任务复听。

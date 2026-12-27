@@ -2,6 +2,7 @@ package cn.voicelab.web;
 
 import cn.voicelab.audio.AudioStore;
 import cn.voicelab.reports.Reports;
+import cn.voicelab.reports.ListeningEvidence;
 import cn.voicelab.jobs.*;
 import cn.voicelab.library.*;
 import cn.voicelab.phone.Phones;
@@ -36,6 +37,7 @@ public class WorkbenchApi {
     private final Access access;
     private final boolean bench;
     @Value("${voice.trends}") private boolean trends;
+    @Value("${VOICE_LISTEN_DIR:}") private String listenDirectory;
     @Value("${voice.regression}") private boolean regression;
     private final JdbcTemplate db;
     public WorkbenchApi(Library library,Suites suites,Targets targets,Planner planner,Jobs jobs,TaskFeed feed,BatchControl control,Reports reports,
@@ -46,7 +48,7 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.13.1");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.14.0");
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}
@@ -148,7 +150,14 @@ public class WorkbenchApi {
     @GetMapping("/jobs/page") public Object page(@RequestParam(defaultValue="ALL") String scope,
             @RequestParam(defaultValue="0") int offset){return feed.page(scope,offset,41);}
     @GetMapping("/jobs/{id}") public Object report(@PathVariable String id,
-            @RequestParam(defaultValue="B") String candidate){return reports.report(id,candidate);}
+            @RequestParam(defaultValue="B") String candidate,@RequestParam(defaultValue="false") boolean listening){
+        var report=reports.report(id,candidate);
+        if(listening && "FIXED".equals(report.get("scope")) && "B".equals(candidate)){
+            @SuppressWarnings("unchecked") var rows=(List<Reports.Row>)report.get("rows");
+            report.put("listening",ListeningEvidence.read(listenDirectory,id,rows));
+        }
+        return report;
+    }
     @GetMapping("/jobs/{id}/brief") public Object brief(@PathVariable String id){return reports.brief(id);}
     @GetMapping("/jobs/{id}/peer") public Object peer(@PathVariable String id,@RequestParam String candidate,
             @RequestParam String sample,@RequestParam int round){return reports.peer(id,candidate,sample,round);}

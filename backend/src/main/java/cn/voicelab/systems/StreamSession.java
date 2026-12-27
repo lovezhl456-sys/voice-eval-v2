@@ -26,10 +26,12 @@ final class StreamSession implements Session {
     private volatile String active="";
     private int index;
     private final ResponseTrace trace;
+    private final StreamEvidence evidence;
 
     StreamSession(Target t,Timeline log,String instruction){
         this.log=log;
         trace=new ResponseTrace(log.trace,"stream");
+        evidence=new StreamEvidence(log.trace,t);
         try {
             int port=URI.create(t.config().answer()).getPort();
             socket.connect(new InetSocketAddress("127.0.0.1",port),2000);
@@ -98,7 +100,8 @@ final class StreamSession implements Session {
                 if(event.path("usd").isNumber()&&event.path("usd").asDouble()>=0)log.add("usage","报告增量 $"+event.path("usd").decimalValue().toPlainString());
                 return;
             }
-            case "resource","timing","trace" -> {return;}
+            case "trace" -> {evidence.accept(event);return;}
+            case "resource","timing" -> {return;}
             case "asr.partial","asr.final" -> {
                 var fragment=event.path("text");
                 boolean complete=type.equals("asr.final");

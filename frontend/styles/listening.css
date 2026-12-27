@@ -1,0 +1,28 @@
+.lpDeck{max-width:1340px}
+.lpControls,.lpCompare{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.lpControls{justify-content:space-between}
+.lpQuestion{font-size:19px;line-height:1.55;margin:14px 0 18px;overflow-wrap:anywhere}
+.lpPair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.lpPair .lpTrack{border-top:3px solid var(--brand)}
+.lpPair .lpTrack:nth-child(2){border-top-color:var(--sky)}
+.lpTrack audio{display:block;width:100%;height:44px;margin:18px 0}
+.lpTrack h2{font-size:17px;margin:0}
+.lpTrack .buttons{flex-wrap:wrap}
+.lpFacts{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+.lpFacts h3{font-size:14px;line-height:1.65;margin:0 0 14px;overflow-wrap:anywhere}
+.lpFacts dl{margin:16px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--soft);padding:14px 0;border-radius:12px}
+.lpFacts dl div{padding:0 12px}
+.lpFacts dl div+div{border-left:1px solid var(--line)}
+.lpFacts dt{font-size:12px;color:var(--sub)}
+.lpFacts dd{font-variant-numeric:tabular-nums;font-size:17px;font-weight:640;margin:6px 0 0}
+.lpCompare{margin-block:15px}
+.lpCompare select{max-width:min(325px,33vw)}
+.lpControls select{width:auto}
+@media(max-width:1160px){.lpFacts dd{font-size:14px}.lpFacts dl div{padding:0 8px}.lpPair{gap:12px}}
+.lpPair .panel.lpTrack{margin-top:0}
+.lpFacts h3{margin:0 0 2px}
+.lpFacts details{font-size:12px;color:var(--sub);margin-bottom:12px}
+.lpFacts details summary{cursor:pointer;display:list-item}
+.lpFacts details code{overflow-wrap:anywhere}
+.lpFacts dl div{padding-inline:10px}
+.lpFacts dd{font-size:16px}

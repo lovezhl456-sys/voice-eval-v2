@@ -17,6 +17,7 @@ node tests/answers/review-queues.mjs
 node tests/answers/report-insights.mjs
 node tests/coverage.mjs
 node tests/trace.mjs
+node tests/listening.mjs
 node tests/endpoint.mjs
 node tests/telephony.mjs
 node tests/fulfillment.mjs
