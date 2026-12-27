@@ -70,6 +70,15 @@ async function verify(){
   await q('dialog [data-act=close]').first().click()
   for(const id of labels)assert.equal((await get('labels/'+id+'/cases')).length,1)
   assert.deepEqual((await get('jobs/'+job)).rows,report.rows)
+  // 原生关闭后立即把焦点交给清单。延迟的 close 事件不能把方向键送回汇总按钮。
+  await q('#tvSummary').click()
+  await q('#timingSummary').waitFor()
+  const kept=await p.evaluate(()=>new Promise(resolve=>{
+   const modal=document.querySelector('dialog'),first=document.querySelector('#tvList button')
+   modal.addEventListener('close',()=>resolve(document.activeElement===first),{once:true})
+   modal.close();first.focus()
+  }))
+  assert.ok(kept)
   await q('#tvList button').first().focus()
   await p.keyboard.press('ArrowDown')
   await p.keyboard.press('ArrowRight')

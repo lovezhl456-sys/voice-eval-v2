@@ -91,3 +91,9 @@
 
 - 执行 `deploy/verify.sh` 核对排序、选区边界、旧提示、外发字段白名单、版本、费用与失败回执。设置隔离服务 `TEST_URL` 后运行 `tests/semantic/cases.mjs`、`tests/semantic/browser.cjs` 检查训练隔离、原文引用、等待后接话、同题修订、事务回滚、重复提交、刷新读回与评测草稿。用合成录音与文字，无需模型配置。
 - 本机模型实测另行核对授权、用量上限和工作流修订。区分有草稿、有证据、人工核准与回答正确。任务中止后核对队列、未收回执和旧版本。不得把个人转写、模型正文、音频或真实题目标识写入代码或测试夹具。
+
+## V9.18 版本与证据核对
+
+- `./deploy/verify.sh` 包括 `tests/insight/scope/evidence.mjs` 和 `InspectionSourceTest`，覆盖独立输入、重复遍次、补跑、缺轨、零分母、受限模型候选与逐样点校验。
+- 仅在隔离库指向的 `TEST_URL` 上执行 `deploy/integration.sh`。其中 `tests/insight/scope/human.cjs` 写入三类意见、修订要点、拒绝旧预览并重读快照。`tests/insight/scope/archive.cjs` 实跑三列两遍和三种同查 A 的组合。加 `INSPECTION_PAGES=1` 可验证超过 100 条同名记录时的跨页查找及翻页间新增。
+- 对照完整报告与 `inspection=current` 时，按题目指纹、遍次、列、原始投递、原判、报告行为及计时顺序逐项校验。对照 `inspection=first` 时，用同版首轮的原判和原始投递身份。比较相同数据的首次摘要、证据就绪、请求数和解码后字节数。单纯减少返回项不能证明优化有效。

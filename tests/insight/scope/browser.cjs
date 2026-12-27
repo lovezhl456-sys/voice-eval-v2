@@ -44,7 +44,11 @@ async function ledger({p,q,ix,data,nav,ready,context,confirm}){
  assert.match(await confirm('draft'),/17 题次.*17 题/)
  const search=q('#ixSearch')
  await search.fill('合成问句 12')
- const local=p.url()
+ // 同一帧核对刚写入的清单、私有条件和历史地址，避免读取导航通知前的旧地址。
+ const {local,stored,term}=await p.evaluate(()=>({local:location.href,stored:history.state.inspection.path,term:history.state.inspection.search}))
+ assert.equal(new URL(local).hash,stored)
+ assert.equal(term,'合成问句 12')
+ await p.waitForURL(local,{waitUntil:'commit'})
  assert.ok(local.includes('local=1')&&!decodeURIComponent(local).includes('合成问句'))
  await p.reload()
  await ready('#ixTable')

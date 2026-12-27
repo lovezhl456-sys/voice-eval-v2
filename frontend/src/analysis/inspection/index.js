@@ -1,10 +1,13 @@
+import {manifest} from './provenance/scope.js'
+import {outbound} from './provenance/navigation.js'
+import {exportProof} from './provenance/ledger.js'
 import {app,main,modal,busy,toast,title,empty,button,link,state,go} from '../../ui.js'
 import {restoreRow} from '../../shared/position.js'
 import {activity} from './data.js'
 import {metrics} from './metrics.js'
 import {familyStats,drawOne} from './compare.js'
 import {option,btn,info} from './format.js'
-import {cards,overview} from './overview.js'
+import {cards,overview,preliminary} from './overview.js'
 import {attemptList,diagnosticList} from './ledger.js'
 import {records,controls,refilter,resetRange,actionable} from './range/controller.js'
 import {download} from './range/records.js'
@@ -31,8 +34,21 @@ function shell(ctx){
   history.batches.map(b=>option(b.id,batchLabel(b),job.id)).join('')+'</select>'+
   (ids.length>1?'<select aria-label="对照列" id="ixVersion">'+ids.map(k=>option(k,'A 对 '+k,v.candidate)).join('')+'</select>':'')+'</div>'+
   (history.truncated?info('批次列表或同版记录达到读取上限，不能据此认定整个历史首次结果。','warn'):'')+
-  '<div id="ixCards">'+cards(v,ctx.m)+'</div>'+'<div class="ix-tabs" role="navigation" aria-label="评测分析分区">'+Object.entries(tabs).map(([k,label])=>
+  '<div id="ixEvidence"></div><div id="ixCards">'+cards(v,ctx.m)+'</div>'+'<div class="ix-tabs" role="navigation" aria-label="评测分析分区">'+Object.entries(tabs).map(([k,label])=>
    '<button type="button" data-ix="tab:'+k+'"'+(ctx.tab===k?' aria-current="page"':'')+'>'+label+'</button>').join('')+'</div><div id="ixPane"></div>'
+}
+function syncScope(ctx){
+ const facts=ctx.root.querySelector('#ixEvidence')
+ if(ctx.manifestSide!==ctx.side||ctx.manifestView!==ctx.view){
+  const expanded=facts.querySelector('details')?.open
+  facts.innerHTML=manifest(ctx)
+  facts.querySelector('details').open=!!expanded
+  ctx.manifestSide=ctx.side;ctx.manifestView=ctx.view
+ }
+ for(const a of ctx.root.querySelectorAll('a[href^="#report/"],a[href^="#compare/"]')){
+  if(!a.dataset.destination)a.dataset.destination=a.getAttribute('href').slice(1)
+  a.href='#'+outbound(ctx,a.dataset.destination)
+ }
 }
 function draw(ctx,move=false){
  if(!ctx.alive())return
@@ -46,9 +62,10 @@ function draw(ctx,move=false){
   case 'diagnosis':content=diagnosticList(v,ctx.stage);break
   case 'verify':content=verification(ctx)+archiveActions(ctx);break
   case 'calibrate':content=calibrationPanel(v,m,ctx.cal);break
-  default:content=coverage(ctx)+overview(v,m)
+  default:content=(ctx.retryNote?info(ctx.retryNote,'warn'):'')+coverage(ctx)+overview(v,m,ctx.side,ctx.first)
  }
  pane.innerHTML=content
+ syncScope(ctx)
  for(const tab of ctx.root.querySelectorAll('.ix-tabs button')){
   if(tab.dataset.ix==='tab:'+ctx.tab)tab.setAttribute('aria-current','page')
   else tab.removeAttribute('aria-current')
@@ -97,7 +114,7 @@ function bind(ctx){
    resetRange(ctx);draw(ctx)
   }
   if(id==='ixSide'||id==='ixGroup'){
-   if(id==='ixSide'&&value)setSide(ctx,value)
+   if(id==='ixSide'&&value){setSide(ctx,value);syncScope(ctx)}
    ctx.filters[id==='ixSide'?'side':'group']=value;refilter(ctx)
   }
  }
@@ -112,7 +129,7 @@ function bind(ctx){
    switch(action){
     case 'tab':ctx.tab=arg;break
     case 'metric':ctx.tab='records';ctx.metric=arg;resetRange(ctx,true)
-     if(arg!=='all'&&m[arg])ctx.filters.state='hit'
+     if(arg!=='all'&&m[arg]&&m[arg].distinct==null)ctx.filters.state='hit'
      if(m[arg]?.lane)setSide(ctx,m[arg].lane)
      break
     case 'attempts':ctx.metric='attempts';ctx.tab='records';resetRange(ctx);break
@@ -127,7 +144,8 @@ function bind(ctx){
     case 'change':ctx.change=arg;break
     case 'life':ctx.life=arg;break
     case 'cal':ctx.cal=arg+':'+arg2;break
-    case 'download':return download(actionable(ctx),v,slot(ctx))
+    case 'download':return download(actionable(ctx),ctx)
+    case 'proof':return exportProof(ctx,actionable(ctx))
     case 'draft':return makeDraft(ctx,'picked',actionable(ctx))
     case 'template':return makeDraft(ctx,arg)
     case 'prior':
@@ -159,14 +177,22 @@ export async function insight(id,section,rev){
  const [candidate,params]=(section||'B').split('?')
  const ctx={intent:0,alive:()=>rev===app.revision,...restore(params,tabs,history.state,location.hash)}
  main.innerHTML='<p class="loading">核对批次范围、实际投递与本机双轨…</p>'
- await loadView(ctx,id,candidate||'B',ctx.base)
+ if(['overview','verify'].includes(ctx.tab))ctx.showReport=view=>{main.innerHTML=preliminary(view,ctx.side)}
+ try{await loadView(ctx,id,candidate||'B',ctx.base)}
+ catch(error){
+  if(!ctx.alive())return
+  if(!id||error.status!==400)throw error
+  main.innerHTML=empty('所选批次或版本无法读取',error.message,
+   (candidate!=='B'?link(address(id,'B',ctx.tab),'重新查看默认列'):'')+link('jobs','选择批次'))
+  return
+ }
  if(!ctx.alive())return
  if(ctx.view&&!ctx.view.job.paired&&ctx.side==='b'){
   main.innerHTML=empty('指定的受检侧已不可用','此批次只有 A 版，请确认后切换。',link(address(ctx.view.job.id,'B',ctx.tab),'查看 A 版'))
   return
  }
  if(!ctx.view){main.innerHTML=empty('还没有可分析的固定题集','完成固定题集评测后，可从原报告进入本页。',link('jobs','评测任务','jobs'));return}
- ctx.m=metrics(ctx.view)
+ ctx.m=metrics(ctx.view,ctx.prior,ctx.first)
  if(ctx.tab==='records'&&ctx.view.job.paired&&!ctx.invalid){
   const column=ctx.m[ctx.metric]?.lane||ctx.filters.side
   if(['A',ctx.view.candidate].includes(column))setSide(ctx,column)
@@ -179,7 +205,7 @@ export async function insight(id,section,rev){
   if(!ctx.alive())return
   if(changed){
    const anchored=ctx.root.querySelector('#ixPane')?.contains(document.activeElement)
-   ctx.m=metrics(ctx.view)
+   ctx.m=metrics(ctx.view,ctx.prior,ctx.first)
    ctx.root.querySelector('#ixCards').innerHTML=cards(ctx.view,ctx.m)
    draw(ctx)
    if(anchored&&!modal.open)restoreRow(main,false)

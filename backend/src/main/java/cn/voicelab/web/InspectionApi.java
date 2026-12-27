@@ -25,8 +25,14 @@ public class InspectionApi {
     @PostMapping("/snapshot") public Object save(@RequestBody Verification.Save body,HttpServletRequest http){
         access.requireAdmin(http);return verification.save(body);
     }
-    @GetMapping("/snapshots") public Object saved(@RequestParam String job,HttpServletRequest http){
-        access.requireAdmin(http);return verification.list(job);
+    @GetMapping("/snapshots") public Object saved(@RequestParam String job,
+            @RequestParam(required=false) String slot,@RequestParam(required=false) String candidate,
+            @RequestParam(required=false) String baseline,@RequestParam(defaultValue="0") int offset,
+            @RequestParam(required=false) String anchor,HttpServletRequest http){
+        access.requireAdmin(http);return verification.list(job,slot,candidate,baseline,offset,anchor);
+    }
+    @GetMapping("/snapshot/{id}/applicability") public Object applicability(@PathVariable String id,HttpServletRequest http){
+        access.requireAdmin(http);return verification.applicability(id);
     }
     @GetMapping("/snapshot/{id}") public Object read(@PathVariable String id,HttpServletRequest http){
         access.requireAdmin(http);return verification.read(id);

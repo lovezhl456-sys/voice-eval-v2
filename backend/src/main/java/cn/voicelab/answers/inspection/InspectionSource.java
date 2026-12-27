@@ -76,7 +76,20 @@ class InspectionSource {
         return found;
     }
 
-    AudioStore.Pair tracks(Input input){
+    // 只在同一读事务内复用最近的原声解码。比较列相邻时，避免再次读取同一片段。
+    static final class ClipReader {
+        private String previous;
+        private short[] decoded;
+        short[] read(AudioStore audio,String id){
+            if(!id.equals(previous)){
+                decoded=audio.clip(id);
+                previous=id;
+            }
+            return decoded;
+        }
+    }
+    AudioStore.Pair tracks(Input input){return tracks(input,new ClipReader());}
+    AudioStore.Pair tracks(Input input,ClipReader reader){
         require(input.eligible(),"只分析可核验、已完成的双轨直接回放，保留其他通话的原始状态");
         var pair=audio.verifiedPair(input.caller(),input.assistant());
         require(pair.customer().length==pair.assistant().length&&pair.customer().length==input.result().durationMs()*16L,
@@ -84,16 +97,21 @@ class InspectionSource {
         List<Integer> at=input.result().events().stream().filter(e->"input.clip".equals(e.type())).map(e->e.ms()).toList();
         var clips=input.spec().clips();
         require(!clips.isEmpty()&&clips.size()<=16&&at.size()==clips.size(),"投递段数与用例不符，需复听");
-        var expected=new short[pair.customer().length];
+        var actual=pair.customer();
         int prev=0;
         for(int i=0;i<at.size();i++){
-            var x=audio.clip(clips.get(i));
+            var x=reader.read(audio,clips.get(i));
             long offset=at.get(i)*16L;
-            require(offset>=prev&&offset+x.length<=expected.length,"原声片段有重叠或未投递完整");
-            System.arraycopy(x,0,expected,(int)offset,x.length);
+            require(offset>=prev&&offset+x.length<=actual.length,"原声片段有重叠或未投递完整");
+            require(silent(actual,prev,(int)offset)&&Arrays.equals(x,0,x.length,actual,(int)offset,(int)offset+x.length),
+                    "实际输入与冻结音频不一致，不能自动核对");
             prev=(int)offset+x.length;
         }
-        require(Arrays.equals(expected,pair.customer()),"实际输入与冻结音频不一致，不能自动核对");
+        require(silent(actual,prev,actual.length),"实际输入与冻结音频不一致，不能自动核对");
         return pair;
+    }
+    private static boolean silent(short[] pcm,int from,int to){
+        for(int i=from;i<to;i++)if(pcm[i]!=0)return false;
+        return true;
     }
 }

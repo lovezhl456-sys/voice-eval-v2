@@ -36,6 +36,8 @@ node tests/insight/flows.mjs
 node tests/insight/scope/browser.cjs
 node tests/insight/scope/review.cjs
 node tests/insight/scope/compare.cjs
+node tests/insight/scope/human.cjs
+node tests/insight/scope/archive.cjs
 node tests/regression/holdout-start.mjs
 node tests/quality/desktop.cjs
 node tests/quality/bridge.cjs

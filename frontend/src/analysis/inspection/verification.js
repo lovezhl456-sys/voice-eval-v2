@@ -1,11 +1,12 @@
 import {app,link,esc,chip,statuses} from '../../ui.js'
 import {holdoutNote} from '../../shared/holdout.js'
-import {btn,summary,ids,option,info,ms,status,timeLink,callBtn,compact,trackName} from './format.js'
+import {btn,ratio,summary,ids,option,info,ms,status,timeLink,callBtn,compact,trackName} from './format.js'
 import {lane,slot} from './range/selection.js'
-import {assess,baselineChoices,firstComplete,related,transitions} from './compare.js'
+import {baselineChoices,firstComplete,related,transitions} from './compare.js'
 
 export const batchLabel=j=>(j.moment||'').slice(0,10)+' · '+j.title+' · '+(statuses[j.status]||j.status)+' · '+ids(j.id)
 export function options(v){
+ if(v.job.plan.basis)return []
  return baselineChoices(v.history,v.job.id).filter(row=>row.targets.length===v.job.plan.targets.length)
 }
 
@@ -30,8 +31,8 @@ export async function reference(v,chosen,fetchHistory){
 }
 export function coverage(ctx){
  const {view:v,prior:base}=ctx
- if(!base)return ctx.referenceNote?info(ctx.referenceNote,'warn'):''
- const r=assess(base,v,lane(ctx))
+ if(!base)return ctx.referenceNote?info(ctx.referenceNote,'warn')+btn('rebase','重新匹配较早基线'):''
+ const r=ctx.m['covered'+slot(ctx)].comparison
  if(!r.issues.length)return ''
  const hint=r.blocks.length?'整体修复率暂不计算。'+r.blocks.slice(0,3).join('，')+'。':'可逐题核对变化。'
  return '<section class="ix-notice"><div><strong>'+slot(ctx)+' 版原抢答新采覆盖 '+r.covered.length+' / '+r.issues.length+'</strong><p>'+esc(hint)+'</p></div>'+btn('tab:verify','核对原错题','secondary','arrow')+'</section>'
@@ -42,7 +43,8 @@ function fingerprint(v){
    v.sides.map(a=>'<div><b>'+a[0].side+'</b> '+esc(trackName(v,a[0].k==='a'?'first':'second'))+'<small>目标版本 '+esc(a[0].run?.target)+'</small></div>').join('')+
    '<small>线路 '+esc(p.mode)+' · 规则 '+esc(p.rules)+' · '+p.repeats+' 遍</small><small>线路摘要 '+esc(p.routeHash)+'</small><small>计划摘要 '+esc(p.signature)+'</small></div>'
 }
-const watch=c=>!c?'无对应题':status(c)+(c.run?.result?timeLink(c):'')
+const watch=c=>!c?'无对应题':status(c)+(c.run?.result?timeLink(c):'')+
+ '<small>'+esc((c.reused?'引用 · ':'')+(c.run?.id||'无投递'))+'</small>'
 function progress(report,filter){
  const all=transitions(report)
  const states=[...new Set(all.map(r=>r.state))]
@@ -66,29 +68,39 @@ export function verification(ctx){
  const source=base||v
  const chosen=lane(ctx),side=slot(ctx)
  const help='以同一用例版本、原声、遍次、线路与原判规则匹配。首选未重试的首轮汇总。只有新的投递才算覆盖。'
+ const checked=['checked','judged','accepted','uncertain'].map(key=>{
+  const metric=ctx.m[key+side]
+  return ratio(metric,metric.title+' '+metric.display)
+ }).join('')
+ const human='<div class="ix-under">'+checked+'</div>'+info('仅统计检查侧可核双轨中的需答轮次。人工待核既有意见，也仍需复核。未读到需答轮次时显示「—」。')
  const header='<section class="panel ix-box">'+summary('跨版本验证',help,app.trends?link('issues/'+v.job.id,'问题追踪','sets','text'):'')+
   '<div class="ix-fields"><label>选择较早基线<select id="ixPrior">'+(!base?option('','请选择基线',''):'')+
   list.map(b=>option(b.id,batchLabel(b),base?.job.id)).join('')+'</select></label>'+
   '<label>检查哪一侧<select id="ixLaneVersion">'+v.sides.map(a=>option(a[0].k,a[0].side+' 版',chosen)).join('')+'</select></label></div>'+
-  (ctx.referenceNote?info(ctx.referenceNote,'warn'):'')+
+  (ctx.referenceNote?info(ctx.referenceNote,'warn')+btn('rebase','重新匹配较早基线'):'')+
   (base?info((base.firstPass?'本次基线的每题、每遍、每路均有一次原始投递。':'手选基线。包含同版补测或来源待核时，仅供查证。')):'')+
-  '<details class="ix-details"><summary>实际变更及原始版本记录</summary>'+(base?fingerprint(base):'')+fingerprint(v)+'</details></section>'
+  '<details class="ix-details"><summary>实际变更及原始版本记录</summary>'+(base?fingerprint(base):'')+fingerprint(v)+'</details>'+human+'</section>'
  const templates='<section class="panel ix-box">'+summary('复用回归范围','创建草稿后仍需指定新版本并按原流程确认。仅原报告、人工意见或同版重试都不能自动关闭问题。')+
    '<div class="ix-under">'+btn('template:focus','重点复测','secondary','repeat')+btn('template:regular','日常检查')+btn('template:all','同批完整对照')+
    (app.regressionEnabled&&['COMPLETED','PARTIAL'].includes(source.job.status)?link('regression/new/job~'+source.job.id+'~'+side,'新建回归计划','repeat','text'):'')+
    link('sets','维护回归集','sets','text')+'</div>'+holdoutNote(v.job.cohort)+'</section>'
  if(!base)return header+info(list.length?'可从较早批次手选一份基线，核对变化。':'暂时没有同路、同题集、同遍数、同判据且独立采集的较早批次。首轮不宣称有提升。')+(ctx.referenceNote?'':templates)
- const r=assess(base,v,chosen)
+ const r=ctx.m['covered'+side].comparison
  const named=chosen==='a'?'first':'second'
- const states=[['issues','历史抢答',r.issues],['fresh','本次新采',r.rows.filter(x=>x.fresh)],['newly','新增抢答',r.newly],['untested','缺测或引用',r.rows.filter(x=>!x.fresh)],['all','全部',r.rows]]
+ const states=[['issues','历史抢答',r.issues],['uncovered','原抢答未覆盖',r.issues.filter(x=>!x.fresh)],['fixed','原抢答转按时',r.fixed],['review','新采待核或失败',r.covered.filter(x=>!x.valid)],['valid','共同可判',r.rows.filter(x=>x.valid)],['failure','执行失败',r.rows.filter(x=>x.to?.failed||x.from?.failed)],['fresh','全批新采',r.rows.filter(x=>x.fresh)],['newly','新增抢答',r.newly],['untested','缺测或引用',r.rows.filter(x=>!x.fresh)],['all','全部',r.rows]]
  const current=ctx.change?states.find(x=>x[0]===ctx.change)||['','',[]]:r.issues.length?states[0]:states.at(-1)
  const failures=r.rows.filter(x=>x.to?.failed).length,priorFailed=r.rows.filter(x=>x.from?.failed).length
- const title=side+' 版原抢答覆盖 '+r.covered.length+' / '+r.issues.length
+ const title=side+' 版原抢答覆盖 '+(r.issues.length?r.covered.length+' / '+r.issues.length:'— · 基线无抢答')
+ const evidence=[['covered','新投递覆盖'],['assessed','新采且可判'],['repaired','原抢答转按时']]
+ const audit='<div class="ix-checks">'+evidence.map(([k,name])=>{
+  const metric=ctx.m[k+side]
+  return '<div>'+ratio(metric,name+'　'+metric.display)+'<meter min="0" max="'+Math.max(1,metric.total)+'" value="'+metric.count+'" aria-label="'+name+'"></meter></div>'
+ }).join('')+'</div>'+info('三个数字都以原抢答题次为分母，点数字核对新旧投递。新投递可能执行失败，转按时只描述原判。未执行的题不计入失败。')
  const gates=r.blocks.length?info('不计算整体修复率。'+r.blocks.join('，')+'。','warn'):
   info(r.issues.length?'满足原始时序的比较条件，按时恢复 '+r.fixed.length+' / '+r.issues.length+'。仍需独立确认回答内容和漏答。':'基线未检出抢答，不能计算抢答修复率。')
  return header+'<section class="panel ix-box">'+summary(title,side+' 版 · '+compact(trackName(base,named))+' → '+compact(trackName(v,named)),link('insight/'+base.job.id+'/'+base.candidate+'?tab=overview&side='+chosen,'查基线','jobs','text'))+
-  gates+'<div class="ix-lineage">'+[['原题转按时',r.fixed.length+' 题次','issues'],['新增抢答',r.newly.length+' 题次','newly'],
-   ['执行失败',priorFailed+' → '+failures,'all'],['共同可判时序',r.rows.filter(x=>x.valid).length+' / '+r.rows.length,'all']].map(([title,value,k])=>'<button data-ix="change:'+k+'"><small>'+title+'</small><strong>'+value+'</strong></button>').join('')+'</div>'+
+  audit+gates+'<div class="ix-lineage">'+[['原抢答未覆盖',(r.issues.length-r.covered.length)+' 题次','uncovered'],['新增抢答',r.newly.length+' 题次','newly'],
+   ['执行失败 · 基线与本次',priorFailed+' 通 · '+failures+' 通','failure'],['共同可判时序',r.rows.filter(x=>x.valid).length+' / '+r.rows.length,'valid']].map(([title,value,k])=>'<button data-ix="change:'+k+'"><small>'+title+'</small><strong>'+value+'</strong></button>').join('')+'</div>'+
    '<p>同题、同轮且核对要点版本一致的人工有效回答 '+r.timing.n+' 对。'+(r.timing.n?'有效内容 P95 为 '+ms(r.timing.before)+' → '+ms(r.timing.after)+'。':'证据不足，暂不计算有效延迟变化。')+'</p>'+
    '<div class="ix-under">'+states.map(([key,name,rows])=>btn('change:'+key,name+' '+rows.length,key===current[0]?'selected':'ghost')).join('')+'</div>'+
    '<div class="ix-table"><table><thead><tr><th>题次</th><th>基线原判</th><th>本次原判</th><th>核实进度</th></tr></thead><tbody>'+

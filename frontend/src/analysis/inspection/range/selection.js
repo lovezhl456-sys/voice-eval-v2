@@ -6,7 +6,7 @@ export const slot=ctx=>lane(ctx)==='b'?ctx.view.candidate:'A'
 export const pairName=v=>v.job.paired?'A 对 '+v.candidate:'A 版'
 
 export function selection(v,m,key){
- if(key==='all')return {key,title:'全部原始记录',description:'按题次查看全部通话。没有新录音的记录保留原状态。',unit:'通',entries:v.calls.map(cell=>({cell,state:'hit'}))}
+ if(key==='all')return {key,title:'全部原始记录',description:'按题次查看全部通话。没有新录音的记录保留原状态。',unit:'通',count:v.calls.length,total:v.calls.length,display:String(v.calls.length),entries:v.calls.map(cell=>({cell,state:'hit'}))}
  return Object.hasOwn(m,key)?m[key]:null
 }
 export function pick(metric,filters){
@@ -27,19 +27,21 @@ export function rowKey({cell:c,turn},paired){
  const row=c.item.row
  return JSON.stringify([row.sample,row.round,paired?'pair':c.side,turn??null])
 }
-const revision=(cell,turn)=>[cell.run?.id,cell.run?.target,cell.run?.status,cell.official?.reused,cell.official?.change,
+const revision=(cell,turn)=>[cell.run?.id,cell.run?.target,cell.run?.status,cell.reused,cell.official?.change,cell.input,cell.origin,cell.official?.reason,
  cell.state?.stamp,cell.v,cell.current?.id,cell.turns.filter(t=>!turn||t.turn===turn).map(t=>
   [t.turn,t.last?.revision,t.rule?.revision,t.judge?.id,t.judge?.judge])]
 export function identity(ctx,metric,list){
  const v=ctx.view,p=v.job.plan
  return {
   version:JSON.stringify([v.job.id,v.candidate,p.signature,p.routeHash,p.rules,ctx.prior?.job.id,
-   ctx.prior?.job.plan.signature,slot(ctx),metric.key]),
+   ctx.prior?.job.plan.signature,metric.retry?ctx.first?.job.id:null,slot(ctx),metric.key]),
   rows:list.map(e=>{
    const c=e.cell
    const columns=metric.paired?c.item.cells:[c]
+   const before=e.before?(metric.retry?e.before.item.cells:[e.before]):[]
+   const now=metric.retry?c.item.cells:columns
    return [rowKey(e,metric.paired),c.n,JSON.stringify([c.item.row.fingerprint,c.item.group,e.state,e.value,e.reason,
-    ...columns.map(x=>revision(x,e.turn))])]
+    ...before.map(x=>revision(x,e.turn)),...now.map(x=>revision(x,e.turn))])]
   })
  }
 }

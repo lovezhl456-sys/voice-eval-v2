@@ -1,3 +1,4 @@
+import {origin,sourceNote,comparisonParams,backTo} from '../inspection/provenance/navigation.js'
 import {app,main,button,link,title,chip,esc,state,millis,routes} from '../../ui.js'
 import {headline} from '../inspection/data.js'
 import {holdoutNote} from '../../shared/holdout.js'
@@ -15,12 +16,13 @@ function metrics(name,m,job,slot){
 }
 function inspectionLink(r){
  if(!app.admin||r.scope!=='FIXED'||!r.rows.length)return ''
- const h=headline(r)
+ const h=headline(r),s=origin()
+ const route=s?.job===r.id&&s.candidate===r.candidate?backTo(s):'insight/'+r.id+'/'+(r.candidate||'B')
  const differences=r.paired?' · 行为退步 '+h.changed+' · 行为待核 '+(r.rows.length-h.compared):''
  const text=r.paired&&h.lost?'原规则 '+h.lost+' 项退步中有 '+h.errors+' 项来自执行失败。':''
  return '<section class="ix-notice"><div><strong>执行完成 '+h.firstPass+' / '+h.total+' · 失败 '+h.failed+
   differences+'</strong><p>'+text+(h.pending?'另有 '+h.pending+' 通待执行或缺测。':'')+'查看分母、实播录音、复核和同题变化。</p></div>'+
-  link('insight/'+r.id+'/'+(r.candidate||'B'),'评测分析','wave','primary')+'</section>'
+  link(route,'评测分析','wave','primary')+button('reportProof','本机核对 JSON','upload','ghost')+'</section>'
 }
 function showProgress(r){
  let message='后台正在执行，你可以离开页面，稍后从评测任务返回。'
@@ -57,7 +59,7 @@ function toolbar(r,{demo,live,canReuse,labeled,scope,running,enhanced}){
  if(!running&&!live){
   if(r.scope==='FIXED'&&r.paired&&plan.targets.length===2&&['COMPLETED','PARTIAL','INTERRUPTED','FAILED','CANCELLED'].includes(r.status))
    analysis.push(link('listen/'+id,'同题复听','ear'))
-  analysis.push(link('compare/'+id,'多路同题与验收','jobs'))
+  analysis.push(link('compare/'+id+comparisonParams(id,candidate),'多路同题与验收','jobs'))
   if(app.trends&&!demo)history.push(link('trends/job/'+id+'~'+(r.paired?candidate:'A'),'版本趋势','jobs'))
   history.push(link('calls/batch/'+id,'查看本批通话','ear'))
  }
@@ -101,7 +103,7 @@ export function renderOverview(r,context){
  const secondary=(!demo&&!live&&r.missing?.length?button('retryMissing','复测未完成项','repeat'):'')+(r.plan.basis?link('report/'+r.plan.basis,'查看原报告','back','text'):'')
  const notice=demo&&r.status==='PARTIAL'?'已保留模拟超时记录':r.notice
  const brief=routes[r.mode]+' · 计划 '+r.total+' 通 · '+(live?'自然来电单独归档':two?'按录音指纹、轮次配对':'基线已随任务保存')
- main.innerHTML=title(r.title,brief+(enhanced?' · '+(r.plan.rules||'规则未登记'):''),running?link('jobs','全部任务','jobs'):actionsHtml)+
+ main.innerHTML=title(r.title,brief+(enhanced?' · '+(r.plan.rules||'规则未登记'):''),running?link('jobs','全部任务','jobs'):actionsHtml)+sourceNote(r.id,'report',r.candidate)+
  (!enhanced&&more?'<div class="buttons gap">'+more+'</div>':'')+tips+variants+
  inspectionLink(r)+
  (running?showProgress(r):enhanced&&r.status==='COMPLETED'&&!secondary&&!notice?'':'<div class="buttons gap">'+(demo&&r.status==='PARTIAL'?chip('示例已完成','green'):state(r.status))+'<span class="small">'+esc(notice)+'</span>'+secondary+'</div>')+

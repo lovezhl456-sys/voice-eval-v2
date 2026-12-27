@@ -2,6 +2,7 @@ package cn.voicelab.web;
 
 import cn.voicelab.audio.AudioStore;
 import cn.voicelab.reports.Reports;
+import cn.voicelab.reports.inspection.InspectionView;
 import cn.voicelab.reports.ListeningEvidence;
 import cn.voicelab.jobs.*;
 import cn.voicelab.library.*;
@@ -48,7 +49,7 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.17.4");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.18.0");
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}
@@ -150,8 +151,11 @@ public class WorkbenchApi {
     @GetMapping("/jobs/page") public Object page(@RequestParam(defaultValue="ALL") String scope,
             @RequestParam(defaultValue="0") int offset){return feed.page(scope,offset,41);}
     @GetMapping("/jobs/{id}") public Object report(@PathVariable String id,
-            @RequestParam(defaultValue="B") String candidate,@RequestParam(defaultValue="false") boolean listening){
+            @RequestParam(defaultValue="B") String candidate,@RequestParam(defaultValue="false") boolean listening,
+            @RequestParam(defaultValue="") String inspection){
         var report=reports.report(id,candidate);
+        if(!listening&&"FIXED".equals(report.get("scope"))&&Set.of("first","current").contains(inspection))
+            return InspectionView.project(report,"first".equals(inspection));
         if(listening && "FIXED".equals(report.get("scope")) && "B".equals(candidate)){
             @SuppressWarnings("unchecked") var rows=(List<Reports.Row>)report.get("rows");
             report.put("listening",ListeningEvidence.read(listenDirectory,id,rows));

@@ -7,7 +7,7 @@ export function attemptList(f){
  return '<section class="panel ix-box">'+summary('同题每一次投递','按实际执行顺序列出。引用不重复计入，恢复的同版通话保留首次失败。')+
   '<div class="ix-table"><table><thead><tr><th>题次</th><th>首次</th><th>重试</th><th>处理结果</th></tr></thead><tbody>'+f.entries.slice().sort((a,b)=>b.retry.length-a.retry.length).map(e=>{
     const show=t=>t?link('trace/'+t.id,t.status==='DONE'?'完成':'失败','wave','text'):'—'
-    return '<tr><td>'+title(e.cell)+'</td><td>'+show(e.first)+'</td><td>'+e.retry.map(show).join(' · ')+'</td><td>'+(!e.first?'本链无实测':e.restored?'同版恢复':e.first.status==='FAILED'?'仍失败':'完成')+'</td></tr>'
+    return '<tr><td>'+title(e.cell)+'</td><td>'+show(e.first)+'</td><td>'+e.retry.map(show).join(' · ')+'</td><td>'+(!e.first?'本链无实测':e.restored?'同版恢复':e.latest.status==='FAILED'?e.retry.length?'重试后仍失败':'失败，未重试':'完成')+'</td></tr>'
   }).join('')+'</tbody></table></div></section>'
 }
 export function diagnosticList(v,filter=''){

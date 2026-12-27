@@ -41,7 +41,7 @@ export function controls(ctx){
  const blocked=!!r.delta||!r.items.length
  host.querySelector('#ixCount').textContent='当前 '+r.items.length+' '+r.metric.unit+' · 去重后 '+r.samples.length+' 题'+
   (r.last>1?' · 第 '+r.page+' / '+r.last+' 页':'')
- for(const name of ['download','draft'])host.querySelector('[data-ix="'+name+'"]').disabled=blocked
+ for(const name of ['download','proof','draft'])host.querySelector('[data-ix="'+name+'"]').disabled=blocked
  host.querySelector('[data-ix^="page:"]').disabled=r.page===1
  host.querySelectorAll('[data-ix^="page:"]')[1].disabled=r.page===r.last
  host.querySelector('.ix-scope-alert')?.remove()

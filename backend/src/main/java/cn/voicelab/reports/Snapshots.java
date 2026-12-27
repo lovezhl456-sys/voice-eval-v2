@@ -18,7 +18,7 @@ public class Snapshots {
     public List<Map<String,Object>> list(String kind){
         return db.queryForList("""
             SELECT id,kind,title,DATE_FORMAT(created,'%Y-%m-%dT%H:%i:%sZ') created
-            FROM vl_snapshot WHERE kind=? ORDER BY created DESC
+            FROM vl_snapshot WHERE kind=? ORDER BY vl_snapshot.created DESC,vl_snapshot.id DESC
             """,kind);
     }
     public com.fasterxml.jackson.databind.JsonNode get(String kind,String id){

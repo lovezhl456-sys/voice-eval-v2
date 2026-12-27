@@ -120,3 +120,8 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 
 - `labeling/queue` 只比较原轨坐标和机器版本。`labeling/semantic` 从已核时序的转题预览提取选区，`answers/semantics` 管理候选、授权回执及核准。仅在确认后向 `answer-worker/label_draft.py` 提交客户转写字符串列表。不得携带音轨、题名、预期、历史判据或对侧信息。
 - 正式用例遵循 `LabelCases` 的留出、签名和争议保护。实答题复用 `InspectionReviews` 要点修订，禁止替人背书、覆写旧版本、重启时重新外发。工作台入口在 `frontend/src/labeling/semantic`。见[操作与口径](docs/semantic-labeling.md)和[验证入口](CONTRIBUTING.md)。
+
+## V9.18 版本与证据
+
+- `reports/inspection` 按完整报告投影分析数据。投递来源、原判与独立输入组复用原报告和原始投递，禁止按题名或当前选择推断历史版本。`answers/inspection` 负责实播核验与人工修订。证据快照和正式验收独立保存。
+- `analysis/inspection/provenance` 维护跨页来源、首轮定位、历史证据一致性及本机核对文件。统计定义和清单使用 `metrics.js` 与 `range`。原报告与对比页只依赖来源和导出模块，不能反向依赖分析页入口。新浏览器测试登记在集成脚本，见[验证入口](CONTRIBUTING.md)。

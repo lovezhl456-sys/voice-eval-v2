@@ -81,11 +81,11 @@ export async function timing(section,rev){
  if(!rows||rev!==app.revision)return
  const list=rows.flatMap(r=>r.versions)
  const stats=Object.entries(checks).map(([k,[name,match]])=>`<button type="button" data-filter="${k}" aria-pressed="${k==='all'}">
-  <span>${name}</span><b>${list.filter(match).length}</b></button>`).join('')
- $('#tvBody').innerHTML=`<section class="tvStats" aria-label="按通话筛选">${stats}</section>
+  <span>${k==='all'?(partial?'本段全部':'全批全部'):name}</span><span><b>${list.filter(match).length}</b> 通</span></button>`).join('')
+ $('#tvBody').innerHTML=`<section class="tvStats" aria-label="筛选前的通话统计">${stats}</section>
  <div class="tvLegend"><span id="tvScope" role="status"></span>
  <button id="tvClear" class="text" type="button" hidden>清空筛选</button>
- <span>「结论变化」对照原判和复算</span>
+ <span>上方按通统计，筛选前共 ${list.length} 通　·　结论变化对照原判和复算</span>
  ${paired?`<label>A → ${slot} 复核结果<select id="tvPair" aria-label="按两版时序表现筛选"></select></label>`:''}</div>
  <div class="tvWork">
   <section class="tvQueue panel">

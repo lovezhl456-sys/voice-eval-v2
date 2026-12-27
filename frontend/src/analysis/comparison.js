@@ -1,3 +1,5 @@
+import {origin,sourceNote,sourceParams,viaReport,comparisonParams} from './inspection/provenance/navigation.js'
+import {matrixProof} from './inspection/provenance/exports.js'
 import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,reset,api,busy,rows,millis,date,modes} from '../ui.js'
 import {decisionPanel,scopeBadge} from './decision/index.js'
 import {timingScatter,bindScatter} from './decision/scatter.js'
@@ -78,16 +80,29 @@ export async function compare(id,rev,section){
  originalNumbers=new Map(app.samples.map(s=>[s.id,s.originalNo]))
  const memory=window.history.state?.voiceComparison
  restoring=memory?.path===location.hash?memory:null
- if((!restoring&&location.hash.endsWith('?scope=local'))||(restoring?.request&&!frozen&&
+ if((!restoring&&new URLSearchParams(location.hash.split('?')[1]).get('scope')==='local')||(restoring?.request&&!frozen&&
    !restoring.request.lines.every(x=>lookup(x.job)?.slots[x.slot]))){
   main.innerHTML=empty('原对比条件不可用','本标签页缺少原筛选或部分对比版本已不可用。请回原标签页核对，或重新选择。',link('compare','重新选择版本'))
   return
  }
  if(source)restoring={...restoring,request:source.request}
  saved=auto?'automatic':!!frozen
+ const entry=origin()?(viaReport()||origin()):null
+ if(entry&&!frozen&&(!lookup(id)||entry.job!==id)){
+  main.innerHTML=empty('来源批次不可用','无法核对原批次，未自动选择其他报告。',link('compare','重新选择版本'))
+  return
+ }
  chosen=defaultLines(original)
+ if(entry&&!restoring&&!frozen&&origin().paired!==false){
+  const index=chosen.findIndex(([job,k])=>job===id&&k===entry.candidate)
+  if(index<1){
+   main.innerHTML=empty('来源候选列不可用','原批次中的候选版本不存在或尚未完成。',link('compare','重新选择版本'))
+   return
+  }
+  restoring={candidate:index}
+ }
  main.innerHTML=title('版本对比与验收','按原始输入指纹和重复轮次配对，可直接比较已有批次，不会发起新的模型调用。',(auto?link('regression/run/'+auto[1]+'~'+auto[2],'返回回归报告','back'):'')+(app.trends?link('trends','版本趋势','jobs'):'')+link('calls','通话记录','ear'))+
- (source?recheckNote(source):'')+
+ sourceNote(id,'compare',entry?.candidate)+(source?recheckNote(source):'')+
  (original?`<details class="panel pad" ${frozen||source?'':'open'}><summary>选择 2 至 5 个版本</summary><form id="analyse"><div id="versions" class="stack gap"></div>
  <div class="buttons gap"><button id="addVersion" type="button" data-act="compareAdd">增加版本</button>${button('wholeBatch','并列首批所有版本')}</div>
  <label id="compareRange" hidden>原基线与复测的比较范围<select name="range">${options({FOLLOWUP:'按本次复测的题目和遍次',ALL:'完整并集，未复测项按缺测处理'})}</select></label>
@@ -208,7 +223,7 @@ function render(before){
  const policy=hearingModes[result.gate.hearingPolicy]||'历史快照仅供查看'
  $('#matrix').innerHTML=`<section class="panel pad">
  <div class="spread"><h2>${saved==='automatic'?'自动回归报告':saved?'验收快照':'同题报告'} · ${result.rows.length} 个题次${distinct}</h2>
- <fieldset class="buttons matrixTools">${saved?'':button('freezeCompare','保存验收快照','sets','primary')}${button('exportMatrix:html','全批脱敏报告','archive')+button('exportMatrix:csv','筛选明细 CSV')+button('exportMatrix:json','筛选明细 JSON')}</fieldset></div>
+ <fieldset class="buttons matrixTools">${saved?'':button('freezeCompare','保存验收快照','sets','primary')}${button('exportMatrix:html','全批脱敏报告','archive')+button('exportMatrix:csv','筛选明细 CSV')+button('exportMatrix:json','筛选明细 JSON')+(app.admin?button('exportMatrix:local','本机核对 JSON'):'')}</fieldset></div>
  ${saved==='automatic'?'<p class="hint">这是生成当时的报告。需要正式验收时，请展开上方设置，重新生成并核对最新听评后保存快照。</p>':''}
  ${changes(before)}
  ${updated?'<p class="hint" id="matrixUpdate" role="alert">离开期间报告依据已变化。请核对重新计算的清单，确认后才能导出、保存或复测。'+button('acceptMatrix','采用最新清单')+'</p>':''}
@@ -251,7 +266,7 @@ function render(before){
  </tbody></table></div>
  <details class="gap"><summary>本次验收条件及版本信息</summary><p>${Object.entries(result.gate).filter(([k])=>thresholds[k]).map(([k,v])=>thresholds[k][0]+' '+(v??'未启用')).join(' · ')}</p>
  ${c.map((v,i)=>`<p>${letters[i]} · ${esc(v.line.job)} / ${esc(v.line.slot)} · 线路指纹 ${esc(v.route.slice(0,12))}</p>`).join('')}
- <p>相同原声、顺序、间隔、模式、指令与编码按一个独立输入取最差结果。修改预期文字不会增加样本数。严重错误始终阻断。题组切换会重新计算。完整脱敏报告可离线打开，包含所有题次。CSV 与 JSON 的明细使用下方筛选，保留所有版本。旧报告未提供的指标不用于放行。费用只认目标主动上报的增量。阶段耗时为已成功返回的 HTTP 请求按通取均值再平均。JVM 堆按 500 ms 采样，不含外部模型进程。</p></details>
+ <p>相同原声、顺序、间隔、模式、指令与编码按一个独立输入取最差结果。修改预期文字不会增加样本数。严重错误始终阻断。题组切换会重新计算。完整脱敏报告可离线打开，包含所有题次。CSV 与 JSON 只列筛选题次和所选列。本机核对 JSON 包含指纹、投递与版本标识。旧报告未提供的指标不用于放行。费用只认目标主动上报的增量。阶段耗时为已成功返回的 HTTP 请求按通取均值再平均。JVM 堆按 500 ms 采样，不含外部模型进程。</p></details>
  </section>${focusControls(result,candidate,filter,needle)}`
  bindScatter($('#matrix'),i=>actions.isolate(i+'-'))
  if($('#suiteFilter'))$('#suiteFilter').onchange=e=>{const next={...query,suite:e.target.value};busy(null,()=>renderQuery(next))}
@@ -304,7 +319,10 @@ function draw(){
   (list.length>40?group('第 '+(page+1)+' / '+Math.ceil(list.length/40)+' 页',(page?button('matrixPage:prev','上一页'):'')+(list.length>start+40?button('matrixPage:next','下一页'):'')):''):
   empty('没有匹配的题次','这组筛选不会改变上方结论。',button('clearMatrix','查看全部题次'))
  if(!dirty&&!needsCheck){
-  const path=location.hash.split('?')[0]+(filter||needle||candidate||page||custom?'?scope=local':'')
+  const from=viaReport()
+  const params=new URLSearchParams(from?comparisonParams(from.job,from.candidate):sourceParams())
+  if(filter||needle||candidate||page||custom)params.set('scope','local')
+  const path=location.hash.split('?')[0]+(params.size?'?'+params:'')
   const voiceComparison={path,request:query,revision:result.revision,filter,needle,candidate,page,custom}
   window.history.replaceState({...window.history.state,voiceComparison},'',path)
  }
@@ -355,5 +373,6 @@ actions.freezeCompare=async()=>{
 }
 actions.exportMatrix=type=>{
  requireFresh()
+ if(type==='local'&&app.admin)return matrixProof(result,selected(),candidate,saved,filter,!!needle)
  exportReport(type,result,saved,selected(),candidate)
 }

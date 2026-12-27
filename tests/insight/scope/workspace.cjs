@@ -21,10 +21,20 @@ async function workspace(size,repeats){
   if(api==='inspections/read')return body.ids.map(data.state)
   if(api==='inspections/snapshot/preview'){
    previews.push(body)
-   const side=job=>({job,slot:body.slot,versions:{},count:{},calls:[]})
-   return {revision:'fixed',current:side(body.job),baseline:body.baseline?side(body.baseline):null}
+   const side=job=>{
+    const sample=data.job(job,body.candidate)
+    const take=(t,k,i)=>({run:t.id,target:t.target,version:sample.names[t.target],status:t.status,source:job,
+     verdict:t.result.verdict,reading:{...sample.scopeAnalysis.columns[k].items[i],input:null}})
+    const calls=sample.rows.map((r,i)=>{
+     const run=body.slot==='A'?r.a:r.b
+     return {number:i+1,sample:r.sample,round:r.round,fingerprint:r.fingerprint,run:run.id,target:run.target,status:run.status,imported:false,proof:data.state(run.id),
+      pair:{a:take(r.a,0,i),candidate:take(r.b,1,i),original:r.change}}
+    })
+    return {job,slot:body.slot,plan:sample.plan.signature,path:sample.plan.routeHash,rules:sample.plan.rules,versions:{},count:{},calls}
+   }
+   return {schema:2,scope:body,revision:'fixed',current:side(body.job),baseline:body.baseline?side(body.baseline):null}
   }
-  if(api==='inspections/snapshots')return ['A','B','C'].map(slot=>({title:'已存'+slot,id:'old-'+slot,slot,created:0}))
+  if(api==='inspections/snapshots')return ['A','B','C'].map(slot=>({job:'now',candidate:'C',baseline:'base',title:'已存'+slot,id:'old-'+slot,slot,created:0}))
   if(api.startsWith('jobs/'))return data.job(api.slice(5),args.get('candidate')||'B')
   if(api.startsWith('calls/'))return {id:api.slice(6),job:'now',slot:'B',systemName:'合成版本',title:'定位练习',result:{verdict:'TIMELY',events:[],turns:[]}}
   if(api==='plan/coverage')return {plain:size,prompted:size,languages:{},recordedWires:{},deliveredWires:{}}

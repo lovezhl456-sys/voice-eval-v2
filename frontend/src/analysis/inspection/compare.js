@@ -19,7 +19,7 @@ export function familyStats(view){
  const entries=view.calls.map(cell=>{
   const attempts=cell.attempts.filter(t=>family.has(t.job))
   const [first,...retry]=attempts
-  return {cell,attempts,first,retry,restored:first?.status==='FAILED'&&retry.some(t=>t.status==='DONE')}
+  return {cell,attempts,first,retry,latest:attempts.at(-1),restored:first?.status==='FAILED'&&retry.at(-1)?.status==='DONE'}
  })
  return {chain,entries,first:entries.filter(e=>e.first),retried:entries.filter(e=>e.retry.length),restored:entries.filter(e=>e.restored),
   incomplete:history.truncated||!!chain.at(-1)?.parent||!!job.plan.basis}
@@ -53,7 +53,7 @@ export function firstComplete(history,id,options){
    jobs.add(step.id)
    for(const a of attempts.get(step.id)||[]){
     const k=JSON.stringify([a.sample,a.round,a.slot])
-    if(seen.has(k)||!item.targets.includes(a.target)){valid=false;break}
+    if(seen.has(k)||item.targets[a.slot.charCodeAt(0)-65]!==a.target){valid=false;break}
     seen.add(k)
    }
    if(step.parent&&!byId.has(step.parent))valid=false
@@ -66,7 +66,7 @@ export function firstComplete(history,id,options){
 const change=(a,b)=>{
  if(!a?.run||!b?.run)return '无配对'
  if(!recorded(b.run))return '未覆盖'
- if(b.run.id===a.run.id||b.official?.reused)return '沿用旧结果'
+ if(b.run.id===a.run.id||b.reused||b.official?.reused)return '沿用旧结果'
  if(a.failed)return b.failed?'仍执行失败':'执行恢复，行为待核'
  if(b.failed)return '新增执行失败'
  if(!a.known||!b.known)return '待核'
@@ -89,7 +89,7 @@ export function assess(base,now,side='a'){
   const from=prev.get(id)?.cells[s],to=current.get(id)?.cells[s]
   const both=from&&to
   const status=change(from,to)
-  const fresh=both&&recorded(to.run)&&from.run?.id!==to.run.id&&!to.official?.reused
+  const fresh=both&&recorded(to.run)&&from.run?.id!==to.run.id&&!to.reused&&!to.official?.reused
   const valid=!!(fresh&&from.known&&to.known)
   const pairs=[]
   if(valid)for(const old of from.turns){
@@ -101,7 +101,7 @@ export function assess(base,now,side='a'){
   return {from,to,status,fresh,valid,pairs}
  })
  const issues=rows.filter(r=>r.from?.early)
- const covered=issues.filter(r=>r.fresh),fixed=issues.filter(r=>r.status==='抢答转按时')
+ const covered=issues.filter(r=>r.fresh),judged=covered.filter(r=>r.valid),fixed=judged.filter(r=>r.status==='抢答转按时')
  const changed=extract(base,s).length===1&&extract(now,s).length===1&&!exact(base,now,s)
  const controlled=!job.paired&&!p.paired||job.paired&&p.paired&&exact(base,now,peer)
  const blocks=[]
@@ -118,7 +118,7 @@ export function assess(base,now,side='a'){
  if(rows.some(r=>!r.valid))blocks.push('部分时序证据不足')
  const pairs=rows.flatMap(r=>r.pairs)
  const timing={n:pairs.length,before:quant(pairs.map(p=>p.a),.95),after:quant(pairs.map(p=>p.b),.95)}
- return {base,now,side,rows,issues,covered,fixed,newly:rows.filter(r=>r.status==='新增抢答'),changed,controlled,
+ return {base,now,side,rows,issues,covered,judged,fixed,newly:rows.filter(r=>r.status==='新增抢答'),changed,controlled,
    blocks,timing,rate:blocks.length||!issues.length?null:Math.round(100*fixed.length/issues.length)}
 }
 

@@ -60,7 +60,7 @@ export function diagnosis(c){
  if(longest&&longest.duration>=800)mark(longest.label+' '+longest.duration+' ms',longest.stage,
   (longest.unbound?'未标明同一轮，不能认定为阶段耗时。':'本通可核对的较长区间。')+longest.events+'。','只比较同一时钟下的事件。阶段可能并行，不可相加或直接定责。',longest.ms,longest.unbound?'相邻事件':'阶段定位',longest.duration)
  for(const t of c.turns){
-  const v=t.h||t.m
+  const v=t.h||(t.m?.guarded?null:t.m)
   if(!v)continue
   if(v.ratings.subject==='NO'||v.ratings.intent==='NO'||v.outcome==='OFF_TOPIC')mark('回答对象或意图不符','语义','第 '+t.turn+' 轮复核有疑点。','先听原声与实播，再查识别、上下文和回答。仅靠复核转写无法定位内部模型。',t.voiceMs,t.h?'人工意见':'模型建议')
   if(v.ratings.conditions==='NO'||v.ratings.correction==='NO'||v.outcome==='PARTIAL')mark('条件或改口遗漏','语义','第 '+t.turn+' 轮有部分要求未得到回应。','核对续说、改口及回答是否录全。',t.voiceMs,t.h?'人工意见':'模型建议')

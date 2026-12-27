@@ -1,10 +1,11 @@
 import {api,app} from '../../ui.js'
-import {analyze,recorded} from './data.js'
+import {analyze,recorded,key} from './data.js'
+import {firstReport} from './provenance/retry.js'
 import {reference} from './verification.js'
 
 const historyFor=id=>api('inspections/history?job='+encodeURIComponent(id||''))
-const jobFor=async(id,vs)=>{
- const job=await api('jobs/'+encodeURIComponent(id)+'?candidate='+encodeURIComponent(vs))
+const jobFor=async(id,vs,first=false)=>{
+ const job=await api('jobs/'+encodeURIComponent(id)+'?candidate='+encodeURIComponent(vs)+'&inspection='+(first?'first':'current'))
  if(job.id!==id||job.paired&&job.candidate!==vs)throw Error('批次或对照列与请求不一致，请重新选择。')
  return job
 }
@@ -34,19 +35,25 @@ export async function loadView(ctx,id,vs,chosen){
  if(job.scope!=='FIXED'||!job.rows.length)throw Error('评测分析只支持已有用例的固定题集。')
  let context=new Map()
  const early=analyze(job,context,app.samples,history)
+ if(ctx.alive())ctx.showReport?.(early)
  const baseline=async()=>{
   const ref=await reference(early,chosen,historyFor)
   if(!ref.id||!ctx.alive())return
   const base=await jobFor(ref.id,vs)
   if(!ctx.alive())return
+  if(base.plan.rules!==job.plan.rules||base.plan.routeHash!==job.plan.routeHash||base.mode!==job.mode||
+     base.paired!==job.paired||base.rows.length!==job.rows.length||base.rows.some((r,i)=>key(r)!==key(job.rows[i])))
+   throw Error('实际投递的题目指纹、顺序、遍次、线路或判据不一致。')
   const prior=new Map()
   // 历史批次仅回读已有证据，不自动重做历史分析。
   await read(codes(base),false,prior,ctx.alive)
   return {...analyze(base,prior,app.samples,ref.history),firstPass:ref.firstPass}
  }
+ const initial=firstReport(early,jobFor,app.samples).catch(e=>{ctx.retryNote='首轮汇总暂不可核对。'+e.message})
  const old=baseline().catch(e=>{ctx.referenceNote='基线暂不可比较。'+e.message})
  await read(codes(job),true,context,ctx.alive)
  ctx.prior=await old
+ ctx.first=await initial
  if(!ctx.alive())return
  ctx.view=analyze(job,context,app.samples,history)
  let queue=Promise.resolve()

@@ -63,7 +63,7 @@ public class BatchSource {
             SELECT id,title,scope,mode,plan->>'$.basis' basis,plan->>'$.basisSlot' basis_slot,status,
               plan->'$.targets' targets,DATE_FORMAT(created,'%Y-%m-%dT%H:%i:%sZ') created FROM vl_job
             WHERE scope IN ('DEMO','FIXED') AND status NOT IN ('QUEUED','RUNNING','STOPPING','PAUSED','PAUSING')
-            ORDER BY created DESC,id DESC
+            ORDER BY vl_job.created DESC,vl_job.id DESC
             """,rs->{
             var labels=new LinkedHashMap<String,String>();
             String basis=Objects.toString(rs.getString("basis"),"");

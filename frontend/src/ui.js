@@ -53,6 +53,9 @@ modal.addEventListener('close',()=>{
  modal.replaceChildren()
  const control=returnFocus
  returnFocus=null
+ // close 事件晚于原生焦点恢复。用户已移到新题或新控件时，不抢回旧按钮。
+ const active=document.activeElement
+ if(active&&active!==document.body&&active!==document.documentElement)return
  if(control?.isConnected&&!main.inert&&!control.disabled)control.focus({preventScroll:true})
 })
 export function fail(e){

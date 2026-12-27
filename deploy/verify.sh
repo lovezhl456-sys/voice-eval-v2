@@ -19,6 +19,7 @@ node tests/answers/review-queues.mjs
 node tests/answers/report-insights.mjs
 node tests/insight/metrics.mjs
 node tests/insight/scope/selection.mjs
+node tests/insight/scope/evidence.mjs
 node tests/coverage.mjs
 node tests/trace.mjs
 node tests/listening.mjs

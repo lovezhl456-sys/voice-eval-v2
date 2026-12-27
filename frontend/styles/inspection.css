@@ -157,3 +157,31 @@ dialog.ix-queue {width:min(730px,92vw)}
 #ixCount{margin-left:auto;font-size:14px;font-weight:650;color:var(--accent)}
 .ix-ledger .ix-table td:last-child{min-width:150px}
 .ix-ledger .ix-table td:last-child .text{font-size:13px;padding:4px 6px;min-height:30px}
+
+/* 来源范围与逐项依据共用原评测工作台配色。 */
+.ix-proof-scope{margin:5px 0 8px;border-radius:9px;background:var(--soft);padding:9px 14px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.ix-proof-scope summary{cursor:pointer;color:var(--sub)}
+.ix-proof-scope summary b,.ix-proof-scope summary span,.ix-row-proof summary{color:var(--accent)}
+.ix-proof-scope[open] summary{margin-bottom:12px}
+.ix .ix-row-proof{font-size:12px;max-width:270px;white-space:normal;overflow-wrap:anywhere;margin-top:5px}
+.ix .ix-row-proof summary{cursor:pointer}
+.ix .ix-row-proof small{overflow-wrap:anywhere;white-space:normal}
+.ix-origin{display:flex;align-items:center;gap:18px;justify-content:space-between;border-left:4px solid var(--brand);font-size:14px;margin:0 0 14px}
+.ix-origin p{margin:6px 0 0;color:var(--sub)}
+.ix-origin a{flex:none}
+.ix-checks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ix-checks>div{background:var(--soft);padding:10px 16px;border-radius:10px}
+.ix-checks meter{width:100%;height:11px;display:block;margin:4px 0}
+.ix-checks meter::-webkit-meter-optimum-value{background:var(--brand)}
+.ix-checks meter::-webkit-meter-bar{background:var(--line);border:0}
+.ix-saved {gap:16px;padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.ix-saved>div{flex:1}
+.ix-saved p{margin:6px 0;font-size:13px}
+.ix-saved small{color:var(--sub)}
+.ix-dialog .ix-table small{white-space:normal;overflow-wrap:anywhere;min-width:9em}
+.ix-dialog #ixSaveProof{margin-top:14px}
+.ix-recovery{padding:0 0 12px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.ix-recovery>div{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap}
+.ix-recovery small{display:block;margin-top:4px;color:var(--sub);line-height:1.6}
+
+.ix-saved-versions{display:block;line-height:1.6;margin-block:4px}

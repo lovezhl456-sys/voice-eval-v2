@@ -12,9 +12,10 @@ public final class InspectionArchive {
     public InspectionArchive(InspectionBoard board){this.board=board;}
     public record Turn(int turn,boolean required,Integer endMs,Integer voiceMs,Integer lastMs,Integer labelEndMs,boolean uncertain,boolean tailRisk,
                        int rubric,String rubricHash,int revision,String decision,String playback,Map<String,String> ratings,
-                       Integer usefulMs,Integer keyMs,String model,String judge,String machine){}
+                       Integer usefulMs,Integer keyMs,String model,String judge,String machine,
+                       int lastReview,boolean guarded,String localTask,String judgeTask){}
     public record Entry(String source,String stamp,String type,String reader,List<Turn> turns,boolean running,
-                        long knownNanoUsd,int costUnknown){}
+                        long knownNanoUsd,int costUnknown,String missing){}
     static Entry extract(InspectionBoard.State row){
         var local=row.tasks().stream().filter(t->t.local()!=null).findFirst().orElse(null);
         boolean busy=false;long cost=0;int unpriced=0;
@@ -35,7 +36,8 @@ public final class InspectionArchive {
             int i=t.turn();
             var rubric=row.rubrics().stream().filter(p->p.turn()==i).findFirst().orElse(null);
             int ver=rubric==null?0:rubric.revision();
-            var human=row.opinions().stream().filter(p->p.turn()==i&&p.value().rubricVersion()==ver).findFirst().orElse(null);
+            var last=row.opinions().stream().filter(p->p.turn()==i).findFirst().orElse(null);
+            var human=last!=null&&last.value().rubricVersion()==ver?last:null;
             var judge=row.tasks().stream().filter(a->local!=null&&a.turn()==i&&a.source().equals(local.id())&&a.result()!=null)
                     .findFirst().orElse(null);
             var h=human==null?null:human.value();
@@ -43,9 +45,11 @@ public final class InspectionArchive {
                     rubric==null?"":Json.digest(rubric.value()),human==null?0:human.revision(),
                     h==null?"":h.outcome(),h==null?"":h.playback(),h==null?Map.of():new TreeMap<>(h.ratings()),
                     h==null?null:h.usefulMs(),h==null?null:h.keyMs(),judge==null?"":judge.result().model(),
-                    judge==null?"":judge.judge(),judge==null?"":judge.result().evidence().outcome()));
+                    judge==null?"":judge.judge(),judge==null?"":judge.result().evidence().outcome(),
+                    last==null?0:last.revision(),judge!=null&&judge.result().evidence().guarded(),
+                    local==null?"":local.id(),judge==null?"":judge.id()));
         }
-        return new Entry(row.job(),row.stamp(),row.type(),local==null?"":local.reader(),List.copyOf(turns),busy,cost,unpriced);
+        return new Entry(row.job(),row.stamp(),row.type(),local==null?"":local.reader(),List.copyOf(turns),busy,cost,unpriced,row.note());
     }
     public Map<String,Entry> collect(List<String> runs){
         var list=runs.stream().distinct().toList();

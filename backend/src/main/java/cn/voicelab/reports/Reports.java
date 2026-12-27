@@ -120,6 +120,22 @@ public class Reports {
         return names;
     }
 
+    // 冻结时直接投影报告的逐项判定与独立输入分组，不再用原判或题目数推算行为分母。
+    public record Reading(String id,boolean reused,String change,String reason,Integer input){}
+    public static List<Reading> readings(Map<String,Object> report,int index){
+        var scope=(DecisionScope.Scope)report.get("scopeAnalysis");
+        var column=scope.columns().get(index);
+        var group=new Integer[column.items().size()];
+        int n=0;
+        for(var input:column.stability()){
+            n++;
+            for(var trial:input.trials())for(int row:trial.rows())group[row]=n;
+        }
+        var out=new ArrayList<Reading>();
+        for(var item:column.items())out.add(new Reading(item.id(),item.reused(),item.change(),item.reason(),group[out.size()]));
+        return List.copyOf(out);
+    }
+
     // 首页沿用报告的可比性判据，只返回候选列的计数。
     public record Counts(int compared,int regressed,int fixed,int unjudged){}
     public record Brief(String id,String title,String scope,int count,boolean paired,long failed,Counts column){}

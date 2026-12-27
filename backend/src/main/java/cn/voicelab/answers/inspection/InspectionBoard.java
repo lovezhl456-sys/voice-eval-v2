@@ -37,6 +37,7 @@ public class InspectionBoard {
         var results=new ArrayList<State>();
         var opinions=reviews.marks(inputs,request.detail());
         var rubrics=reviews.rubrics(inputs,request.detail());
+        var clips=new InspectionSource.ClipReader();
         for(String id:request.ids()){
             var x=inputs.get(id);
             var tasks=all.getOrDefault(id,List.of());
@@ -48,7 +49,7 @@ public class InspectionBoard {
                 Local saved=cached.get();
                 scan=new SpokenTrack.Scan(saved.quality(),saved.turns().stream().map(Turn::slice).toList());
             }else if(request.measure()||request.detail()){
-                try{scan=SpokenTrack.scan(x,src.tracks(x));}
+                try{scan=SpokenTrack.scan(x,src.tracks(x,clips));}
                 catch(Problem e){note=e.getMessage();tasks=List.of();}
             }
             boolean ok=x.eligible()&&note.isEmpty();
