@@ -8,10 +8,11 @@ import socket
 import time
 
 import verdict
+import semantic
 
 WORKFLOW = "eval.judge.gpt"
 PROVIDER = "openai"
-MODEL = "gpt-5.4-mini-2026-03-17"
+MODEL = "gpt-6.3-astra"
 ENDPOINT = "/v1/chat/completions"
 
 
@@ -96,7 +97,7 @@ class Engine:
                 raise ValueError("请配置指定的 GPT 复核工作流")
             if trusted(self.config) != info:
                 raise ValueError("复核配置已改动，请重新核对")
-            versions = [hashlib.sha256(cfg).hexdigest(), digest(Path(__file__)), digest(Path(verdict.__file__))]
+            versions = [hashlib.sha256(cfg).hexdigest(), digest(Path(__file__)), digest(Path(verdict.__file__)), digest(Path(semantic.__file__))]
             self.revision = hashlib.sha256("/".join(versions).encode()).hexdigest()
             self.identity = info
         self.version = binding(self.exchange(cancel))
@@ -106,6 +107,9 @@ class Engine:
         revision = self.current(cancel)
         if req == {"op": "profile"}:
             return {"revision": revision}
+        if isinstance(req, dict) and req.get("op") == "semantic" and req.get("revision") == revision:
+            result = semantic.judge(req, lambda data: self.exchange(cancel, data), MODEL)
+            return dict(**result, revision=revision)
         if (not isinstance(req, dict) or set(req) != {"op", "question", "answer", "cut", "revision", "code", "more"}
                 or req["op"] not in ("check", "topic") or req["revision"] != revision
                 or not isinstance(req["more"], bool)):

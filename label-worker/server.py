@@ -70,8 +70,16 @@ def process(conn, config, batch):
         if req == {"op": "profiles"} and a == b == 0:
             send(batch.profiles(config))
             return True
+        if req == {"op": "spoken-profile"} and a == b == 0:
+            from spoken import revision
+            send(dict(revision=revision(batch.profiles(config))))
+            return True
+        spoken = req.get("op") == "spoken"
         asr = req.get("op") == "recognize"
-        if asr:
+        if spoken:
+            from spoken import validate, transcribe
+            validate(req, a, b)
+        elif asr:
             from recognition import validate, recognize
             validate(req, a, b)
         elif "op" in req or not 640 <= a <= 48000000 or a % 2 or b not in (0, a):
@@ -85,6 +93,10 @@ def process(conn, config, batch):
                 raise EOFError
             return np.frombuffer(data, "<i2").astype("float32") / 32768
         main = take(a)
+        if spoken:
+            engine = batch.obtain(config, group, req["lang"], recognition_only=True)
+            send(transcribe(engine, req, main))
+            return req["more"]
         if asr:
             engine = batch.obtain(config, group, req["lang"], recognition_only=True)
             result = recognize(engine, req, main)

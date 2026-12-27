@@ -5,7 +5,7 @@ package cn.voicelab.answers;
 public record Signal(String state,int peak,Integer firstMs,Integer lastMs,int activeMs,Integer tailMs,
                      Integer gapAtMs,Integer maxGapMs,Integer firstSecondActiveMs) {
     static final int FRAME=320;
-    static Signal of(short[] pcm){
+    public static Signal of(short[] pcm){
         int frames=(pcm.length+FRAME-1)/FRAME;
         boolean[] voice=new boolean[frames];
         int peak=0;

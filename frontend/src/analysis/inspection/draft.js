@@ -1,0 +1,39 @@
+import {go,app,reset,draft} from '../../ui.js'
+import {validOutcome} from './data.js'
+
+export function scoped(v,key,side){
+ const bad=c=>c&&(!c.done||c.early||['MISSED','MISSTOP','LATE','SILENT','WRONG'].includes(c.v)||
+   c.turns.some(t=>t.h&&t.needsAnswer&&!validOutcome(t.h.outcome)))
+ if(key==='focus'){
+  const risks=v.rows.filter(r=>bad(r[side==='b'&&v.job.paired?'second':'first']))
+  const ids=new Set(risks.map(item=>item.row.sample))
+  const correct=v.rows.filter(x=>!ids.has(x.row.sample)&&x.common&&x.cells.every(c=>['TIMELY','PASS'].includes(c.v)))
+  for(const item of risks){
+   const next=correct.find(x=>x.group===item.group&&!ids.has(x.row.sample))
+   if(next)ids.add(next.row.sample)
+  }
+  return [...ids]
+ }
+ if(key==='regular'){
+  const groups=new Set()
+  return v.rows.filter(x=>{
+   const t=x[side==='b'?'second':'first']
+   const key=x.group+(t?.early?'-early':t?.failed?'-failed':t?.known?'-known':'-check')
+   if(groups.has(key))return false
+   groups.add(key);return true
+  }).map(x=>x.row.sample)
+ }
+ return v.job.plan.samples
+}
+export function makeDraft(ctx,key,picked){
+ const view=key==='picked'?ctx.view:ctx.prior||ctx.view
+ const samples=[...new Set(key==='picked'?picked.map(e=>e.cell.item.row.sample):scoped(view,key,ctx.side))]
+ if(!samples.length)throw Error('当前范围没有可复测的用例')
+ const catalog=new Set(app.samples.map(s=>s.id))
+ if(samples.some(id=>!catalog.has(id)))throw Error('部分原始用例已不可选，请核对用例库后再试。')
+ const label={picked:'筛选复测',focus:'原错题与同类对照',regular:'分组日常检查',all:'同批完整对照'}[key]
+ const exists=draft.samples?.length||draft.targets?.length||draft.title
+ if(!confirm(label+'，共 '+samples.length+' 题。'+(exists?'将替换尚未提交的草稿。':'')+'仅填写用例和遍数，下一页需选择被测版本。'))return
+ reset({title:(label+' · '+view.job.title).slice(0,80),samples,repeats:view.job.plan.repeats,mode:view.job.mode})
+ go('new')
+}

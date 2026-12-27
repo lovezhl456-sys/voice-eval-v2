@@ -49,7 +49,7 @@ assert.ok(!graph.has(join(ui,'quality/choice.js')),'独立盲审不能读取工�
 assert.doesNotMatch(readFileSync(blind,'utf8'),/bootstrap|api\/audio|prelabel|vl_annotation/)
 for(const f of modules)assert.ok(seen.has(join(ui,f)),'前端入口未引用 '+f)
 // 报告入口组装内容、时间轴和判定模块。复用计算不能反向加载报告路由或弹窗。
-for(const folder of ['analysis/insights','analysis/trace','analysis/endpoint','analysis/decision','trends/issues']){
+for(const folder of ['analysis/insights','analysis/inspection','analysis/trace','analysis/endpoint','analysis/decision','trends/issues']){
  const prefix=join(ui,folder)+'/'
  for(const [from,deps] of graph){
   if(!from.startsWith(prefix))continue
@@ -59,18 +59,18 @@ for(const folder of ['analysis/insights','analysis/trace','analysis/endpoint','a
 // 与处理器之间只走私有套接字，回答复核仅能使用固定回环网关的本地工作流。
 const start=readFileSync('deploy/start.sh','utf8')
 assert.ok(start.includes('"$VOICE_LABEL_SOCKET" "$VOICE_LABEL_CONFIG" "$$"'),'预标进程须跟随 Java 启动器的 PID')
-for(const file of ['server','predict','alignment','recognition']){
+for(const file of ['server','predict','alignment','recognition','spoken']){
  const code=readFileSync('label-worker/'+file+'.py','utf8')
  assert.doesNotMatch(code,/https?:\/\/|sqlite|mysql|voice-eval-workbench|\.AF_INET|\brequests\.|shell=True|\/Users\//)
  if(file!=='server')assert.doesNotMatch(code,/subprocess|\bsocket\.|\bos\.system/)
 }
 assert.ok(start.includes('"$VOICE_ANSWER_SOCKET" "$VOICE_ANSWER_CONFIG" "$$"'),'回答复核须跟随本机启动器')
-for(const file of ['server','engine','verdict']){
+for(const file of ['server','engine','verdict','semantic']){
  const code=readFileSync('answer-worker/'+file+'.py','utf8')
  assert.doesNotMatch(code,/https?:\/\/|sqlite|mysql|voice-eval-workbench|\.AF_INET|\brequests\.|shell=True|\/Users\//)
  assert.doesNotMatch(code,/subprocess|\bos\.system|urlopen|Authorization/)
  if(file==='engine'){
-  for(const key of ['http.client.HTTPConnection("127.0.0.1", 8790','eval.judge.gpt','openai','row.get("external") is not True','gpt-5.4-mini-2026-03-17','X-Gateway-Expected-Model','X-Gateway-Expected-Provider','X-Gateway-Expected-Revision'])
+  for(const key of ['http.client.HTTPConnection("127.0.0.1", 8790','eval.judge.gpt','openai','row.get("external") is not True','gpt-6.3-astra','X-Gateway-Expected-Model','X-Gateway-Expected-Provider','X-Gateway-Expected-Revision'])
    assert.ok(code.includes(key),'缺少本机运行约束 '+key)
   assert.equal(code.match(/HTTPConnection\(/g)?.length,1)
  }else assert.doesNotMatch(code,/http\.client/)

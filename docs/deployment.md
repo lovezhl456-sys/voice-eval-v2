@@ -66,7 +66,7 @@ WHERE s.schema_name=DATABASE() AND c.table_name='vl_job' AND c.column_name='id';
 
 1. 准备本机 Python 3.11 或更高版本，已有可用的 NumPy、PyTorch、silero-vad、onnxruntime、transformers、mlx、mlx-audio。SenseVoice 定位还需 sherpa-onnx。准备已获授权的离线模型，不在服务启动时下载。
 2. 在版本库以外准备本账户所有、无组或其他用户写权限的 JSON 配置，建议权限 `600`。填写真实绝对路径。`asr` 为 MLX Qwen3-ASR 目录，`endpoint` 为 Smart Turn v3.2 CPU ONNX 文件。可省略 `sense` 和 `indonesian`，分别对应有 model.int8.onnx 与 tokens.txt 的 SenseVoice 目录、带 config.json、vocab.json 和 pytorch_model.bin 的印尼语 Wav2Vec2 CTC 目录。只选用可信权重。
-3. 运行前设置 `VOICE_LABEL_PYTHON` 为环境中 Python 可执行文件的绝对路径，`VOICE_LABEL_CONFIG` 为上述配置路径。默认处理器入口为 `label-worker/server.py`。使用分版本应用副本时，将 server.py、predict.py、alignment.py、recognition.py 一同复制到同一私有目录，并将 `VOICE_LABEL_SERVER` 指向对应的 server.py。用 `./deploy/start.sh` 启动。
+3. 运行前设置 `VOICE_LABEL_PYTHON` 为环境中 Python 可执行文件的绝对路径，`VOICE_LABEL_CONFIG` 为上述配置路径。默认处理器入口为 `label-worker/server.py`。使用分版本应用副本时，将 server.py、predict.py、alignment.py、recognition.py、spoken.py 一同复制到同一私有目录，并将 `VOICE_LABEL_SERVER` 指向对应的 server.py。用 `./deploy/start.sh` 启动。
 4. 启动器创建专属的本机套接字目录，计算进程不继承数据库凭据。进入语料标注查看连接状态。连接状态只说明本机套接字已就绪，首次预标才加载权重。用一段有权使用的录音验证分段、转写和试听位置。模型出错时检查服务日志，已保存的片段保留。CPU、内存和首次加载时间会影响排队。
 5. 停止服务后处理器随主进程关闭。取消 `VOICE_LABEL_CONFIG` 后重新启动即回到基础部署。请勿对外转发套接字。预标只在本机计算，后续将用例送至外部系统仍需评测授权。
 
@@ -74,7 +74,7 @@ V9.6 的 Flyway V7 新增三张表。升级前保存现有数据库、配置及�
 
 ### V9.9 部署与检查
 
-四份处理器源码（`server.py`、`predict.py`、`alignment.py`、`recognition.py`）和应用包使用同一提交。主服务启动后到「语音系统 → 本机识别器」检查可登记版本。此步骤核对处理器、配置和依赖，不执行转写。只有在获准的隔离实例实际回放识别题，才能验证推理可用。模型或处理版本变化时，按提示重新登记，禁止把旧报告改成新版本名。未安装可选依赖时保留已有版本和历史结果。
+处理器源码（`server.py`、`predict.py`、`alignment.py`、`recognition.py`、`spoken.py`）和应用包使用同一提交。主服务启动后到「语音系统 → 本机识别器」检查可登记版本。此步骤核对处理器、配置和依赖，不执行转写。只有在获准的隔离实例实际回放识别题，才能验证推理可用。模型或处理版本变化时，按提示重新登记，禁止把旧报告改成新版本名。未安装可选依赖时保留已有版本和历史结果。
 
 V9.9 沿用 Flyway V9。升级时先确认预标、通话、回归和复判队列空闲，保留旧包、配置、处理器及数据库恢复点。切换应用和处理器后，通过已有入口确认健康版本、历史报告和几条原标注的版本。重新打开浏览器页面。回退前保留新版本期间的记录，尤其是新增等待范围和接话判据。旧版无法执行这些新判据。
 
@@ -82,15 +82,21 @@ V9.9 沿用 Flyway V9。升级时先确认预标、通话、回归和复判队�
 
 可选的 SenseVoice 用同一次定位结果提供字词对照。未配置或无法取得证据时，不显示两路一致。中文短句补检要求同时有可用的字词锚点。既有开启条件与本机引擎的版本绑定，变更处理器后，应重新检查质检证据与适用范围。
 
+## V9.15 实播与版本核对
+
+本次 Flyway V17 和 V18 仅新增分析队列、逐轮意见、核对要点和复核费用回执表。升级不投递历史用例。确认已有任务空闲或暂停，保留专库、配置和应用包的一致备份。先对副本试迁移，再切换应用。回退使用相匹配的库和程序，保护升级后新增的数据。
+
+本机逐词定位需要 SenseVoice 和 `spoken.py`。额度核对由已批准的本机模型网关提供。`eval.judge.gpt` 必须绑定 `gpt-6.3-astra`、OpenAI 聊天接口与可用的目录修订，复核使用低推理档与结构化回答。用户确认前不得发送真实材料。原系统路由、识别器和电话模型独立管理。重启后从评测分析检查读取、队列、复核预览和模型版本。复核预览只检查数据、版本和费用，不提交推理。
+
 ## 回答复核
 
 V9.10 追加 Flyway V10 和 V11，创建回答核对任务、分声道转写与人工意见三张表，增加对照转写依据。旧业务表不回填，升级不自动扫描或重跑历史数据。升级前另查 `vl_answer_task` 中的排队或运行项（首次从旧版升级时还没有该表）。回退需使用相匹配的数据库与版本。
 
 管理员可用双轨录音复听。先按上文配置 `VOICE_LABEL_PYTHON` 和 `VOICE_LABEL_CONFIG`，至少提供一种整段转写器。内容初筛需要 Python 3.11 以上和本机模型网关。未配置时仍可转写和人工复核。
 
-- `VOICE_ANSWER_CONFIG` 使用受信任账户拥有、非符号链接、无组写或其他用户写权限的 JSON 文件。内容为 `{"workflow":"eval.judge.gpt","provider":"openai","model":"gpt-5.4-mini-2026-03-17"}`，不保存凭据。
+- `VOICE_ANSWER_CONFIG` 使用受信任账户拥有、非符号链接、无组写或其他用户写权限的 JSON 文件。内容为 `{"workflow":"eval.judge.gpt","provider":"openai","model":"gpt-6.3-astra"}`，不保存凭据。
 - 处理器从 `127.0.0.1:8790/v1/models` 核对工作流、外部标记、上游服务、型号和目录版本。只有用户确认后才把本次双方转写交给 GPT。网关检查版本、按请求先预留额度，禁止在请求失败时改走其他模型。旧配置需要显式迁移。
-- `VOICE_ANSWER_SERVER` 默认为 [answer-worker/server.py](../answer-worker/server.py)，保持同一版本的 `engine.py` 和 `verdict.py` 在旁。使用 `deploy/start.sh` 创建私有套接字目录。两份处理器各自随主进程退出，推理按需启动。避免让进程继承云端凭据。容器部署需自行提供受支持的模型运行环境，默认不包含处理器权重。
+- `VOICE_ANSWER_SERVER` 默认为 [answer-worker/server.py](../answer-worker/server.py)，保持同一版本的 `engine.py`、`verdict.py` 和 `semantic.py` 在旁。使用 `deploy/start.sh` 创建私有套接字目录。两份处理器各自随主进程退出，推理按需启动。避免让进程继承云端凭据。容器部署需自行提供受支持的模型运行环境，默认不包含处理器权重。
 - 可选 `VOICE_ANSWER_EXAMPLES` 指向可信本机的独立实录目录，`VOICE_ANSWER_EXAMPLES_HASH` 为 `index.json` 的小写 SHA-256。清单格式为 `answer-review-1`，包含 `job.rows`、`scans`、`tasks` 以及可选的 `studies`。三轨文件名为内容摘要加 `.wav`，只允许读取清单列出的音轨。清单和单文件各不超过 8 MiB。实录含录音和对话内容，请放在 Web 静态目录以外，不随源码分发。
 - 实录分组可以带 `proof`，只用于已有完整证据的单次采集对照。保存前核对 `groups` 的两版分母和原报告、`details` 的 B 版通话编号、候选时间和确认位置。此视图适用于每题一次、A 版原生与 B 版 ATD、仅时序判断、AI 辅助确认的实例。其他实验应省略该字段，按本机任务查看原报告。
 

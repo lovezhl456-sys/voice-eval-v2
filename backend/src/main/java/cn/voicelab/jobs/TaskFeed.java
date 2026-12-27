@@ -79,8 +79,10 @@ public class TaskFeed {
                  SELECT id,status,created,ended FROM vl_job
                  UNION ALL SELECT id,status,created,ended FROM vl_lab_job WHERE ?
                  UNION ALL SELECT id,state,created,updated FROM vl_label_task WHERE ?
+                 UNION ALL SELECT id,state,created,updated FROM vl_inspect_task
+                  WHERE ? AND state IN ('QUEUED','RUNNING')
             ) visible_tasks
-            """,admin,admin);
+            """,admin,admin,admin);
         var progress=db.queryForList("""
             SELECT j.id,j.status,COUNT(IF(r.status IN ('DONE','FAILED'),1,NULL)) done,
                 COUNT(IF(r.status='RUNNING',1,NULL)) currentCount

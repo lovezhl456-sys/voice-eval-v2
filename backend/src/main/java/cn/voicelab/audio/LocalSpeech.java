@@ -41,11 +41,16 @@ public final class LocalSpeech {
         }
     }
     public <T> T exchange(Map<String,?> request,short[] main,short[] other,BooleanSupplier stopped,Reply<T> receiver){
+        return exchange(request,main,other,stopped,receiver,main.length==0?30:240);
+    }
+    // 复核处理器还需等待已确认的工作流完成。单独声明空闲上限，不放宽其他业务的超时。
+    public <T> T exchange(Map<String,?> request,short[] main,short[] other,BooleanSupplier stopped,Reply<T> receiver,int idleSeconds){
+        require(idleSeconds>0&&idleSeconds<=240,"处理器等待时长不合理");
         require(available(),"本机语音引擎未连接，请核对离线环境");
         if(stopped.getAsBoolean())throw new CancellationException();
         try(var channel=SocketChannel.open(StandardProtocolFamily.UNIX)){
             var data=new Frames(channel);
-            long timeout=TimeUnit.SECONDS.toNanos(main.length==0?30:240);
+            long timeout=TimeUnit.SECONDS.toNanos(idleSeconds);
             var finished=new CountDownLatch(1);
             Thread guard=Thread.startVirtualThread(()->{
                 try{

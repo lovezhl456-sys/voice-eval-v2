@@ -30,7 +30,7 @@ import {materials} from './catalog/materials.js'
 import {archive} from './archive.js'
 import {rememberRow,restoreRow} from './shared/position.js'
 
-const routes={validation:['专项验证','check'],issues:['问题追踪','sets'],home:['总览','home'],new:['新建评测','add'],library:['用例库','library'],jobs:['评测任务','jobs'],sets:['回归集','sets'],bench:['公开基准','library'],labels:['语料标注','sets'],compare:['对比与验收','jobs'],calls:['通话记录','ear'],blind:['盲评校准','ear'],duplex:['双 AI 对练','wave'],live:['实时对话','play'],hear:['录音裁判','ear'],study:['对练与裁判报告','jobs'],models:['模型中心','gear'],targets:['语音系统','target'],phone:['电话接入','phone'],replay:['弱网复演','wave'],archive:['历史报告','archive']}
+const routes={insight:['评测分析','wave'],validation:['专项验证','check'],issues:['问题追踪','sets'],home:['总览','home'],new:['新建评测','add'],library:['用例库','library'],jobs:['评测任务','jobs'],sets:['回归集','sets'],bench:['公开基准','library'],labels:['语料标注','sets'],compare:['对比与验收','jobs'],calls:['通话记录','ear'],blind:['盲评校准','ear'],duplex:['双 AI 对练','wave'],live:['实时对话','play'],hear:['录音裁判','ear'],study:['对练与裁判报告','jobs'],models:['模型中心','gear'],targets:['语音系统','target'],phone:['电话接入','phone'],replay:['弱网复演','wave'],archive:['历史报告','archive']}
 const theme=$('#theme')
 theme.value=localStorage.getItem('voice-appearance')||'system'
 const pref=matchMedia('(prefers-color-scheme: dark)')
@@ -50,7 +50,7 @@ function navigation(current){
   ['接入与配置',['targets','models','phone','replay']]
  ]
  const nav=$('#nav')
- nav.innerHTML=['home','new','jobs','compare',...(app.trends?['issues']:[]),'calls',...(app.admin?['validation']:[]),'library',...(app.archives?['archive']:[])].map(item).join('')+
+ nav.innerHTML=['home','new','jobs',...(app.admin?['insight']:[]),'compare',...(app.trends?['issues']:[]),'calls',...(app.admin?['validation']:[]),'library',...(app.archives?['archive']:[])].map(item).join('')+
   sections.map(([name,keys])=>{
    const closed=sessionStorage.getItem('nav:'+name)==='closed'&&!keys.includes(selected)
    return `<details ${closed?'':'open'}><summary>${name}</summary>${keys.map(item).join('')}</details>`
@@ -66,7 +66,7 @@ function navigation(current){
  $('#unlock').textContent='管理授权'
  activity()
 }
-let poll
+let poll,inspection
 function schedule(current,id,rev,prior=null){
  clearTimeout(poll)
  poll=setTimeout(async()=>{
@@ -102,6 +102,7 @@ async function route(){
  leaveTrace()
  leaveListening()
  leaveValidation()
+ inspection?.leaveInsight()
  releaseListen()
  leaveTiming()
  leaveAnswers()
@@ -128,6 +129,10 @@ async function route(){
    case 'targets':systems(id);break
    case 'calls':await calls(id,section,rev);break
    case 'blind':await blind(id,section,rev);break
+   case 'insight':
+    inspection=await import('./analysis/inspection/index.js')
+    if(rev===app.revision)await inspection.insight(id,section,rev)
+    break
    case 'validation':await validation(id,section,rev);break
    case 'issues':await issues(id,section,rev);break
    case 'trace':await trace(id,section,rev);break

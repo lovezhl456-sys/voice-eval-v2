@@ -9,6 +9,7 @@
 | 要修改的功能 | 入口与职责 |
 | --- | --- |
 | 报告 | [analysis/report](../frontend/src/analysis/report/) 的 `index.js` 装载批次、保持筛选和复核来源。`overview.js` 处理任务操作和摘要，`table.js` 渲染明细，`format.js` 统一判词与时长显示。`review.js` 维护复听弹窗和意见草稿，`retest.js` 只建立复测草稿。 |
+| 评测分析 | [analysis/inspection](../frontend/src/analysis/inspection/) 按需装入。`data.js`、`metrics.js`、`compare.js`、`diagnosis.js` 维护范围及计算。`load.js` 读取原报告与已核实双轨。其余模块分管总览、复听、抽样、回归和导出。与原有 `analysis/insights` 的复核摘要共存。 |
 | 内容和行为判断 | [analysis/insights](../frontend/src/analysis/insights/) 的 `data.js` 合并复核依据，`outcomes.js` 计算时序和内容交叉结果，`panel.js` 显示计数与导出。原判、独立输入和时延分布见 [analysis/decision](../frontend/src/analysis/decision/)。 |
 | 复听和计划 | [analysis/answers](../frontend/src/analysis/answers/) 的 `data.js` 按当前证据挑选人工意见和两路初筛，`quality.js` 判断内容，`queue.js` 处理队列。新建任务的覆盖和费用预览见 [planning](../frontend/src/planning/)。 |
 | 全链路时间轴 | [analysis/trace](../frontend/src/analysis/trace/) 的 `events.js` 归一化事件、诊断并计算阶段耗时，`index.js` 绑定筛选和跟随，`view.js` 和 `inspector.js` 负责展示。`plot.js` 维护声道、波形和游标，`listening.js` 对齐同题录音与转写。`distribution.js` 供报告按需加载慢样本。 |

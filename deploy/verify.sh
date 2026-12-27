@@ -15,6 +15,7 @@ node tests/answers/performance.mjs
 node tests/answers/quality.mjs
 node tests/answers/review-queues.mjs
 node tests/answers/report-insights.mjs
+node tests/insight/metrics.mjs
 node tests/coverage.mjs
 node tests/trace.mjs
 node tests/listening.mjs
@@ -29,7 +30,7 @@ if command -v python3 >/dev/null 2>&1; then
   (cd label-worker && python3 -B -m unittest discover -s tests)
   (cd answer-worker && python3 -B -m unittest discover -s tests)
 fi
-for file in frontend/src/*.js frontend/src/*/*.js frontend/src/*/*/*.js tests/*.mjs tests/*.cjs tests/validation/*.mjs tests/validation/*.cjs tests/quality/*.mjs tests/quality/*.cjs tests/support/*.cjs tests/support/*.mjs; do
+for file in frontend/src/*.js frontend/src/*/*.js frontend/src/*/*/*.js tests/*.mjs tests/*.cjs tests/insight/*.mjs tests/validation/*.mjs tests/validation/*.cjs tests/quality/*.mjs tests/quality/*.cjs tests/support/*.cjs tests/support/*.mjs; do
   node --check "$file"
 done
 node tests/package.mjs
@@ -61,6 +62,7 @@ if [ -n "${TEST_URL:-}" ]; then
   node tests/timing-ui.cjs
   node tests/answer-ui.cjs
   node tests/answers/return.cjs
+  node tests/insight/flows.mjs
   node tests/regression/holdout-start.mjs
   node tests/quality/desktop.cjs
   node tests/quality/bridge.cjs

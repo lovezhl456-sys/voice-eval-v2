@@ -1,4 +1,5 @@
 import {app,main,button,link,title,chip,esc,state,millis,routes} from '../../ui.js'
+import {headline} from '../inspection/data.js'
 import {holdoutNote} from '../../shared/holdout.js'
 import {controls} from '../../tasks/controls.js'
 import {ruleNote} from '../../shared/label-rules.js'
@@ -11,6 +12,15 @@ function metrics(name,m,job,slot){
  return '<article class="panel pad"><div class="spread"><h2>'+chip(slot,'green')+' '+esc(name)+'</h2><small>'+m.count+' 通有记录</small></div>'+
  '<div class="stats"><div>文字命中<strong>'+(m.judged?m.matched+' <small>/ '+m.judged+'</small>':'—<small> 无可判文字</small>')+'</strong></div><div>首声 P95<strong>'+millis(m.p95)+'</strong></div><div>抢答<strong>'+m.early+'</strong></div><div>执行失败<strong>'+m.failed+'</strong></div></div>'+
  '<p class="small">有结果 '+m.count+' 通，其中 '+(m.count-m.judged)+' 通无文字结论。首声按'+(job.paired?'双方共同':'本版')+'有效的 '+job.timed+' 个话轮计算。</p></article>'
+}
+function inspectionLink(r){
+ if(!app.admin||r.scope!=='FIXED'||!r.rows.length)return ''
+ const h=headline(r)
+ const differences=r.paired?' · 行为退步 '+h.changed+' · 行为待核 '+(r.rows.length-h.compared):''
+ const text=r.paired&&h.lost?'原规则 '+h.lost+' 项退步中有 '+h.errors+' 项来自执行失败。':''
+ return '<section class="ix-notice"><div><strong>执行完成 '+h.firstPass+' / '+h.total+' · 失败 '+h.failed+
+  differences+'</strong><p>'+text+(h.pending?'另有 '+h.pending+' 通待执行或缺测。':'')+'查看分母、实播录音、复核和同题变化。</p></div>'+
+  link('insight/'+r.id+'/'+(r.candidate||'B'),'评测分析','wave','primary')+'</section>'
 }
 function showProgress(r){
  let message='后台正在执行，你可以离开页面，稍后从评测任务返回。'
@@ -93,6 +103,7 @@ export function renderOverview(r,context){
  const brief=routes[r.mode]+' · 计划 '+r.total+' 通 · '+(live?'自然来电单独归档':two?'按录音指纹、轮次配对':'基线已随任务保存')
  main.innerHTML=title(r.title,brief+(enhanced?' · '+(r.plan.rules||'规则未登记'):''),running?link('jobs','全部任务','jobs'):actionsHtml)+
  (!enhanced&&more?'<div class="buttons gap">'+more+'</div>':'')+tips+variants+
+ inspectionLink(r)+
  (running?showProgress(r):enhanced&&r.status==='COMPLETED'&&!secondary&&!notice?'':'<div class="buttons gap">'+(demo&&r.status==='PARTIAL'?chip('示例已完成','green'):state(r.status))+'<span class="small">'+esc(notice)+'</span>'+secondary+'</div>')+
  recheck+holdoutNote(r.cohort)+(labeled&&!enhanced?ruleNote(r.plan.rules,r.plan.samples,!running):'')+
  recognitionTotals(r,recognition)+

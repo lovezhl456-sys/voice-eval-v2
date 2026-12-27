@@ -219,7 +219,7 @@ export function start(calls,desk){
     const fresh=items.filter(t=>t.state==='NEW').length,done=items.filter(t=>t.state==='DONE').length
     note.innerHTML=`<p>${taskLabel(plans[0])}</p><p>新增 ${fresh} 通，复用完成项 ${done} 通，其余 ${ids.length-fresh-done} 通保持当前状态。暂停、失败项需单独继续。</p>`
     if(fresh&&plans[0].selection.judge){
-     note.insertAdjacentHTML('beforeend',`<p>仅将双方转写发送给 OpenAI 的 GPT-5.4 mini。每通至多两次判断，不发送音频、参考答案和人工意见。与 9989 电话共用每天 50 美元，北京时间零点重置。</p>
+     note.insertAdjacentHTML('beforeend',`<p>仅将双方转写发送给 OpenAI 的 GPT-6.3 Astra。每通至多两次判断，不发送音频、参考答案和人工意见。与 9989 电话共用每天 50 美元，北京时间零点重置。</p>
        <label class="inline"><input type="checkbox" id="sendGPT">确认发送以上 ${fresh} 通的转写并计费</label>`)
     }
     if(!fresh){

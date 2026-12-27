@@ -26,7 +26,7 @@ module.exports=async function checkConsent(browser,url,job){
   await button.click()
   await consent.waitFor()
   assert.equal(await button.isDisabled(),true)
-  assert.match(await p.locator('#ansProcess').innerText(),/GPT-5.4 mini/)
+  assert.match(await p.locator('#ansProcess').innerText(),/GPT-6\.3 Astra/)
   await consent.check()
   assert.equal(await button.isEnabled(),true)
   await p.locator('#ansStart [data-pick]').first().uncheck()

@@ -76,3 +76,10 @@
 ## V9.12.4 专项验证
 
 设置独立 TEST_URL 后执行 node tests/validation/contracts.mjs、node tests/validation/browser.cjs。脚本会创建合成录音、两种编码的回环任务和独立试验记录。需保持本机 SIP 与 RTP 端口空闲，不在日常实例或用户预览库运行。操作与代码边界见[第三阶段说明](docs/phase-three.md)。
+
+## V9.15 评测分析
+
+- `node tests/insight/metrics.mjs` 检查不同分母、缺测、同版重试、跨版本可比性、同钟事件与抽样。`node tests/insight/flows.mjs` 只在隔离空库运行，使用合成音轨，核对双轨读取、并发修订和已存证据读回。两项分别由 `deploy/verify.sh` 及 CI 执行。
+- 处理器测试见 `label-worker/tests/test_spoken.py` 和 `answer-worker/tests/test_semantic.py`，不调用外部模型。带 NumPy 的本机环境另测长音轨分窗和空白输入。
+- 仅获准使用模型并确认费用后，可在 `answer-worker` 目录运行 `python3 -B -m tests.synthetic --config "$VOICE_ANSWER_CONFIG" --confirm-synthetic`。只向复核工作流发送内置的 24 对虚构转写，不读取业务库。输出包含工作流修订、题集摘要、48 条逐条结果和用量。添加 `--challenge` 仅运行另留的 12 对，并与初始题集分开报告。对照只验证这些用例，不能代替未见语音上的准确率。
+- 从固定题集报告核对入口、录音定位、人工意见、过期审批、切换版本、抽样、快照和筛选导出。按 [评测分析](docs/inspection.md) 逐项核对分母与排除原因。

@@ -1,6 +1,7 @@
 package cn.voicelab.jobs;
 
 import cn.voicelab.answers.AnswerTasks;
+import cn.voicelab.answers.inspection.InspectionTasks;
 import cn.voicelab.audio.*;
 import cn.voicelab.lab.LabQueue;
 import cn.voicelab.labeling.LabelRunner;
@@ -36,10 +37,12 @@ public class Dispatcher {
     private final LabQueue lab;
     private final LabelRunner labeling;
     private final AnswerTasks answers;
+    private final InspectionTasks inspections;
     private volatile boolean closing;
 
     public Dispatcher(JdbcTemplate db,TransactionTemplate tx,Library library,Targets targets,AudioStore audio,
-                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission,LabelRunner labeling,AnswerTasks answers){
+                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission,LabelRunner labeling,AnswerTasks answers,InspectionTasks inspections){
+        this.inspections=inspections;
         this.answers=answers;
         this.labeling=labeling;
         this.permission=permission;
@@ -66,6 +69,7 @@ public class Dispatcher {
             recover();
             labeling.recover();
             answers.recover();
+            inspections.recover();
             if(lab.dispatch(new BooleanSupplier(){
                 long check;
                 public boolean getAsBoolean(){
@@ -88,10 +92,11 @@ public class Dispatcher {
             if(id!=null) execute(id,c);
             else if(!closing){
                 if(labeling.dispatch(()->closing))return true;
-                return !closing&&answers.dispatch(()->{
+                BooleanSupplier stop=()->{
                     if(closing)return true;
                     try{return !c.isValid(1);}catch(SQLException ex){return true;}
-                });
+                };
+                return !closing&&(answers.dispatch(stop)||inspections.dispatch(stop));
             }
         } finally {release(c,name);}
         return false;

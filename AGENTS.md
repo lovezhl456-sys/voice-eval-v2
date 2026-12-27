@@ -107,3 +107,9 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 
 - 已用单轨标注题迁入走 [清单预览与事务读回](docs/labeling.md#把已经冻结的标注题迁入另一套-v9)。处理前检查同源分组与训练用途。不得覆盖已有版本或首次使用记录。
 - [实播核对](docs/answer-review.md#同题复听与实播要点)只读。StreamEvidence 只记录枚举阶段，ListeningEvidence 校验本地复查坐标。前端 analysis/listening 在揭晓前隐藏路线和机器判定，切题停止音频。两侧必须按用例指纹、遍次和通话摘要核对。回归入口为 deploy/verify.sh、tests/listening.mjs 及本机固定任务复听。
+
+## V9.15 评测分析
+
+- `answers/inspection` 只读核准的原始投递，处理器仅接收其所需音轨或经确认的转写。`reports/inspection` 管理同版补跑关系和另存证据。`web/InspectionApi` 只负责管理权限及接口。浏览器入口 `analysis/inspection` 与原报告摘要共用原始判据。
+- 旧判据、人工复核与模型建议分别保存。标注和要点变更不得覆盖历史。费用回执按任务和授权尝试区分，已发未收回执不得按零处理。禁止把个人语料、旧报告内容或本机授权写入测试。
+- [验证入口](CONTRIBUTING.md) 包含批次分母、失败、时钟、证据快照、未授权拦截和并发冲突。按业务维护纯计算与浏览器交互边界。

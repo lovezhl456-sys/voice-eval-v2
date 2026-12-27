@@ -56,7 +56,7 @@ def message(question, answer, cut, topic=False):
                           {"role": "user", "content": data.replace("<", "\\u003c").replace(">", "\\u003e")}],
                 response_format={"type": "json_schema", "json_schema": {
                     "name": "voice_review", "strict": True, "schema": schema}},
-                reasoning_effort="none", store=False, max_completion_tokens=64, stream=False)
+                reasoning_effort="low", store=False, max_completion_tokens=1536, stream=False)
 
 
 def guarded(question, answer):

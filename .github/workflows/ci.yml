@@ -82,6 +82,7 @@ jobs:
           node tests/timing-ui.cjs
           node tests/answer-ui.cjs
           node tests/answers/return.cjs
+          node tests/insight/flows.mjs
           node tests/regression/holdout-start.mjs
           node tests/quality/desktop.cjs
           node tests/quality/bridge.cjs

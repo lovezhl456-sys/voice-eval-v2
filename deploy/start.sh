@@ -28,7 +28,7 @@ test "$(shasum -a 256 "$target" | cut -d ' ' -f 1)" = "$digest"
 if [ -n "${VOICE_LABEL_CONFIG:-}" ]; then
   label_dir=$(dirname "${VOICE_LABEL_SERVER:-label-worker/server.py}")
   if [ ! -x "${VOICE_LABEL_PYTHON:-}" ] || [ ! -r "$VOICE_LABEL_CONFIG" ] || [ ! -r "${VOICE_LABEL_SERVER:-label-worker/server.py}" ] ||
-     [ ! -r "$label_dir/predict.py" ] || [ ! -r "$label_dir/alignment.py" ] || [ ! -r "$label_dir/recognition.py" ]; then
+     [ ! -r "$label_dir/predict.py" ] || [ ! -r "$label_dir/alignment.py" ] || [ ! -r "$label_dir/recognition.py" ] || [ ! -r "$label_dir/spoken.py" ]; then
     echo '离线标注环境未就绪，保留手工标注与基础分段。' >&2
   else
     voice_sock_dir=$(mktemp -d /tmp/voice-label.XXXXXXXX)
@@ -42,7 +42,7 @@ fi
 if [ -n "${VOICE_ANSWER_CONFIG:-}" ] && [ -n "${VOICE_LABEL_SOCKET:-}" ]; then
   judge_file=${VOICE_ANSWER_SERVER:-answer-worker/server.py}
   judge_dir=$(dirname "$judge_file")
-  if [ -r "$VOICE_ANSWER_CONFIG" ] && [ -r "$judge_file" ] && [ -r "$judge_dir/engine.py" ] && [ -r "$judge_dir/verdict.py" ]; then
+  if [ -r "$VOICE_ANSWER_CONFIG" ] && [ -r "$judge_file" ] && [ -r "$judge_dir/engine.py" ] && [ -r "$judge_dir/verdict.py" ] && [ -r "$judge_dir/semantic.py" ]; then
     judge_sock_dir=$(mktemp -d /tmp/voice-answer.XXXXXXXX)
     export VOICE_ANSWER_SOCKET="$judge_sock_dir/answers.sock"
     env -i HOME="$HOME" PATH="/usr/bin:/bin" LANG="${LANG:-C}" TMPDIR="${TMPDIR:-/tmp}" \

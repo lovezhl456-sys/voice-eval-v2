@@ -10,7 +10,7 @@
   </parent>
   <groupId>cn.voicelab</groupId>
   <artifactId>voice-eval</artifactId>
-  <version>9.14.0</version>
+  <version>9.15.0</version>
   <name>Voice Lab</name>
   <properties>
     <java.version>21</java.version>

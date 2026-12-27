@@ -39,9 +39,9 @@ class AnswerTest(unittest.TestCase):
         self.assertFalse(d["stream"])
         self.assertNotIn("temperature", d)
         self.assertFalse(d["store"])
-        self.assertEqual(d["reasoning_effort"], "none")
+        self.assertEqual(d["reasoning_effort"], "low")
         self.assertTrue(d["response_format"]["json_schema"]["strict"])
-        self.assertEqual(d["max_completion_tokens"], 64)
+        self.assertEqual(d["max_completion_tokens"], 1536)
         self.assertNotIn("tools", d)
         for q, a, c in [(None, "a", False), (" ", "a", False), ("x"*1201, "a", False), ("q", "a", 1)]:
             with self.assertRaises(ValueError):
