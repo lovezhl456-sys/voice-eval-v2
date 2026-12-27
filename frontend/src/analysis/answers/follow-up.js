@@ -5,7 +5,7 @@ import {route,summary} from './data.js'
 export async function recent(desk){
  const rows=await api('answers/recent')
  if(!desk.alive())return
- dialog('本机复核任务',`<section id="ansRecent">
+ dialog('回答复核任务',`<section id="ansRecent">
   <p class="small">按实际采集批次与系统版本汇总最近 40 组，进行中的排在前面。同一通选用两路模型，计两项任务。引用的基线回到原批次。</p>
   ${rows.length?rows.map(t=>`<article class="ansRecord">
    <b>${esc(t.title)} · ${esc(t.slot)}</b>

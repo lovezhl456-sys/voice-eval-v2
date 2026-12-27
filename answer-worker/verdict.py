@@ -54,9 +54,9 @@ def message(question, answer, cut, topic=False):
     schema = {**SCHEMA, "properties": {"code": {"type": "string", "enum": TOPICS}}} if topic else SCHEMA
     return dict(messages=[{"role": "system", "content": TOPIC if topic else SYSTEM},
                           {"role": "user", "content": data.replace("<", "\\u003c").replace(">", "\\u003e")}],
-                response_format={"type": "json_schema", "schema": schema},
-                temperature=0, seed=13, max_tokens=32, stream=False,
-                chat_template_kwargs={"enable_thinking": False})
+                response_format={"type": "json_schema", "json_schema": {
+                    "name": "voice_review", "strict": True, "schema": schema}},
+                reasoning_effort="none", store=False, max_completion_tokens=64, stream=False)
 
 
 def guarded(question, answer):

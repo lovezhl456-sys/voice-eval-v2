@@ -246,11 +246,11 @@ function mount(desk){
    (active.length?button('pause','暂停 '+active.length):'')+
    (resumptions.length?button('resume','继续 / 重试 '+resumptions.length):'')+
    (extend.size&&extend.size<=200?button('extend','延长收音','ghost'):'')+
-   (available.speech&&usable.length?button('start','本机核对 '+usable.length+' 通','primary'):'')
+   (available.speech&&usable.length?button('start','转写与复核 '+usable.length+' 通','primary'):'')
   if(tools.dataset.buttons!==actions){tools.innerHTML=actions;tools.dataset.buttons=actions}
   const pending=calls.flatMap(v=>v.tasks).filter(running)
   let message=failed?'进度暂时不可用。已保留当前录音，稍后自动重试。':
-   pending.length?'正在本机处理 · '+pending.length+' 项排队或执行中 · 已转写 '+pending.filter(t=>t.result).length+' 项。切页后任务继续。':
+   pending.length?'正在处理 · '+pending.length+' 项排队或执行中 · 已转写 '+pending.filter(t=>t.result).length+' 项。切页后任务继续。':
    !archive&&!available.speech?'本机转写未启用，可以按原声完成人工复核。':
    !archive&&!available.judge?'未启用内容核对，可以转写双方并按原声复核。':''
   if(archive&&desk.context)message=desk.context

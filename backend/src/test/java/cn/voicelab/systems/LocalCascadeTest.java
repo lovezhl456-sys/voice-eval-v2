@@ -16,18 +16,18 @@ import static cn.voicelab.systems.LocalCascade.Stage.*;
 
 class LocalCascadeTest {
     private Target target(String model,String key){
-        var config=new Target.Config(ASR.url(),ANSWER.url(),TTS.url(),model,"test-voice",key,400,100,100,0,BigDecimal.ZERO);
+        var config=new Target.Config(ASR.url(),ANSWER.url(),TTS.url(),model,"test-voice",key,400,100,100,0,new BigDecimal("0.05"));
         return new Target("id","test","r","CASCADE",config,true);
     }
     private String catalog(){
         return Json.write(Map.of("data",Arrays.stream(LocalCascade.Stage.values()).map(stage->
             Map.of("id",stage.workflow,"endpoint","/v1"+stage.path,"upstream_model",stage.model,
-                "provider",stage.provider,"external",false,"revision",7)).toList()));
+                "provider",stage.provider,"external",stage==ANSWER,"revision",7)).toList()));
     }
 
     @Test void guardsVersionAndBudgetBeforeSending(){
         assertEquals("7",LocalCascade.revision(catalog()));
-        for(var wrong:List.of(catalog().replace("false","true"),catalog().replace("qwen3-asr","cloud-asr"),
+        for(var wrong:List.of(catalog().replace("false","true"),catalog().replace("true","false"),catalog().replace("openai","qwen"),catalog().replace("qwen3-asr","cloud-asr"),
                 catalog().replace("eval.tts","wrong"),catalog().replaceFirst("\"revision\":7","\"revision\":9"),
                 catalog().replace("kokoro","gpt"),catalog().replace("voice","remote"))){
             assertThrows(Problem.class,()->LocalCascade.revision(wrong));
@@ -95,7 +95,10 @@ class LocalCascadeTest {
             assertTrue(upload.contains(new String(Audio.wav(voice),StandardCharsets.ISO_8859_1)));
             var answer=Json.parse(new String(seen.get(2).body(),StandardCharsets.UTF_8));
             assertEquals("eval.answer",answer.get("model").asText());
-            assertEquals(240,answer.get("max_tokens").asInt());
+            assertEquals(240,answer.get("max_completion_tokens").asInt());
+            assertEquals("none",answer.get("reasoning_effort").asText());
+            assertFalse(answer.get("store").asBoolean());
+            assertFalse(answer.has("max_tokens"));
             assertEquals("几点？",answer.at("/messages/1/content").asText());
             var tts=Json.parse(new String(seen.get(3).body(),StandardCharsets.UTF_8));
             assertEquals("九点",tts.get("input").asText());
@@ -104,5 +107,20 @@ class LocalCascadeTest {
             assertThrows(Problem.class,()->speech.recognize(voice));
             assertEquals(5,seen.size());
         }finally{server.stop(0);}
+    }
+    @Test void paidStreamsArePinnedToOneFeeAndNeedManualApproval(){
+        var targets=new Targets(null,"","",null);
+        for(int port:List.of(21675,21676)){
+            for(String amount:List.of("0","0.05","0.45")){
+                var c=new Target.Config("","tcp://127.0.0.1:"+port,"","agent","","",360,100,320,0,new BigDecimal(amount));
+                var t=new Target("id","model","v","STREAM",c,true);
+                assertTrue(t.needsGptConfirmation());
+                assertFalse(t.interactive());
+                assertFalse(t.supports("LIVE"));
+                assertTrue(t.supports("BARGE"));
+                if(amount.equals(port==21675?"0.05":"0.45"))targets.check(t);
+                else assertThrows(Problem.class,()->targets.check(t));
+            }
+        }
     }
 }

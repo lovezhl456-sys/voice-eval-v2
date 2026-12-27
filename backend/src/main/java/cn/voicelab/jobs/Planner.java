@@ -129,6 +129,11 @@ public class Planner {
                     case "SIP" -> "向管理员预设的测试分机呼叫并传输录音";
                     default -> "将连续录音和任务指令发送到本机语音网关";
                 };
+                if(t.gptCascade()||t.gptPhone())
+                    text="本机识别和合成。转写、对话上下文与指令发给 OpenAI 的 GPT-5.4 mini，按用量计费";
+                if(t.gptLive())
+                    text="录音和指令发给 OpenAI 的 GPT-Live-1.2，委派问题由 GPT-5.4 mini 回答，语音及文字均计费";
+                if(t.needsGptConfirmation())text+="。与 9989 电话共用每日 50 美元额度，北京时间零点重置";
                 if(t.config().prefetch())text+="，提前请求和首句预合成被撤销后仍可能计费";
                 disclosure.add(t.name()+" · "+t.revision()+" — "+text);
             }

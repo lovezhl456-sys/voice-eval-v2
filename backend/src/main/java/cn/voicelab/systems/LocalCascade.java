@@ -10,12 +10,12 @@ import java.time.Duration;
 import java.util.*;
 import static cn.voicelab.common.Problem.require;
 
-// 一个话轮控制会话绑定同一版工作流。三个阶段只准使用固定的本机模型。
+// 一个话轮控制会话绑定同一版工作流。识别和合成保留本机，只有回答环节允许发送文字。
 final class LocalCascade {
     static final String BASE="http://127.0.0.1:8790/v1";
     enum Stage {
         ASR("/audio/transcriptions","eval.asr","voice","qwen3-asr"),
-        ANSWER("/chat/completions","eval.answer","qwen","Qwen3-4B-Instruct-2507-Q4_K_M"),
+        ANSWER("/chat/completions","eval.answer","openai","gpt-5.4-mini-2026-03-17"),
         TTS("/audio/speech","eval.tts","voice","kokoro");
 
         final String path,workflow,provider,model;
@@ -41,6 +41,7 @@ final class LocalCascade {
     static void validate(Target.Config c){
         require(matches(c)&&Stage.ANSWER.workflow.equals(c.model())&&c.keyRef().isBlank(),
                 "本机网关级联须使用三个预设地址和 eval.answer，无需填写凭据");
+        require(c.reserve()!=null&&c.reserve().signum()>0,"GPT 文字回答需要设置正数的单通费用预留");
     }
 
     static String revision(String catalog){
@@ -51,7 +52,7 @@ final class LocalCascade {
             for(var stage:Stage.values()){
                 if(!stage.workflow.equals(row.path("id").asText()))continue;
                 var rev=row.path("revision");
-                require(pending.remove(stage)&&row.path("external").isBoolean()&&!row.path("external").asBoolean()
+                require(pending.remove(stage)&&row.path("external").isBoolean()&&row.path("external").asBoolean()==(stage==Stage.ANSWER)
                         &&stage.provider.equals(row.path("provider").asText())&&stage.model.equals(row.path("upstream_model").asText())
                         &&("/v1"+stage.path).equals(row.path("endpoint").asText())&&rev.isIntegralNumber()&&rev.asLong()>0
                         &&(version==null||version.equals(rev.asText())),"本机级联模型或版本已变化，请检查网关工作流");

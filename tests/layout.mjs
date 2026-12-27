@@ -70,7 +70,7 @@ for(const file of ['server','engine','verdict']){
  assert.doesNotMatch(code,/https?:\/\/|sqlite|mysql|voice-eval-workbench|\.AF_INET|\brequests\.|shell=True|\/Users\//)
  assert.doesNotMatch(code,/subprocess|\bos\.system|urlopen|Authorization/)
  if(file==='engine'){
-  for(const key of ['http.client.HTTPConnection("127.0.0.1", 8790','eval.judge.qwen3','qwen-eval','row.get("external") is not False','weightsSha256','serverSha256','X-Gateway-Expected-Revision'])
+  for(const key of ['http.client.HTTPConnection("127.0.0.1", 8790','eval.judge.gpt','openai','row.get("external") is not True','gpt-5.4-mini-2026-03-17','X-Gateway-Expected-Model','X-Gateway-Expected-Provider','X-Gateway-Expected-Revision'])
    assert.ok(code.includes(key),'缺少本机运行约束 '+key)
   assert.equal(code.match(/HTTPConnection\(/g)?.length,1)
  }else assert.doesNotMatch(code,/http\.client/)

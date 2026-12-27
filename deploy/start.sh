@@ -38,7 +38,7 @@ if [ -n "${VOICE_LABEL_CONFIG:-}" ]; then
       "$VOICE_LABEL_SOCKET" "$VOICE_LABEL_CONFIG" "$$" &
   fi
 fi
-# 本机回答初筛可独立关闭。只在收到明确的核对任务后加载权重，和离线转写进程分开回收。
+# GPT 回答初筛可独立关闭。仅对已确认的文字任务发送请求，与离线转写分别运行。
 if [ -n "${VOICE_ANSWER_CONFIG:-}" ] && [ -n "${VOICE_LABEL_SOCKET:-}" ]; then
   judge_file=${VOICE_ANSWER_SERVER:-answer-worker/server.py}
   judge_dir=$(dirname "$judge_file")

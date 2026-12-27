@@ -92,7 +92,7 @@ public class ModelRoles {
                     case "CASCADE" -> {
                         if(LocalCascade.matches(t.config())){
                             var version=new LocalCascade().pin();
-                            note="本机网关工作流已核对，配置 v"+version+"，未发送录音或测试推理";
+                            note="已核对本机识别与合成、GPT 文字回答，配置 v"+version+"，未发送录音或测试推理";
                         }else{reachable(t.config().asr());reachable(t.config().answer());reachable(t.config().tts());}
                     }
                     case "WAV","STREAM" -> reachable(t.config().answer());

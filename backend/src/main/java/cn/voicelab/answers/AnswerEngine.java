@@ -31,9 +31,9 @@ public final class AnswerEngine {
         require(asr.available(),"本机转写未启用。仍可根据原声人工核对");
         String model="";
         if(needed){
-            require(judge.available(),"本机内容判断未启用，请改选只转写或人工核对");
+            require(judge.available(),"GPT 内容判断未启用，请改选只转写或人工核对");
             var profile=judge.exchange(Map.of("op","profile"),EMPTY,EMPTY,()->false,in->in.next(Profile.class));
-            require(profile.revision()!=null&&profile.revision().matches("[0-9a-f]{64}"),"回答判断引擎未就绪，请核对本地配置或只转写");
+            require(profile.revision()!=null&&profile.revision().matches("[0-9a-f]{64}"),"回答判断引擎未就绪，请核对 GPT 工作流或只转写");
             model=profile.revision();
         }
         var name=asr.profiles().stream().filter(p->p.model().equals(selected)).findFirst()

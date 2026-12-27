@@ -1,32 +1,30 @@
-"""核对离线权重和版本。转写只交给固定的本机网关复核工作流。"""
+"""只通过本机网关提交已确认的转写。执行前核对 GPT 型号、协议和目录修订。"""
 import hashlib
 import http.client
 import json
 import os
 from pathlib import Path
-import re
 import socket
 import time
 
 import verdict
 
-WORKFLOW = "eval.judge.qwen3"
-PROVIDER = "qwen-eval"
-MODEL = "Qwen3-4B-Instruct-2507-Q4_K_M"
+WORKFLOW = "eval.judge.gpt"
+PROVIDER = "openai"
+MODEL = "gpt-5.4-mini-2026-03-17"
 ENDPOINT = "/v1/chat/completions"
 
 
-def binding(payload, hashes):
+def binding(payload):
     matches = [r for r in payload["data"] if r.get("id") == WORKFLOW]
     if len(matches) != 1:
         raise ValueError("复核工作流未启用或不唯一")
     row = matches[0]
     version = row.get("revision")
     if (row.get("provider") != PROVIDER or row.get("upstream_model") != MODEL
-            or row.get("endpoint") != ENDPOINT or row.get("external") is not False
-            or (row.get("serverSha256"), row.get("weightsSha256")) != hashes
+            or row.get("endpoint") != ENDPOINT or row.get("external") is not True
             or type(version) is not int or version <= 0):
-        raise ValueError("请核对本机复核工作流的模型、服务与版本")
+        raise ValueError("请核对 GPT 复核工作流的模型、服务与版本")
     return str(version)
 
 
@@ -34,7 +32,7 @@ def trusted(path):
     info = path.stat()
     if (not path.is_absolute() or path.is_symlink() or not path.is_file() or info.st_uid not in (0, os.getuid())
             or info.st_mode & 0o022):
-        raise ValueError("请核对本机推理文件和权限")
+        raise ValueError("请核对 GPT 复核配置及文件权限")
     return info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns, info.st_mtime_ns
 
 
@@ -48,7 +46,6 @@ class Engine:
         self.identity = None
         self.config = Path(config)
         self.active = None
-        self.hashes = None
         self.revision = None
         self.version = None
 
@@ -77,11 +74,11 @@ class Engine:
                 conn.request("POST", ENDPOINT, body, headers)
             with conn.getresponse() as result:
                 if result.status != 200:
-                    raise ConnectionError("本机复核工作流不可用")
+                    raise ConnectionError("GPT 复核工作流不可用或日额度不足")
                 if data is not None:
                     expected = {"Workflow": WORKFLOW, "Model": MODEL, "Provider": PROVIDER, "Revision": self.version}
                     if any(result.getheader("X-Gateway-"+k) != v for k, v in expected.items()):
-                        raise ValueError("本机复核回执与预期不符")
+                        raise ValueError("GPT 复核回执与预期不符")
                 limit = 1024*1024 if data is None else 65536
                 body = result.read(limit+1)
                 if len(body) > limit or cancel.is_set():
@@ -93,24 +90,16 @@ class Engine:
 
     def current(self, cancel):
         info = trusted(self.config)
-        cfg = json.loads(self.config.read_text())
-        paths = [Path(cfg[name]) for name in ("binary", "model")]
-        identity = (info, *(trusted(p) for p in paths))
-        if self.identity != identity:
-            if not os.access(paths[0], os.X_OK):
-                raise ValueError("推理程序不可执行")
-            verified = []
-            for path, key in zip(paths, ("binaryHash", "modelHash")):
-                if not re.fullmatch("[0-9a-f]{64}", cfg[key]) or digest(path) != cfg[key]:
-                    raise ValueError("推理文件已变化，请核对版本")
-                verified.append(cfg[key])
-            if identity != (trusted(self.config), *(trusted(p) for p in paths)):
-                raise ValueError("核对版本期间文件已修改")
-            versions = [*verified, digest(Path(__file__)), digest(Path(verdict.__file__))]
-            self.hashes = tuple(verified)
+        if self.identity != info:
+            cfg = self.config.read_bytes()
+            if len(cfg) > 1024 or json.loads(cfg) != {"workflow": WORKFLOW, "provider": PROVIDER, "model": MODEL}:
+                raise ValueError("请配置指定的 GPT 复核工作流")
+            if trusted(self.config) != info:
+                raise ValueError("复核配置已改动，请重新核对")
+            versions = [hashlib.sha256(cfg).hexdigest(), digest(Path(__file__)), digest(Path(verdict.__file__))]
             self.revision = hashlib.sha256("/".join(versions).encode()).hexdigest()
-            self.identity = identity
-        self.version = binding(self.exchange(cancel), self.hashes)
+            self.identity = info
+        self.version = binding(self.exchange(cancel))
         return hashlib.sha256((self.revision+"/"+self.version).encode()).hexdigest()
 
     def handle(self, req, cancel):

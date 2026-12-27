@@ -10,18 +10,17 @@ import verdict
 
 
 class GatewayTest(unittest.TestCase):
-    def test_binding_rejects_changed_or_external_service_before_transcript(self):
+    def test_binding_rejects_changed_or_local_service_before_transcript(self):
         row = dict(id=engine.WORKFLOW, provider=engine.PROVIDER, upstream_model=engine.MODEL, endpoint=engine.ENDPOINT,
-                   external=False, revision=7, serverSha256="binary", weightsSha256="model")
-        hashes = ("binary", "model")
-        self.assertEqual(engine.binding({"data": [row]}, hashes), "7")
-        for patch_ in [dict(id="other"), dict(provider="cloud"), dict(upstream_model="other"), dict(external=True),
-                       dict(endpoint="/other"), dict(weightsSha256="other"), dict(serverSha256=None), dict(revision=True)]:
+                   external=True, revision=7)
+        self.assertEqual(engine.binding({"data": [row]}), "7")
+        for patch_ in [dict(id="other"), dict(provider="cloud"), dict(upstream_model="other"), dict(external=False),
+                       dict(endpoint="/other"), dict(upstream_model="Qwen3-4B-Instruct-2507-Q4_K_M"), dict(external=None), dict(revision=True)]:
             with self.assertRaises(ValueError):
-                engine.binding({"data": [{**row, **patch_}]}, hashes)
+                engine.binding({"data": [{**row, **patch_}]})
         for rows in ([], [row, row]):
             with self.assertRaises(ValueError):
-                engine.binding({"data": rows}, hashes)
+                engine.binding({"data": rows})
 
     def test_transcript_uses_only_pinned_workflow_and_never_retries(self):
         seen = []
@@ -66,9 +65,9 @@ class GatewayTest(unittest.TestCase):
                         self.assertEqual(path, "/v1/chat/completions")
                         self.assertNotIn("Authorization", headers)
                         self.assertEqual(headers["X-Gateway-Expected-Model"], engine.MODEL)
-                        self.assertEqual(headers["X-Gateway-Expected-Provider"], "qwen-eval")
+                        self.assertEqual(headers["X-Gateway-Expected-Provider"], "openai")
                         self.assertEqual(headers["X-Gateway-Expected-Revision"], "7")
-                        self.assertEqual(payload, dict(body, model="eval.judge.qwen3"))
+                        self.assertEqual(payload, dict(body, model="eval.judge.gpt"))
             finally:
                 server.shutdown()
                 thread.join()

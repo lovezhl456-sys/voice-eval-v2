@@ -128,7 +128,7 @@ public class RegressionSpec {
         BigDecimal amount=jobs.stream().map(Plan::estimate).reduce(BigDecimal.ZERO,BigDecimal::add);
         boolean external=jobs.stream().anyMatch(Plan::external);
         boolean grant=external&&jobs.stream().flatMap(p->p.targets().stream()).distinct().map(targets::get)
-                .allMatch(t->!t.external()||(!t.kind().equals("SIP")&&t.config().reserve().signum()>0));
+                .allMatch(t->!t.external()||(!t.needsGptConfirmation()&&!t.kind().equals("SIP")&&t.config().reserve().signum()>0));
         var lines=jobs.stream().flatMap(p->p.disclosure().stream()).distinct().toList();
         var fingerprints=s.samples().stream().map(id->library.get(id).fingerprint()).toList();
         var digest=Json.digest(List.of(s,jobs.stream().map(Plan::signature).toList()));

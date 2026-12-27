@@ -33,7 +33,7 @@ final class StreamSession implements Session {
         try {
             int port=URI.create(t.config().answer()).getPort();
             socket.connect(new InetSocketAddress("127.0.0.1",port),2000);
-            socket.setTcpNoDelay(true);socket.setSoTimeout(4000);
+            socket.setTcpNoDelay(true);socket.setSoTimeout(t.gptLive()?20000:t.gptPhone()?8000:4000);
             var rx=new BufferedInputStream(socket.getInputStream());
             var tx=socket.getOutputStream();
             long setup=System.nanoTime();

@@ -12,8 +12,14 @@ public record Target(String id,String name,String revision,String kind,Config co
         }
     }
     public boolean localAsr(){return "LOCAL_ASR".equals(kind);}
+    // 这三个入口在回环地址之后仍有外部计费。旧任务的名称和判据保持原样。
+    public boolean gptCascade(){return "CASCADE".equals(kind)&&LocalCascade.matches(config);}
+    public boolean gptPhone(){return "STREAM".equals(kind)&&"tcp://127.0.0.1:21675".equals(config.answer());}
+    public boolean gptLive(){return "STREAM".equals(kind)&&"tcp://127.0.0.1:21676".equals(config.answer());}
+    public boolean needsGptConfirmation(){return gptCascade()||gptPhone()||gptLive();}
     public boolean external() { return !kind.equals("ECHO") && !kind.equals("DEMO") && !localAsr(); }
-    public boolean interactive() { return !kind.equals("WAV") && !kind.equals("SIP") && !kind.equals("DEMO") && !localAsr(); }
+    // R3 的授权与固定任务及样本指纹绑定，麦克风实验没有这两项凭据。
+    public boolean interactive() { return !gptPhone() && !gptLive() && !kind.equals("WAV") && !kind.equals("SIP") && !kind.equals("DEMO") && !localAsr(); }
     public boolean supports(String mode) {
         if (kind.equals("DEMO")) return mode.equals("DEMO");
         if (mode.equals("DEMO")) return false;

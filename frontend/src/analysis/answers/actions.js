@@ -21,7 +21,7 @@ export function historyOf(v){
  dialog('核对记录',`<section class="ansHistory"><h3>${v.side} · ${esc(v.pair.title)}</h3>
   <p class="small">回答核对单独留存。人工意见优先，不改写时序和原评测报告。</p>
   <h3>人工复听</h3>${versions(v)||'<p>尚无人工意见</p>'}
-  <h3>本机处理</h3>${v.tasks.map(t=>{
+  <h3>模型处理</h3>${v.tasks.map(t=>{
     const r=t.result,a=t.state==='DONE'&&r?.advice
     return `<article class="ansRecord"><b>${taskTag(t)} · ${date(t.updated)} · ${short(t.id)}</b>
      <p>${taskLabel(t)}</p>${t.notice?'<p>'+esc(t.notice)+'</p>':''}
@@ -30,7 +30,7 @@ export function historyOf(v){
       ${a?`<p>${esc(categories[a.status])} · ${esc(a.reason)} · ${esc(a.code)}</p>`:''}
       <small>本通处理 ${r.elapsedMs} ms · 含解码 ${r.customer.millis+r.assistant.millis} ms${a?' · 内容核对 '+a.millis+' ms':''}</small>`:''}
     </article>`
-  }).join('')||'<p>尚未使用本机模型</p>'}</section>`)
+  }).join('')||'<p>尚未处理</p>'}</section>`)
 }
 
 // 只在当前页会话的内存里保留草稿，按原声依据隔离；不把姓名和复核意见写入浏览器存储。
@@ -128,16 +128,21 @@ export function control(tasks,action,desk){
  const list=[...new Map(tasks.map(t=>[t.id,t])).values()].filter(action==='pause'?running:resumable)
  if(!list.length)return
  const label=action==='pause'?'暂停':'继续'
- dialog(label+'本机核对',`<section id="answerControl"><p>选中 ${list.length} 条核对任务。${action==='pause'?
+ const paid=action==='resume'&&list.some(t=>t.judge)
+ dialog(label+'回答核对',`<section id="answerControl"><p>选中 ${list.length} 条核对任务。${action==='pause'?
  '保留已完成的转写，正在处理的阶段可以稍后继续。':'继续使用已确认的模型版本和原录音，版本变化时需要重新核对。'}不会重拨。</p>
- <div class="buttons end"><button type="button" data-act="close">返回</button><button class="primary">确认${label}</button></div></section>`)
+ ${paid?'<label class="inline"><input type="checkbox" id="resumeGPT">确认继续将已选转写发给 GPT，费用计入语音日额度。</label>':''}
+ <div class="buttons end"><button type="button" data-act="close">返回</button><button class="primary" ${paid?'disabled':''}>确认${label}</button></div></section>`)
  const host=modal.querySelector('#answerControl')
+ const confirm=host.querySelector('#resumeGPT')
+ if(confirm)confirm.onchange=()=>{host.querySelector('.primary').disabled=!confirm.checked}
  on('#answerControl .primary',async()=>{
+  if(paid&&!confirm?.checked)return
   let n=0
   try{
    for(let i=0;i<list.length&&host.isConnected&&modal.open;i+=120){
     const items=list.slice(i,i+120).map(t=>({task:t.id,version:t.version}))
-    n+=(await api('answers/control',{action,items})).changed
+    n+=(await api('answers/control',{action,items,allowExternalText:paid&&confirm?.checked===true})).changed
    }
    if(!host.isConnected)return
    modal.close()
@@ -160,10 +165,10 @@ export function start(calls,desk){
  const suggestSense=list.every(v=>v.complete?.model==='qwen'&&!v.other)
  if(!speech)throw new Error('未启用本机转写，可按原声人工复核')
  dialog('核对所选回答',`<section id="ansStart">
-  <p class="hint">当前范围 ${calls.length} 通，可核对 ${list.length} 通。只在本机读取已存双轨。转写不使用原题答案，分类只看实际录下的片段，不发起通话。</p>
+  <p class="hint">当前范围 ${calls.length} 通，可核对 ${list.length} 通。双方语音只在本机转写。仅转写不外发，人工意见始终优先。</p>
   <label>本机转写器<select id="ansRecognizer">${options({qwen:'Qwen3-ASR · 整段识别',sense:'SenseVoice · 整段识别'},suggestSense?'sense':'qwen')}</select></label>
-  <label>处理方式<select id="ansMode">${judge?'<option value="judge">转写双方并核对回答</option>':''}<option value="text">仅转写双方</option></select></label>
-  <p class="small">选不同转写器可对照差异。${judge?'本地模型先看回应，必要时再次核对话题，不查事实真伪。':'未挂载内容模型，可以根据转写复听。'}</p>
+  <label>处理方式<select id="ansMode">${judge?'<option value="judge">转写双方并用 GPT 核对回答</option>':''}<option value="text">仅转写双方</option></select></label>
+  <p class="small">选不同转写器可对照差异。${judge?'GPT 核对回答对象和遗漏条件，不核查事实真伪。':'未挂载内容模型，可以根据转写复听。'}</p>
   <label class="inline"><input type="checkbox" checked id="ansPickAll">选择本页全部可处理项</label>
   <div class="ansChoices">${list.map((v,i)=>`<label class="inline">
    <input type="checkbox" data-pick="${i}" ${v.human?'':'checked'}>${v.side} · #${v.pair.n}　${esc(v.pair.title)}
@@ -181,10 +186,12 @@ export function start(calls,desk){
   all.indeterminate=n>0&&n<list.length
   all.checked=n===list.length
   for(const b of [...boxes,all,mode,model])b.disabled=working
-  submit.disabled=working||!n
+  const consent=host.querySelector('#sendGPT')
+  submit.disabled=working||!n||!!(plans&&plans[0].selection.judge&&!consent?.checked)
   submit.textContent=plans?'确认处理 '+n+' 通':'核对范围与版本 · '+n+' 通'
  }
  host.onchange=e=>{
+  if(e.target.id==='sendGPT'){sync();return}
   if(e.target===all)for(const b of boxes)b.checked=all.checked
   plans=null;submit.hidden=false;note.replaceChildren();sync()
  }
@@ -198,7 +205,7 @@ export function start(calls,desk){
    if(!plans){
     const ids=selected(),previews=[]
     for(let i=0;i<ids.length&&live();i+=24){
-     note.textContent='核对原声与本机版本　'+i+' / '+ids.length
+     note.textContent='核对原声与工作流版本　'+i+' / '+ids.length
      const selection={ids:ids.slice(i,i+24),judge:mode.value==='judge',model:model.value}
      const p=await api('answers/preview',selection)
      if(!live())return
@@ -211,18 +218,24 @@ export function start(calls,desk){
     const items=plans.flatMap(p=>p.items)
     const fresh=items.filter(t=>t.state==='NEW').length,done=items.filter(t=>t.state==='DONE').length
     note.innerHTML=`<p>${taskLabel(plans[0])}</p><p>新增 ${fresh} 通，复用完成项 ${done} 通，其余 ${ids.length-fresh-done} 通保持当前状态。暂停、失败项需单独继续。</p>`
+    if(fresh&&plans[0].selection.judge){
+     note.insertAdjacentHTML('beforeend',`<p>仅将双方转写发送给 OpenAI 的 GPT-5.4 mini。每通至多两次判断，不发送音频、参考答案和人工意见。与 9989 电话共用每天 50 美元，北京时间零点重置。</p>
+       <label class="inline"><input type="checkbox" id="sendGPT">确认发送以上 ${fresh} 通的转写并计费</label>`)
+    }
     if(!fresh){
      submit.hidden=true
      await desk.reload(list)
     }
     return
    }
+   const allowExternalText=host.querySelector('#sendGPT')?.checked===true
+   if(plans[0].selection.judge&&!allowExternalText)throw new Error('请先确认文字外发与费用')
    let n=0
    for(const p of plans){
     if(!live())break
     note.textContent='正在提交 '+n+' / '+selected().length+' 通。关闭后停止提交下一组。'
     started=true
-    const r=await api('answers/start',{selection:p.selection,signature:p.signature})
+    const r=await api('answers/start',{selection:p.selection,signature:p.signature,allowExternalText})
     n+=r.items.filter(t=>t.state==='NEW').length
    }
    if(live()){modal.close();toast('已提交核对，新加入 '+n+' 通')}

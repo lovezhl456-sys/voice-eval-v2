@@ -28,6 +28,9 @@ function bindCascade(form,original){
    field.readOnly=toggle.checked
   }
   form.elements.voice.required=toggle.checked
+  const fee=form.elements.reserve
+  if(toggle.checked&&Number(fee.value)===0)fee.value='0.05'
+  fee.min=toggle.checked?'0.000001':'0'
   form.elements.keyRef.closest('label').hidden=toggle.checked
   form.elements.keyRef.closest('label').nextElementSibling.hidden=toggle.checked
   $('#gatewayNote').hidden=!toggle.checked
@@ -136,8 +139,8 @@ actions.addTarget=key=>{
   $('#desc').textContent=descriptions[k]
   const net=['WAV','FISH','CASCADE'].includes(k)
   const url=(n,l,h)=>input(l,n,cfg[n]||'','type="url" required placeholder="'+h+'"')
-  $('#fields').innerHTML=(k==='CASCADE'?'<label class="inline"><input type="checkbox" id="localCascade">使用本机模型网关（免密）</label>'+
-   '<p class="small" id="gatewayNote">识别 eval.asr、回答 eval.answer、合成 eval.tts。仅限本机模型，需启用语音服务并填写对应音色。取消勾选可登记独立被测系统。</p>'+url('asr','识别地址 · WAV → JSON text','http://127.0.0.1:9010/asr')+url('answer','回答地址 · messages → text 或 choices','http://127.0.0.1:9011/v1/chat/completions')+
+  $('#fields').innerHTML=(k==='CASCADE'?'<label class="inline"><input type="checkbox" id="localCascade">使用模型网关 · 本机语音 + GPT 回答</label>'+
+   '<p class="small" id="gatewayNote">识别 eval.asr 和合成 eval.tts 在本机。eval.answer 将转写、上下文和指令发给 OpenAI 的 GPT-5.4 mini。按用量计费，和 9989 电话共用每日 50 美元。请先启动语音服务并填写音色。取消勾选可登记独立被测系统。</p>'+url('asr','识别地址 · WAV → JSON text','http://127.0.0.1:9010/asr')+url('answer','回答地址 · messages → text 或 choices','http://127.0.0.1:9011/v1/chat/completions')+
    url('tts','合成地址 · JSON text / voice → WAV','http://127.0.0.1:9012/tts')+
    '<div class="grid">'+input('文字模型标识','model',cfg.model||'')+input('音色标识','voice',cfg.voice||'')+'</div>'+
    '<label class="inline"><input type="checkbox" name="semantic" '+(cfg.semantic?'checked':'')+'>语义判停、短附和复核与弱音插话</label>'+

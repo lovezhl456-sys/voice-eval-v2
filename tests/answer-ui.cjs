@@ -86,6 +86,7 @@ async function verify(){
  await post('answers/scan',[],400)
  await post('answers/preview',{ids,model:'other'},400)
  await post('answers/control',{items:[],action:'pause'},400)
+ await post('answers/start',{selection:{ids,judge:true},signature:'unconfirmed'},400)
  await post('answers/pulse',['not-a-task'],400)
  const unavailable=await post('answers/scan',['missing'])
  assert.equal(unavailable[0].evidence,'')
@@ -100,6 +101,7 @@ async function verify(){
  await post('answers/review',{...wrong,evidence:scans[0].evidence,task:'1'.repeat(64)},400)
  const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined})
  try{
+  await require('./support/gpt-consent.cjs')(browser,url,job)
   const p=await browser.newPage({viewport:{width:1366,height:768}})
   const q=s=>p.locator(s),errors=[]
   p.on('pageerror',e=>errors.push(e.message))

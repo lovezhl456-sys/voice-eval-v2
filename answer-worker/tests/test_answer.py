@@ -37,7 +37,11 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(json.loads(d["messages"][1]["content"]), dict(question="问题", answer="回答", cut=True))
         self.assertEqual([r["role"] for r in d["messages"]], ["system", "user"])
         self.assertFalse(d["stream"])
-        self.assertEqual(d["temperature"], 0)
+        self.assertNotIn("temperature", d)
+        self.assertFalse(d["store"])
+        self.assertEqual(d["reasoning_effort"], "none")
+        self.assertTrue(d["response_format"]["json_schema"]["strict"])
+        self.assertEqual(d["max_completion_tokens"], 64)
         self.assertNotIn("tools", d)
         for q, a, c in [(None, "a", False), (" ", "a", False), ("x"*1201, "a", False), ("q", "a", 1)]:
             with self.assertRaises(ValueError):
@@ -112,19 +116,13 @@ class AnswerTest(unittest.TestCase):
     def test_revalidation_after_model_change(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
-            settings = {}
-            for key in ("model", "binary"):
-                item = root/key
-                item.write_bytes(key.encode())
-                item.chmod(0o700)
-                settings[key] = str(item)
-                settings[key+"Hash"] = hashlib.sha256(key.encode()).hexdigest()
+            settings = dict(model=engine.MODEL, provider=engine.PROVIDER, workflow=engine.WORKFLOW)
             cfg = root/"config"
             cfg.write_text(json.dumps(settings))
             cfg.chmod(0o600)
             model = engine.Engine(cfg)
             row = dict(id=engine.WORKFLOW, endpoint=engine.ENDPOINT, provider=engine.PROVIDER, revision=1,
-                       external=False, serverSha256=settings["binaryHash"], weightsSha256=settings["modelHash"],
+                       external=True,
                        upstream_model=engine.MODEL)
             event = threading.Event()
             with patch.object(model, "exchange", return_value=dict(data=[row])) as exchange:
@@ -136,7 +134,7 @@ class AnswerTest(unittest.TestCase):
                                       question="几点", answer="九点", code=""), event)
                 self.assertEqual(exchange.call_count, 2)
                 exchange.assert_called_with(event)
-            (root/"model").write_bytes(b"changed")
+            cfg.write_text(json.dumps(dict(settings, provider="qwen-eval")))
             with self.assertRaises(ValueError):
                 model.current(event)
 

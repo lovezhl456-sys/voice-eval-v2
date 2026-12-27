@@ -58,6 +58,7 @@ public class LabQueue {
             require(in.seconds()>=2&&in.seconds()<=180,"对话长度限 2 至 180 秒");
             var assistant=interactive(in.assistant());proof.add(assistant);
             external=assistant.external();amount=assistant.config().reserve();
+            if(assistant.gptCascade())notices.add("助手语音在本机识别和合成。转写、上文及指令发给 OpenAI GPT，与 9989 共用每日 50 美元。");
             notices.add("助手 "+assistant.name()+" · "+assistant.revision()+" 接收"+(in.kind().equals("MIC")?"麦克风":"客户")+"音频和公开指令");
             if(in.kind().equals("DUPLEX")){
                 require(!in.goal().isBlank(),"请填写客户目标");
@@ -67,6 +68,7 @@ public class LabQueue {
                 proof.add(s.fingerprint());
                 var t=interactive(in.customer());proof.add(t);
                 external|=t.external();amount=amount.add(t.config().reserve());
+                if(t.gptCascade())notices.add("模拟客户语音在本机识别和合成。客户目标、转写及上文发给 OpenAI GPT，与 9989 共用每日 50 美元。");
                 notices.add("客户 "+t.name()+" · "+t.revision()+" 接收私有目标和助手声音。双方声音将被记录");
                 if(t.kind().equals("ECHO")||assistant.kind().equals("ECHO"))notices.add("本机回声只校验音频通路，不提供智能对话");
                 if(!in.policy().isEmpty()){

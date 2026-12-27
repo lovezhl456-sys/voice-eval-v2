@@ -54,9 +54,10 @@ final class HttpSpeech implements Speech, Recognition {
         if(!instruction.isBlank()) messages.add(Map.of("role","system","content",instruction));
         for(var h:history) messages.add(Map.of("role",h.role(),"content",h.text()));
         messages.add(Map.of("role","user","content",text));
-        String answer=readText(post(c.answer(),"application/json",json(Map.of("model",c.model(),
-                "messages",messages,"stream",false,"max_tokens",240)),false,"回答生成"));
-        return answer;
+        var body=gateway==null ? Map.of("model",c.model(),"messages",messages,"stream",false,"max_tokens",240)
+                : Map.of("model",c.model(),"messages",messages,"stream",false,"max_completion_tokens",240,
+                         "reasoning_effort","none","store",false);
+        return readText(post(c.answer(),"application/json",json(body),false,"回答生成"));
     }
     public short[] synthesize(String answer)throws Exception{
         var c=target.config();

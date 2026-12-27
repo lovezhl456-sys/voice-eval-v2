@@ -20,7 +20,7 @@ public final class AnswerTasks {
         this.db=db;this.tx=tx;this.sources=sources;this.engine=engine;
     }
     public record Selection(List<String> ids,boolean judge,String model){}
-    public record Submit(Selection selection,String signature){}
+    public record Submit(Selection selection,String signature,boolean allowExternalText){}
     public record Item(String run,String task,String evidence,String state){}
     public record Preview(List<Item> items,String asr,String judge,String model,String signature){}
     private static String task(String evidence,String asr,String judge){
@@ -43,6 +43,8 @@ public final class AnswerTasks {
         return new Preview(items,versions.speech(),versions.judge(),versions.model(),Json.digest(keys));
     }
     public Preview submit(Submit body){
+        require(body!=null&&body.selection()!=null,"请先预览本次核对范围");
+        require(!body.selection().judge()||body.allowExternalText(),"请确认将所选转写发送给 GPT 并计入每日费用");
         var plan=preview(body.selection());
         if(!plan.signature().equals(body.signature()))throw new Problem(409,"录音、选择或引擎版本已变化，请重新预览");
         tx.executeWithoutResult(s->{
@@ -58,7 +60,7 @@ public final class AnswerTasks {
         return plan;
     }
     public record Change(String task,int version){}
-    public record Control(String action,List<Change> items){}
+    public record Control(String action,List<Change> items,boolean allowExternalText){}
     public int control(Control control){
         var items=control.items();
         require(items!=null&&!items.isEmpty()&&items.size()<=120&&items.stream().allMatch(i->i!=null&&i.version()>0
@@ -69,6 +71,11 @@ public final class AnswerTasks {
         return tx.execute(s->{
             int changed=0;
             for(var item:items.stream().sorted(Comparator.comparing(Change::task)).toList()){
+                if(!pause&&!control.allowExternalText()){
+                    var paid=db.queryForObject("SELECT COUNT(*) FROM vl_answer_task WHERE id=? AND version=? AND judge_hash<>''",
+                            Integer.class,item.task(),item.version());
+                    require(paid!=null&&paid==0,"继续 GPT 复核前请确认文字外发和费用");
+                }
                 // 正常完成、正在被他人修改的项跳过，保留本次批量中能操作的其他项。
                 changed+=db.update(pause?"""
                     UPDATE vl_answer_task SET state='PAUSED',version=version+1,notice='已暂停，保留已转写的声道'

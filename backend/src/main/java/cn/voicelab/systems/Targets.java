@@ -54,6 +54,11 @@ public class Targets {
                 int port=URI.create(c.answer()).getPort();
                 require(port>=1024 && port<=65535 && Set.of("native","agent").contains(c.model()),
                         "请检查流式端口和角色");
+                if (t.gptLive()||t.gptPhone()) {
+                    var reserve=new BigDecimal(t.gptLive()?"0.45":"0.05");
+                    require("agent".equals(c.model()) && c.reserve()!=null&&reserve.compareTo(c.reserve())==0,
+                            "GPT 双路线需选择智能体角色和登记的单通预留 "+reserve+" 美元");
+                }
             }
             case "CASCADE" -> {
                 if(LocalCascade.matches(c)) LocalCascade.validate(c);
