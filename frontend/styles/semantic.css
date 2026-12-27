@@ -86,3 +86,14 @@ label.semTick{display:flex;flex-direction:row;align-items:center;gap:7px;font-si
  .semGrid{grid-template-columns:224px minmax(0,1fr)}.semColumns{display:block}.semEvidence{position:static;max-height:none}
  #semReview{border:0;border-top:1px solid var(--line)}
 }
+
+.semCase{scroll-margin-top:76px}
+.semProgress #semUrgent{padding:3px 6px;color:var(--accent);min-height:24px}
+.semSummary p,.semSummary .buttons,.semSummary .table-wrap,.semTally{margin:15px 0}
+.semSummary p,.semSummary .spread{color:var(--sub);font-size:14px}
+.semSummary .spread span{min-width:160px;flex:1}
+.semSummary .table-wrap th,.semSummary .table-wrap td{padding:10px 8px;font-size:13px}
+.semSummary .table-wrap td:nth-child(7){font-weight:700;color:var(--accent)}
+.semSummary .buttons{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.semTally{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;font-size:13px;border-radius:12px;color:var(--accent);background:var(--tint);padding:15px}
+.semTally b{font-size:18px}

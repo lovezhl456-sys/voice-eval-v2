@@ -1,5 +1,6 @@
 import {modal,dialog,esc,busy,toast} from '../../ui.js'
-import {request,dollars,caption,seconds} from './selection.js'
+import {request} from './selection.js'
+import {dollars,caption,seconds} from './evidence.js'
 
 // 不把题目对象或浏览器中的编辑值提交给处理器。服务端会按签名和版本重取选区。
 export async function authorize(rows,refresh,alive){

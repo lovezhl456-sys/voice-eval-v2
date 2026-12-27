@@ -11,6 +11,7 @@ javap -verbose backend/target/classes/cn/voicelab/VoiceApplication.class | grep 
 node tests/layout.mjs
 node tests/catalog/sources.mjs
 node tests/label-match.mjs
+node tests/semantic/evidence.mjs
 node tests/continuation.mjs
 node tests/answers/performance.mjs
 node tests/answers/quality.mjs

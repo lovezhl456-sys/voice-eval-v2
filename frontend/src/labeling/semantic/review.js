@@ -3,7 +3,8 @@ import {connect} from '../listen.js'
 import {preparePlan} from '../cases.js'
 import {waitSummary} from '../case-range.js'
 import {fields,historyFor,textSummary} from './history.js'
-import {active,approved,request,gaps,caption,seconds,status,dollars} from './selection.js'
+import {request} from './selection.js'
+import {active,approved,gaps,caption,seconds,status,dollars} from './evidence.js'
 
 const limit={intent:150,subject:120,conditions:240,withdrawn:240,key:140,forbidden:240}
 const cue=(a,b,label,cls='')=>`<button type="button" class="secondary ${cls}" data-cue="${a},${b}" title="复听 ${a} – ${b} ms">${esc(label)}</button>`

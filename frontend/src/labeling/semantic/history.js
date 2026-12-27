@@ -1,5 +1,6 @@
 import {esc,dialog,date} from '../../ui.js'
-import {request,dollars,labels} from './selection.js'
+import {request} from './selection.js'
+import {dollars,labels} from './evidence.js'
 
 export const fields={intent:'最终意图',subject:'回答对象',conditions:'补充与排除条件',withdrawn:'更正与撤回',key:'必须回答的要点',forbidden:'禁止行为'}
 export const textSummary=v=>Object.entries(fields).filter(([k])=>v[k]).map(([k,name])=>'<p><b>'+name+'</b>　'+esc(v[k])+'</p>').join('')+

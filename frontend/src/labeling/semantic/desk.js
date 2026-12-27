@@ -1,15 +1,18 @@
 import {app,main,esc,title,empty,link,busy,toast,chip,fail} from '../../ui.js'
 import {releaseListen} from '../listen.js'
 import {preparePlan} from '../cases.js'
-import {request,key,active,approved,fresh,answerPending,risk,gaps,caption,entries,status,dollars,watchDesk} from './selection.js'
+import {request,entries,watchDesk} from './selection.js'
+import {key,active,approved,fresh,answerPending,risk,gaps,caption,status,dollars} from './evidence.js'
 import {authorize} from './approval.js'
 import {review} from './review.js'
+import {report} from './summary.js'
+import {extraGroups,rank} from './evidence.js'
 
 const groups={
  all:['全部',()=>true],priority:['选区有提示',risk],answer:['待核内容',answerPending],
  gaps:['证据待补',r=>gaps(r).length>0],timing:['只核时序',r=>!r.source.reply],new:['可起草',fresh],done:['已核准',approved]
 }
-const first=r=>Number(!risk(r))*4+Number(!r.source.reply)*2+Number(approved(r))
+const filters={...groups,...extraGroups}
 function notices(missing){
  if(!missing.length)return ''
  return '<details class="semSkipped"><summary>有 '+missing.length+' 项无法转题，查看原因</summary>'+
@@ -29,7 +32,8 @@ export async function semantic(scope,rev){
  const alive=()=>app.revision===rev
  const back=link('labels','标注库','back')
  const [target,sample]=scope?.split('~')||[]
- const list=await entries(target)
+ const preset=Object.hasOwn(filters,target)?target:'all'
+ const list=await entries(Object.hasOwn(filters,target)?undefined:target)
  if(!alive())return
  if(!list.length||list.length>100){
   main.innerHTML=empty(list.length?'请先缩小范围':'暂无可转题的录音',list.length?'回到标注库勾选不超过 100 份录音。':'先核实语料用途，确认时序和助手动作后再来。',back)
@@ -43,8 +47,8 @@ export async function semantic(scope,rev){
   main.innerHTML=empty('暂时无法转题','请核对最新标注、用途和时序。',back)+notices(result.missing)
   return
  }
- let rows=result.rows.sort((a,b)=>first(a)-first(b)),current=null,dirty=false,saving=false,timer
- let group=scope==='answer'?'answer':'all',split='',query='',ticket=0
+ let rows=result.rows.sort((a,b)=>rank(a)-rank(b)),current=null,dirty=false,saving=false,timer
+ let group=preset,split='',query='',ticket=0
  const picks=new Set(),lifetime=new AbortController()
  const leave=()=>{
   if(saving){toast('正在核准，请稍候');return false}
@@ -57,7 +61,7 @@ export async function semantic(scope,rev){
   if(dirty||saving){event.preventDefault();event.returnValue=true}
  },{signal:lifetime.signal})
  main.innerHTML=title('语义标注与转题','按已确认的时序和回放选区准备草稿。人工核准后生成用例，已有关联时复用原题。',back+
-    (scope?link('labels/semantic','全部时序题','library'):'')+'<button type="button" id="semPlan">已核准题去评测</button>')+
+    (scope?link('labels/semantic','全部时序题','library'):'')+'<button type="button" id="semReport">本批核对</button><button type="button" id="semPlan">已核准题去评测</button>')+
   `<section class="semDesk">
    ${notices(result.missing)}
    <div class="semMetrics" aria-label="按题筛选"></div>
@@ -75,7 +79,7 @@ export async function semantic(scope,rev){
  const one=q=>main.querySelector(q)
  const generate=one('#semGenerate'),all=one('#semAll'),detail=one('.semCase'),ul=one('.semQueue ul'),plan=one('#semPlan')
  const base=()=>rows.filter(r=>(!split||r.source.split===split)&&(!query||[r.source.name,r.source.preview.title,r.source.linked].join(' ').toLowerCase().includes(query)))
- const visible=()=>base().filter(groups[group][1])
+ const visible=()=>base().filter(filters[group][1])
  const selected=()=>visible().filter(r=>fresh(r)&&picks.has(key(r)))
  const live=()=>alive()&&desk.isConnected
  const controls=()=>{
@@ -90,13 +94,16 @@ export async function semantic(scope,rev){
   plan.textContent='已核准题去评测 · '+total
  }
  function summary(){
-  const tasks=rows.map(r=>r.task).filter(Boolean),open=rows.filter(active)
-  const todo=rows.filter(r=>!approved(r)&&r.task?.state==='DONE').length
+  const scopeRows=base()
+  const tasks=scopeRows.map(r=>r.task).filter(Boolean),open=rows.filter(active)
+  const todo=scopeRows.filter(r=>!approved(r)&&r.task?.state==='DONE').length
   const unknown=tasks.filter(t=>t.state==='UNKNOWN').length
   const amount=tasks.reduce((n,t)=>n+(t.nanoUsd||0),0)
   const batches=[...new Set(open.filter(r=>r.task.state==='QUEUED').map(r=>r.task.batch))]
-  one('.semProgress').innerHTML=`<span>${rows.filter(r=>r.source.linked).length} 题复用原题 · ${rows.filter(r=>!r.source.linked).length} 题待生成</span>
+  one('.semProgress').innerHTML=`<span>${scopeRows.filter(r=>r.source.linked).length} 题复用原题 · ${scopeRows.filter(r=>!r.source.linked).length} 题待生成</span>
+   ${extraGroups[group]?`<b>${extraGroups[group][0]} · ${visible().length} 题</b>`:''}
    <span>${chip('草稿待核 '+todo,todo?'amber':'')} ${open.length?chip('处理中 '+open.length,'blue'):''}</span>
+   <button type="button" id="semUrgent" class="text">优先复听 · ${scopeRows.filter(extraGroups.urgent[1]).length}</button>
    <span>${tasks.length?'各题最近回执合计 '+dollars(amount)+(unknown?' · '+unknown+' 题费用待核':''):'仅在确认发送后调用模型'}</span>
    ${batches.map(b=>`<button type="button" class="text" data-cancel="${b}">停止后续发送${batches.length>1?' · '+b.slice(0,6):''}</button>`).join('')}`
   one('.semMetrics').innerHTML=counts(base(),group)
@@ -131,7 +138,7 @@ export async function semantic(scope,rev){
     if(!leave())return
     const items=visible()
     current=items[(items.indexOf(current)+1)%items.length]
-    paint(true);edit()
+    paint(true);edit();detail.scrollIntoView({block:'start'})
    },
    dirty:value=>{dirty=value;controls()},
    saving:value=>{saving=value;controls()},
@@ -159,9 +166,15 @@ export async function semantic(scope,rev){
   if(!leave()){e.target.value=split;return}
   split=e.target.value;filter()
  }
+ const selectGroup=k=>{
+  if(!leave())return false
+  group=k;filter()
+  return true
+ }
+ one('#semReport').onclick=()=>report(base(),selectGroup)
  one('.semMetrics').onclick=e=>{
   const b=e.target.closest('[data-group]')
-  if(b&&leave()){group=b.dataset.group;filter()}
+  if(b)selectGroup(b.dataset.group)
  }
  ul.onclick=e=>{
   const b=e.target.closest('[data-key]')
@@ -207,6 +220,7 @@ export async function semantic(scope,rev){
  }
  generate.onclick=()=>busy(generate,()=>authorize(selected(),refresh,live)).finally(controls)
  one('.semProgress').onclick=e=>{
+  if(e.target.closest('#semUrgent'))return selectGroup('urgent')
   const b=e.target.closest('[data-cancel]')
   if(b)busy(b,async()=>{
    const n=await request('cancel',{batch:b.dataset.cancel})
