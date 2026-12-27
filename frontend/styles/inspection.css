@@ -147,3 +147,13 @@ dialog.ix-queue {width:min(730px,92vw)}
  .ix-tabs {gap:12px}
  .ix-tabs button {font-size:14px}
 }
+
+/* 从时间轴返回时，在题次和原控件两处标出位置。 */
+.ix-table tr:focus-within,.ix-table tr:focus{background:var(--tint)}
+.ix-table :focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.ix-scope-alert{margin:0 0 16px;padding:14px 16px;border:1px solid var(--amber);border-radius:10px;background:var(--sand);color:var(--amber)}
+.ix-scope-alert p{font-size:14px;margin:5px 0 10px}
+.ix-ledger .ix-page small,#ixCount{font-variant-numeric:tabular-nums}
+#ixCount{margin-left:auto;font-size:14px;font-weight:650;color:var(--accent)}
+.ix-ledger .ix-table td:last-child{min-width:150px}
+.ix-ledger .ix-table td:last-child .text{font-size:13px;padding:4px 6px;min-height:30px}

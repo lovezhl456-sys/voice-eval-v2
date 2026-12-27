@@ -2,6 +2,7 @@ import {app,main,$,esc,title,empty,link,api,go,date,chip,options} from '../ui.js
 import {review,checks,route,decision,names,tone,pairLabels,timingExport} from './timing-data.js'
 import {transport,attachTransport,seconds} from './timing-audio.js'
 import {showSummary} from './timing-summary.js'
+import {readVisit,saveVisit,missingSearch,guardList} from '../shared/list-visit.js'
 import {evidence} from './gateway.js'
 
 let release=null
@@ -10,15 +11,18 @@ const label=v=>chip(decision(v.verdict),tone(v.verdict))
 const destination=source=>'labels/'+source.id+'/'+source.version+'~'+source.position
 
 export async function timing(section,rev){
- const [wanted,candidate='B',initial='',part='']=(section||'').split('~')
+ const [wanted,candidate='B',initial='',part='']=(section||'').split('?')[0].split('~')
+ const {params,search,missing}=readVisit()
  const recent=await api('timing/batches')
  if(app.revision!==rev)return
  const id=wanted||recent[0]?.id
  const back=link('labels','标注库','back','ghost')
  if(!id){main.innerHTML=empty('暂无标注回放','将已核对的标注生成用例，完成回放后可在这里复核时序。',back);return}
- const slot=/^[B-E]$/.test(candidate)?candidate:'B'
+ if(!/^[B-E]$/.test(candidate))throw Error('指定版本不存在，请重新选择。')
+ const slot=candidate
  const job=await api('jobs/'+encodeURIComponent(id)+'?candidate='+slot)
  if(app.revision!==rev)return
+ if(job.id!==id||job.paired&&job.candidate!==slot)throw Error('时序复核批次或对照列不匹配。')
  const library=new Set(app.samples.filter(s=>s.fromLabel&&s.labelScope!=='ASR').map(s=>s.id))
  const indexed=job.rows.map((row,n)=>({...row,n})).filter(r=>library.has(r.sample))
  const batches=new Map(recent.map(j=>[j.id,j.title+' · '+date(j.created)]))
@@ -78,13 +82,25 @@ export async function timing(section,rev){
  const queue=$('#tvList'),body=$('#tvDetail')
  const fields=[$('#tvQuery'),$('#tvType')]
  const pair=$('#tvPair')
- const pager=active?'~'+active:''
+ function persist(){
+  const page=active||active==='all'?(chosen?'~':'~~')+active:''
+  saveVisit(route(job.id,slot,chosen)+page,{filter:filter==='all'?'':filter,type:fields[1].value,pair:pair?.value},fields[0].value)
+ }
+ const prior=params.get('filter')||'all',kind=params.get('type')||'',delta=params.get('pair')||''
+ if(missing||!Object.hasOwn(checks,prior)||kind&&!Object.hasOwn(names,kind)||
+   delta&&(!pair||!Object.hasOwn(pairLabels,delta))||initial&&found<0){
+  $('#tvBody').innerHTML=empty('复核范围未恢复',missing?missingSearch:'原录音或筛选条件已不可用。',link(route(job.id,slot),'清空筛选'))
+  return
+ }
+ fields[0].value=search
+ fields[1].value=kind
+ if(pair)pair.innerHTML=options({'':'全部',...pairLabels},delta)
  const hit=t=>checks[filter][1](t)
  const prefer=item=>item.versions.filter(hit).sort((a,b)=>b.rank-a.rank)[0]||item.versions[0]
  function select(row,t,focus=false){
   stop?.();stop=null
   chosen=t.take.id
-  history.replaceState(history.state,'','#'+route(job.id,slot,chosen)+pager)
+  persist()
   for(const b of queue.querySelectorAll('button')){
    const current=+b.dataset.n===row.n
    b.setAttribute('aria-pressed',String(current));b.tabIndex=current?0:-1
@@ -101,7 +117,7 @@ export async function timing(section,rev){
    b.onclick=()=>{select(row,row.versions[+b.dataset.side]);body.querySelector('[aria-pressed="true"]').focus({preventScroll:true})}
   }
  }
- function draw(){
+ function draw(restore=false){
   const q=fields[0].value.trim().toLowerCase()
   const matching=rows.filter(r=>r.versions.some(hit)&&(!fields[1].value||fields[1].value===r.kind)&&
    (!q||(r.title+' '+(r.n+1)).toLowerCase().includes(q)))
@@ -115,27 +131,30 @@ export async function timing(section,rev){
   $('#tvSummary').disabled=!visible.length
   $('#tvDownload').disabled=!visible.length
   $('#tvDownload').textContent=visible.length<rows.length?'导出筛选结果':partial?'导出本页结果':'导出复核结果'
+  const keys=visible.map(r=>JSON.stringify([r.round,...r.versions.map(v=>v.take.id)]))
+  guardList($('.tvSetup'),keys,[$('#tvSummary'),$('#tvDownload')],{changed:!restore})
   queue.innerHTML=visible.map(r=>`<button type="button" data-n="${r.n}">
     <span class="tvTopic"><small>${String(r.n+1).padStart(2,'0')}</small><span>${esc(r.title)}</span></span>
     <span class="tvBadges">${r.versions.map(v=>`<span class="tvTag ${tone(v.verdict)}">${v.slot} ${esc(decision(v.verdict))}${v.changed?' · 已变':''}</span>`).join('')}
     ${r.versions.some(v=>v.edge)?chip('临界','amber'):''}</span></button>`).join('')
   if(!visible.length){
-   stop?.();stop=null
+   stop?.();stop=null;chosen='';persist()
    body.innerHTML=empty('没有匹配的题目','可切换筛选，或清除搜索条件。','<button id="tvReset" type="button">清除筛选</button>')
    $('#tvReset').onclick=()=>{fields.forEach(f=>f.value='');if(pair)pair.value='';applyFilter('all');fields[0].focus()}
    return
   }
-  const row=visible.find(r=>r.versions.some(v=>v.take.id===chosen&&hit(v)))||visible[0]
-  select(row,row.versions.find(v=>v.take.id===chosen&&hit(v))||prefer(row))
+  const same=v=>v.take.id===chosen&&(restore||hit(v))
+  const row=visible.find(r=>r.versions.some(same))||visible[0]
+  select(row,row.versions.find(same)||prefer(row))
  }
- function applyFilter(k){
+ function applyFilter(k,restore=false){
   filter=k
   for(const b of $('#tvBody').querySelectorAll('[data-filter]'))b.setAttribute('aria-pressed',String(k===b.dataset.filter))
-  draw()
+  draw(restore)
  }
  for(const b of $('#tvBody').querySelectorAll('[data-filter]'))b.onclick=()=>applyFilter(b.dataset.filter)
- fields[0].oninput=fields[1].onchange=draw
- if(pair)pair.onchange=draw
+ fields[0].oninput=fields[1].onchange=()=>draw()
+ if(pair)pair.onchange=()=>draw()
  queue.onclick=e=>{
   const row=visible.find(r=>r.n===Number(e.target.closest('button')?.dataset.n))
   if(row)select(row,prefer(row),true)
@@ -152,7 +171,7 @@ export async function timing(section,rev){
   select(row,prefer(row),true)
  }
  release=()=>stop?.()
- draw()
+ applyFilter(prior,true)
 }
 
 function detail(row,t){

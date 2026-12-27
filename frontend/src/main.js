@@ -27,7 +27,7 @@ import {listening,leaveListening} from './analysis/listening/index.js'
 import {calls,blind} from './analysis/hearing.js'
 import {compare} from './analysis/comparison.js'
 import {trends} from './trends/index.js'
-import {rememberRow,restoreRow} from './shared/position.js'
+import {rememberRow,restoreRow,followReturn} from './shared/position.js'
 
 import {navigation} from './shared/navigation.js'
 
@@ -96,7 +96,8 @@ async function route(){
  if(/^#(?:archive|overview)(?:\/|$)/.test(location.hash))history.replaceState(null,'','#home')
  if(location.hash==='#cases')history.replaceState(null,'','#library')
  if(location.hash==='#trends/archive')history.replaceState(null,'','#trends')
- const [key,id,section]=location.hash.slice(1).split('/')
+ const hash=location.hash.slice(1)
+ const [key,id,section]=(/^(calls|compare)(?:[/?]|$)/.test(hash)?hash.split('?')[0]:hash).split('/')
  const path=key||'home'
  try{
   const data=await api('bootstrap?unified=true&compact=true')
@@ -158,8 +159,10 @@ async function route(){
 actions.retry=route
 actions.close=()=>modal.close()
 $('#unlock').onclick=()=>actions.unlock()
-document.addEventListener('click',rememberRow)
+document.addEventListener('click',rememberRow,true)
+document.addEventListener('focusin',rememberRow)
 document.addEventListener('click',event=>{
+ if(followReturn(event))return
  if(event.target.closest('.skip')){event.preventDefault();main.focus();return}
  if(event.target.closest('[data-import]')){event.preventDefault();go('library/import');return}
  const control=event.target.closest('[data-act]')

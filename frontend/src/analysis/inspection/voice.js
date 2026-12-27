@@ -17,6 +17,9 @@ export function taskState(v){
     '<small>复核回执 '+cost.known+' 份 · '+dollars(cost.spent)+(cost.unknown?' · '+cost.unknown+' 项费用待核':'')+' · 语音服务每日共享 $50</small></div>'
 }
 export function voice(v,m,filter){
+ const steps=[['','全部'],['cue','有要点候选'],['missing','缺少要点'],['risk','结尾风险'],['review','内容待核'],['failed','分析未完成']]
+ const visible=v.turns.filter(t=>!filter||filter==='cue'&&t.usefulMs!=null&&!t.h||filter==='missing'&&t.usefulMs==null&&t.needsAnswer||
+    filter==='risk'&&t.tailRisk||filter==='review'&&t.needsAnswer&&(!t.h||t.h.outcome==='UNKNOWN')||filter==='failed'&&t.call.risks.has('error'))
  const q=v.turns.filter(t=>t.needsAnswer)
  const missing=v.calls.filter(c=>c.done&&!c.quality)
  return '<section class="panel ix-box">'+summary('实播完整性','原声与实收双轨先核对，再逐轮检查有声区间和等待时长。',btn('local','本机分析','primary','wave')+btn('judge','Astra 复核','secondary','check'))+
@@ -33,16 +36,16 @@ export function voice(v,m,filter){
    '<div class="ix-under">'+ratio(m.proposals,'要点候选 '+m.proposals.count)+ratio(m.results,'结果候选 '+m.results.count)+ratio(m.models,'模型复核 '+m.models.count)+
     ratio(m.checked,'人工复核 '+m.checked.count+' / '+q.length)+ratio(m.disagree,'人机分歧 '+m.disagree.count)+ratio(m.completeConfirmed,'核实播完 '+m.completeConfirmed.count)+ratio(m.cutConfirmed,'确认截尾 '+m.cutConfirmed.count)+'</div></section>'+
   '<section class="panel ix-box">'+summary('逐轮核对','点击任一行的复听，逐词定位、核对预期并保存人工意见。',btn('metric:all','所有通话','text','arrow'))+
-  '<div class="ix-under">'+[['','全部'],['cue','有要点候选'],['missing','缺少要点'],['risk','结尾风险'],['review','内容待核'],['failed','分析未完成']].map(([k,t])=>btn('step:'+k,t,k===filter?'selected':'ghost')).join('')+'</div>'+
+  '<div class="ix-under">'+steps.map(([k,t])=>btn('step:'+k,t,k===filter?'selected':'ghost')).join('')+'</div>'+
   '<div class="ix-table"><table><thead><tr><th>题次 / 版本</th><th>首声</th><th>首个有效内容</th><th>关键结果</th><th>来源与意见</th><th>核对</th></tr></thead><tbody>'+
-   v.turns.filter(t=>!filter||filter==='cue'&&t.usefulMs!=null&&!t.h||filter==='missing'&&t.usefulMs==null&&t.needsAnswer||
-    filter==='risk'&&t.tailRisk||filter==='review'&&t.needsAnswer&&(!t.h||t.h.outcome==='UNKNOWN')||filter==='failed'&&t.call.risks.has('error')).map(t=>{
+   visible.map(t=>{
     const notes=t.h||t.m
     const label=notes?decisions[notes.outcome]:t.needsAnswer?'待核':'无实答要求'
     const col=k=>ms(delayOf(t,k))
-    return '<tr><td><b>第 '+t.call.n+' 题 · '+t.call.side+'</b><small>第 '+t.call.item.row.round+' 遍 · 第 '+t.turn+' 轮</small></td><td>'+
+    return '<tr data-row-key="'+esc(t.call.run.id+'-'+t.turn)+'"><td><b>第 '+t.call.n+' 题 · '+t.call.side+'</b><small>第 '+t.call.item.row.round+' 遍 · 第 '+t.turn+' 轮</small></td><td>'+
      (t.voiceMs!=null&&t.endMs!=null&&t.voiceMs<t.endMs?'提前 '+ms(t.endMs-t.voiceMs):col('voiceMs'))+'</td><td>'+col('usefulMs')+'<small>'+esc(t.h?'':t.cue?.useful?.quote)+'</small></td><td>'+
       col('keyMs')+'<small>'+esc(t.h?'':t.cue?.key?.quote)+'</small></td><td>'+chip(label,t.h?'green':'')+'<small>'+esc(t.source)+(t.h?.playback?' · '+playback[t.h.playback]:t.tailRisk?' · 结尾待核':'')+'</small></td><td>'+callBtn(t.call,'复听',t.turn)+'</td></tr>'
    }).join('')+'</tbody></table></div>'+
-   (!v.turns.length?info('没有已核实的双轨，仍可从全部通话中复听。'):'')+'</section>'
+   (!visible.length&&filter?info('“'+(steps.find(([k])=>k===filter)?.[1]||'所选条件')+'”没有匹配话轮。')+btn('step:','清除筛选','ghost'):
+     !v.turns.length?info('没有已核实的双轨，仍可从全部通话中复听。'):'')+'</section>'
 }

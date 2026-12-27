@@ -87,7 +87,7 @@ export function renderOverview(r,context){
  const first=r.rows[0]
  const reg=r.rows.filter(regression),fixed=r.rows.filter(x=>x.change==='FIXED')
  const tips=demo?'<div class="hint demo">'+chip('离线示例','blue')+' 合成提示音与时序仅用于演示，不代表真实模型成绩。'+(r.plan.basis?'本次只复测上一版的退步项。':'候选版有意模拟一次超时、一次答错和两次迟答。')+'</div>':''
- const variants=r.plan.targets.length>2?'<div class="tabs">'+r.plan.targets.slice(1).map((id,i)=>{
+ const variants=r.plan.targets.length>2?'<div class="tabs" id="reportVersions">'+r.plan.targets.slice(1).map((id,i)=>{
   const letter=String.fromCharCode(66+i)
   return link('report/'+r.id+'/all?vs='+letter,'A 对 '+letter+' · '+r.names[id],null,letter===r.candidate?'selected':'ghost')
  }).join('')+'</div>':''
@@ -96,7 +96,7 @@ export function renderOverview(r,context){
    r.scopeAnalysis.sampleCount+' 题 · '+r.scopeAnalysis.columns.map((c,i)=>(i?r.candidate:'A')+' '+c.inputs).join(' / ')+' 个独立输入'+(enhanced?'　P95 '+millis(r.a.p95)+' → '+millis(r.b.p95)+'（'+r.timed+' 轮）':'')+
    (r.scopeAnalysis.small?'　'+chip('小样预警','amber'):'')+'</summary></details>':''
  const stable=two&&canReuse?'<section class="panel resultBar"><div><span class="small">原规则</span><b>'+r.rows.length+' 组同题</b><span class="redText">'+reg.length+' 项退步</span><span class="greenText">'+fixed.length+' 项修复</span></div><div class="buttons">'+
- (reg.length?button('regSet','将退步项存为回归集','sets')+(demo?button('demo:'+r.id,'验证修复','repeat','primary'):button('retryReg','只复测退步项','repeat','primary')):'')+'</div></section>':''
+ (reg.length?button('regSet','将全批退步项存为回归集','sets')+(demo?button('demo:'+r.id,'验证修复','repeat','primary'):button('retryReg','复测全批退步项','repeat','primary')):'')+'</div></section>':''
  const historyBlock=(!textOnly&&!running&&!live&&first?'<div class="'+(two?'grid':'')+'">'+metrics(r.names[first.a?.target]||'基线',r.a,r,'A')+(two?metrics(r.names[first.b?.target]||'候选',r.b,r,r.candidate):'')+'</div>':'')+stable
  const secondary=(!demo&&!live&&r.missing?.length?button('retryMissing','复测未完成项','repeat'):'')+(r.plan.basis?link('report/'+r.plan.basis,'查看原报告','back','text'):'')
  const notice=demo&&r.status==='PARTIAL'?'已保留模拟超时记录':r.notice

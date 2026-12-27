@@ -1,10 +1,15 @@
 import {api,busy,dialog,modal,esc,toast,link} from '../../ui.js'
 import {btn,info,summary,ms,ids,dollars} from './format.js'
-import {decisions,playback} from './data.js'
+import {slot} from './range/selection.js'
+import {decisions,playback,steadyState} from './data.js'
 
-export function archiveActions(v){
- return '<section class="panel ix-box">'+summary('保留本次验证依据','固定当前检查一侧的原始投递、实播听点、用例指纹、人工意见和复核器版本。正式放行另走对比与验收。',
-    btn('freeze','预览证据快照','secondary','check')+btn('saved','查看已存记录','ghost','jobs'))+
+export function archiveActions(ctx){
+ const v=ctx.view
+ const locked=!steadyState(v.job.status)||ctx.prior&&!steadyState(ctx.prior.job.status)
+ const blocker=locked?'任务运行或暂停中，结束后才能冻结证据。':ctx.referenceNote?'比较基线不可用，请先重新选择。':''
+ return '<section class="panel ix-box">'+summary('保留本次验证依据 · '+slot(ctx)+' 版','固定当前检查一侧的原始投递、实播听点、用例指纹、人工意见和复核器版本。正式放行另走对比与验收。',
+    (blocker?'<button type="button" disabled data-ix="freeze">预览证据快照</button>':btn('freeze','预览证据快照','secondary','check'))+
+    btn('saved','查看已存记录','ghost','jobs'))+(blocker?info(blocker,'warn'):'')+
     info('已存记录不跟随新的人工意见变化。快照排除未核听点和未经人工确认的模型建议。')+
     '<div class="ix-under">'+link('compare/'+v.job.id,'对比与验收','jobs','text')+'</div></section>'
 }
@@ -34,20 +39,27 @@ function render(side,heading){
   '</tbody></table></div></details>'
 }
 export async function showArchive(ctx,action,id){
- const v=ctx.view
+ const v=ctx.view,ticket=++ctx.intent,previous=modal.querySelector('#dlg-title')
+ const stillHere=()=>ctx.alive()&&ticket===ctx.intent&&ctx.tab==='verify'&&ctx.view===v&&
+  modal.querySelector('#dlg-title')===previous&&(!previous||modal.open)
  if(action==='saved'){
-  const rows=await api('inspections/snapshots?job='+encodeURIComponent(v.job.id))
-  if(!ctx.alive())return
-  dialog('本次批次的证据快照','<div class="ix">'+(rows.map(x=>'<div class="spread"><div><b>'+esc(x.title)+'</b> · '+esc(x.slot)+
+  const side=slot(ctx)
+  const list=await api('inspections/snapshots?job='+encodeURIComponent(v.job.id))
+  if(!stillHere()||slot(ctx)!==side)return
+  const rows=list.filter(x=>x.slot===side)
+  dialog('本批次的证据快照 · '+side+' 版','<div class="ix">'+(rows.map(x=>'<div class="spread"><div><b>'+esc(x.title)+'</b> · '+esc(x.slot)+
    ' 版<p>'+esc(new Date(x.created).toLocaleString('zh-CN'))+' · '+ids(x.id)+'</p></div>'+btn('archive:'+x.id,'查看','text','arrow')+'</div>').join('')||
-    info('当前批次还没有保存过证据快照。'))+'</div>','ix-dialog')
+    info('当前受检侧还没有已保存的证据快照。'))+'</div>','ix-dialog')
   modal.querySelectorAll('[data-ix^="archive:"]').forEach(b=>b.onclick=()=>busy(b,()=>showArchive(ctx,'open',b.dataset.ix.slice(8))))
   return
  }
- const scope={job:v.job.id,baseline:ctx.prior?.job.id||'',candidate:v.candidate,slot:ctx.side==='b'&&v.job.paired?v.candidate:'A'}
+ const scope={job:v.job.id,baseline:ctx.prior?.job.id||'',candidate:v.candidate,slot:slot(ctx)}
  const preview=action==='freeze'
+ if(preview&&ctx.referenceNote)throw Error('请先核对比较基线')
  const snap=preview?await api('inspections/snapshot/preview',scope):await api('inspections/snapshot/'+encodeURIComponent(id))
- if(!ctx.alive())return
+ if(!stillHere()||slot(ctx)!==scope.slot)return
+ if(snap.current?.slot!==scope.slot||snap.current?.job!==scope.job||
+   preview&&(snap.baseline?.job||'')!==scope.baseline||snap.baseline&&snap.baseline.slot!==scope.slot)throw Error('快照与当前批次或受检侧不一致，请重新核对')
  dialog(preview?'核对本次证据范围':'保存时的验证依据','<div class="ix">'+info('本页只保留事实和判断版本，不修改验收状态。听点按录音绝对位置记录。')+
   render(snap.current,'本次')+(snap.baseline?render(snap.baseline,'基线'):'')+
   '<p>证据摘要 '+esc(snap.revision)+'</p>'+

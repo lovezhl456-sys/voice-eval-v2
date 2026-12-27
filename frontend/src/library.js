@@ -1,3 +1,4 @@
+import {replaceSet} from './planning/selection-change.js'
 import {showSources} from './labeling/cases.js'
 import {openBatch} from './catalog/bulk.js'
 import {resumePath} from './shared/drafts.js'
@@ -21,7 +22,8 @@ function releasePlan(){
 }
 export function library(open,back){
  const real=new Set(app.samples.map(x=>x.id))
- draft.samples=draft.samples.filter(id=>real.has(id));save()
+ const unavailable=draft.samples.filter(id=>!real.has(id))
+ if(unavailable.length)toast('有 '+unavailable.length+' 道原题已不可用。保留原清单，请换题或清空后重选。')
  const menu=app.sets.filter(g=>!g.paused&&g.samples.every(id=>real.has(id)))
  main.innerHTML=title('用例库','同一录音和评测条件会复用同一条用例。',button('batchImport','批量导入','library')+button('import','导入录音','upload','primary'))+
  (menu.length?'<div class="preset"><b>快捷选题</b>'+menu.map(g=>button('use:'+g.id,g.name+' · '+g.samples.length+' 题')).join('')+'</div>':'')+
@@ -100,7 +102,13 @@ actions.clearPick=()=>{releasePlan();draft.samples=[];chosenOnly=false;quick=nul
 actions.evaluate=()=>{if(draft.mode==='INBOUND')draft.mode='DIRECT';save();go('new')}
 actions.use=id=>{
  const g=app.sets.find(s=>s.id===id)
- reset({samples:[...g.samples],title:g.name});clearLibrary()
+ const next=replaceSet(draft,g,app.samples,app.sets)
+ const previous={samples:draft.samples,targets:draft.targets,mode:draft.mode,repeats:draft.repeats}
+ const special=draft.basis||draft.selection||draft.mode==='INBOUND'
+ if(special&&!confirm('当前为基线复测、补跑或接听计划。换题将另建固定评测，不沿用原投递、版本、预算和授权。继续吗？'))return
+ reset(next)
+ if(!special)app.previousSet=previous
+ clearLibrary()
  if(location.hash==='#library'){quick=[...g.samples];library()}else go('new')
 }
 actions.import=resume=>{

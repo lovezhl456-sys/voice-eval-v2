@@ -3,7 +3,11 @@ import {analyze,recorded} from './data.js'
 import {reference} from './verification.js'
 
 const historyFor=id=>api('inspections/history?job='+encodeURIComponent(id||''))
-const jobFor=(id,vs)=>api('jobs/'+encodeURIComponent(id)+'?candidate='+encodeURIComponent(vs))
+const jobFor=async(id,vs)=>{
+ const job=await api('jobs/'+encodeURIComponent(id)+'?candidate='+encodeURIComponent(vs))
+ if(job.id!==id||job.paired&&job.candidate!==vs)throw Error('批次或对照列与请求不一致，请重新选择。')
+ return job
+}
 const codes=job=>job.rows.flatMap(r=>[r.a,r.b]).filter(x=>recorded(x)&&x.id).map(x=>x.id)
 const read=async(ids,measure,context,alive)=>{
  const fresh=[...new Set(ids)],max=measure?16:100
@@ -28,7 +32,7 @@ export async function loadView(ctx,id,vs,chosen){
  if(!history.batches.length&&!requested||!ctx.alive())return
  const job=requested||await jobFor(history.batches[0].id,vs)
  if(job.scope!=='FIXED'||!job.rows.length)throw Error('评测分析只支持已有用例的固定题集。')
- const context=new Map()
+ let context=new Map()
  const early=analyze(job,context,app.samples,history)
  const baseline=async()=>{
   const ref=await reference(early,chosen,historyFor)
@@ -46,7 +50,7 @@ export async function loadView(ctx,id,vs,chosen){
  if(!ctx.alive())return
  ctx.view=analyze(job,context,app.samples,history)
  let queue=Promise.resolve()
- ctx.reload=(calls,force=true)=>{
+ ctx.reload=(calls,force,canCommit)=>{
   const refresh=async()=>{
    const ids=calls.map(c=>c.run?.id).filter(Boolean)
    const previous=ctx.prior
@@ -57,13 +61,17 @@ export async function loadView(ctx,id,vs,chosen){
     for(const v of [ctx.view,previous])if(v)for(const c of v.calls)
      if(c.done&&samples.has(c.item.row.sample))set.add(c.run.id)
    }
-   await read([...set],force,context,ctx.alive)
-   if(!ctx.alive())return
+   // 读取中的数据不与在看的清单混用。中途打开录音、编辑或切页时暂缓整次更新。
+   const next=new Map(context)
+   await read([...set],force,next,ctx.alive)
+   if(!ctx.alive()||!canCommit())return false
+   context=next
    if(previous){
     for(const id of set)if(previous.context.has(id))previous.context.set(id,context.get(id))
     ctx.prior={...analyze(previous.job,previous.context,app.samples,previous.history),firstPass:previous.firstPass}
    }
    ctx.view=analyze(job,context,app.samples,history)
+   return true
   }
   const work=queue.then(refresh)
   queue=work.catch(()=>{})

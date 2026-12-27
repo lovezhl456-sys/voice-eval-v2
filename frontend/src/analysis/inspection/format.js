@@ -10,7 +10,7 @@ export const pointLabel=t=>t!=null?(t/1000).toFixed(2)+' 秒':'未定位'
 export const status=c=>chip(names(c),!c.done?c.failed?'red':'':c.early?'red':['PASS','TIMELY'].includes(c.v)?'green':'amber')
 export const btn=(act,label,css='',img='')=>'<button type="button" data-ix="'+esc(act)+'" class="'+esc(css)+'">'+(img?icon(img):'')+esc(label)+'</button>'
 export const option=(id,title,selected)=>'<option value="'+esc(id)+'"'+(selected===id?' selected':'')+'>'+esc(title)+'</option>'
-export const timeLink=(c,t=null,turn=1)=>c.run?.result?link('trace/'+c.run.id+'/'+turn+(t!=null?'?ms='+t:''),'时间轴','wave','text'):''
+export const timeLink=(c,t=null,turn=1,label='时间轴')=>c.run?.result?link('trace/'+c.run.id+'/'+turn+(t!=null?'?ms='+t:''),label,'wave','text'):''
 export const summary=(label,body,extra='')=>'<div class="ix-heading"><div><h2>'+esc(label)+'</h2><p>'+esc(body)+'</p></div>'+extra+'</div>'
 export function trackName(v,side){
  const id=v.rows.find(r=>r[side]?.run?.target)?.[side]?.run?.target

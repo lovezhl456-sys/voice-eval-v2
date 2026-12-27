@@ -26,7 +26,8 @@ const delay=(key,label,turns,field,q=.95)=>{
 export function metrics(view){
  const {rows,calls,times,sides,turns}=view
  const m={}
- const put=v=>m[v.key]=v
+ let lane=null
+ const put=v=>{if(lane)v.lane=lane;m[v.key]=v}
  const applicable=c=>c.state?.eligible&&c.state.scan?'':!c.done?'未完成':c.state?.note||'未核验双轨'
  const labeled=c=>['WAIT','REPLY'].includes(c.item.group)
  const complete=c=>c.done?'':'未完成'
@@ -58,6 +59,7 @@ export function metrics(view){
  const points=(i)=>times.map(t=>entry(t.item.cells[i]||t.item.first,t.common?'hit':'out',t.reasons.filter(Boolean).join('、'),t.turn,t.values[i]??null))
  for(let i=0;i<sides.length;i++){
   const side=sides[i],k=side[0]?.side||'A'
+  lane=k
   put(rule('ok'+k,k+' 执行完成','以此侧报告范围内的全部计划通话为分母。',side,c=>c.done))
   put(rule('early'+k,k+' 原判抢答','本侧全部题次中原判抢答，含静默题。等待后接话子集另列。',side,c=>c.early))
   put(rule('failed'+k,k+' 执行失败','按本侧全部计划通话统计。',side,c=>c.failed))
@@ -77,6 +79,7 @@ export function metrics(view){
  }
  for(const c of sides){
   const k=c[0].side
+  lane=k
   for(const [field,title] of [['usefulMs','有效内容候选'],['keyMs','结果候选']]){
    const items=turns.filter(t=>t.call.side===k).map(t=>{
     const d=delayOf(t,field)
@@ -87,6 +90,7 @@ export function metrics(view){
    for(const p of [50,95])put(from('auto'+field+p+k,k+' '+title+' P'+p,'从末音到候选听点，未人工确认，不参与正式延迟统计。排除无证据和已人工复核的轮次。',items,'轮',xs.length?quant(xs,p/100)+' ms':'—'))
   }
  }
+ lane=null
  if(sides.length===2){
   put(from('slower','对侧更慢','同一话轮的首声等待时间逐轮相减。正值表示对侧更慢。',times.map(t=>
    entry(t.item.second,t.common?t.values[1]>t.values[0]?'hit':'in':'out',t.reasons.filter(Boolean).join('、'),t.turn,t.common?t.values[1]-t.values[0]:null)),'轮'))
@@ -108,6 +112,10 @@ export function metrics(view){
    return entry(t.call,!t.needsAnswer?'out':(human||auto)==='NO'?'hit':'in',
     !t.needsAnswer?'无需回答':human==='NO'?'人工确认问题':!human&&auto==='NO'?'模型疑点':human?'已人工复核':'未确认',t.turn)
   }),'轮'))
+ }
+ // 题次与配对差值属于 A 对候选。承载数据的第二列不能用作单侧过滤。
+ for(const metric of Object.values(m)){
+  if(view.job.paired&&(metric.unit==='题次'||metric.key==='slower'))metric.paired=true
  }
  return m
 }

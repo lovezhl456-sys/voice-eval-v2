@@ -3,35 +3,54 @@ import {waveform,bindWave} from '../shared/sound.js'
 import {bindDraft} from '../shared/drafts.js'
 import {download} from '../shared/export.js'
 import {readRecognition,recognitionPair} from './recognition.js'
+import {returnPoint} from '../shared/position.js'
+import {readVisit,saveVisit,missingSearch,guardList} from '../shared/list-visit.js'
 
-let list=[],focus=[],page=0,q='',kind='',job='',reviewer='听评人 1'
+let list=[],page=0,q='',kind='',job='',reviewer='听评人 1'
 const marked=new Set()
 const feedback={PASS:'通过',FAIL:'不通过',UNKNOWN:'待确认'}
 const grades={natural:'自然度',timing:'接话时机',tone:'语气',clear:'清晰度'}
 const encoded=encodeURIComponent
+const callRoute=()=>job?'calls/batch/'+job:'calls'
 export async function calls(id,part,rev){
  if(id&&id!=='batch')return detail(id,'',Number(part?.split('?')[0])||1,rev)
  job=id==='batch'?part:''
+ const {params,search,missing}=readVisit()
+ page=Number(params.get('page')||0)
+ kind=params.get('state')||''
+ q=search
+ if(missing||!Number.isSafeInteger(page)||page<0||kind&&!['DONE','FAILED','CANCELLED'].includes(kind)&&!Object.hasOwn(outcomes,kind)){
+  main.innerHTML=empty('通话筛选未恢复',missing?missingSearch:'原状态或页码不可用。',link(callRoute(),'清空筛选'))
+  return
+ }
  const data=await api('calls?'+new URLSearchParams({q,state:kind,page,job}))
  if(rev!==app.revision)return
- list=data.slice(0,40);focus=list.filter(x=>x.mixed).map(x=>x.reused||x.id)
+ list=data.slice(0,40)
+ history.replaceState({...history.state,callQueue:list.filter(x=>x.mixed).map(x=>x.reused||x.id)},'')
  main.innerHTML=title('通话记录','按批次、系统、题号或结果定位。选择通话可建立匿名顺序的双人听评。',link('blind','盲评校准','ear'))+
  `<section class="panel"><form id="callFilters" class="buttons pad"><input type="search" placeholder="搜索录音、版本、批次" value="${esc(q)}">
  <select aria-label="按通话结果筛选">${options({'':'全部结果',DONE:'执行完成',CANCELLED:'已取消',FAILED:'执行失败',...outcomes},kind)}</select>
  <button>筛选</button>${job?link('calls','清除批次条件'):''}${button('createBlind','创建盲评组','ear','primary')+button('exportCalls','脱敏导出本页')}</form>
- ${list.length?rows(['','题目与批次','系统版本','轮次','状态','首声','听评',''],list.map((r,i)=>`<tr>
+ ${list.length?rows(['','题目与批次','系统版本','轮次','状态','首声','听评',''],list.map((r,i)=>`<tr data-row-key="${esc(r.id)}">
  <td><input type="checkbox" data-mark="${esc(r.reused||r.id)}" aria-label="选择通话 ${i+1}" ${marked.has(r.reused||r.id)?'checked':''} ${r.mixed&&r.status==='DONE'?'':'disabled'}></td>
  <td class="name">${esc(r.title)}<p>${esc(r.batch)} · ${date(r.created)}</p></td><td>${esc(r.systemName)}<p>${esc(r.route)} · ${r.slot}</p></td>
  <td>${r.roundNo}</td><td>${state(r.status)}<p>${esc(outcomes[r.verdict]||'')}</p></td><td>${r.firstMs==null||r.firstMs==='null'?'—':millis(+r.firstMs)}</td>
  <td>${r.votes}</td><td>${r.mixed?link('calls/'+(r.reused||r.id),'逐轮听评','ear','text')+link('trace/'+(r.reused||r.id),'时间轴','wave','text'):link('report/'+r.job,'返回任务')}</td></tr>`).join(''),'labTable'):empty('本页没有通话','清空筛选或先提交一次评测。',button('resetCalls','清空筛选')+link('new','新建评测'))}
  <div class="buttons pad"><span id="markCount">已选 ${marked.size} 通</span>${button('clearCalls','清空所选')+ (page?button('callsPage:prev','上一页'):'')+(data.length>40?button('callsPage:next','下一页'):'')}</div></section>`
+ const downloadPage=main.querySelector('[data-act="exportCalls"]')
+ downloadPage.disabled=!list.length
+ guardList($('#callFilters').parentElement,list.map(r=>JSON.stringify([r.id,r.reused,r.roundNo,r.slot])),[downloadPage],{unit:'通'})
  $('#callFilters').onsubmit=e=>{e.preventDefault();q=e.target.querySelector('input').value;kind=e.target.querySelector('select').value;page=0;refresh()}
  main.querySelectorAll('[data-mark]').forEach(t=>t.onchange=()=>{t.checked?marked.add(t.dataset.mark):marked.delete(t.dataset.mark);$('#markCount').textContent='已选 '+marked.size+' 通'})
 }
-const refresh=()=>go(job?'calls/batch/'+job:'calls')
+function refresh(changed=true){
+ if(changed)history.replaceState({...history.state,visibleKeys:null},'')
+ saveVisit(callRoute(),{page,state:kind},q)
+ window.dispatchEvent(new Event('hashchange'))
+}
 actions.callsPage=k=>{page=k==='next'?page+1:Math.max(0,page-1);refresh()}
-actions.resetCalls=()=>{page=0;q='';kind='';job='';go('calls')}
-actions.clearCalls=()=>{marked.clear();refresh()}
+actions.resetCalls=()=>{page=0;q='';kind='';refresh()}
+actions.clearCalls=()=>{marked.clear();refresh(false)}
 actions.exportCalls=()=>download('通话清单',[['序号','录音方式','线路','轮次','状态','首声 ms','复核次数'],...list.map((r,i)=>[i+1,r.mode,r.route,r.roundNo,r.status,r.firstMs,r.votes])],true)
 actions.createBlind=()=>{
  if(!marked.size)throw new Error('请先勾选完整的通话')
@@ -61,10 +80,12 @@ async function detail(id,panel,n,rev){
  const turns=c.turns||c.result?.turns||[]
  const track=turns.length?turns:[{turn:1}]
  const path=num=>panel?'blind/'+panel+'/'+id+'~'+num:'calls/'+id+'/'+num
- const place=focus.indexOf(id)
+ const from=panel?null:returnPoint()
+ const focus=from?.queue||[],place=focus.indexOf(id)
+ const back=from?link(from.from.slice(1),from.name,'back','secondary voiceReturn'):''
  const prior=c.history||[]
  main.innerHTML=title(panel?'匿名听评':c.title,panel?'请先按原声独立判断。':c.batch+' · '+c.slot+' · 第 '+c.roundNo+' 遍',
- panel?link('blind/'+panel,'返回盲评组'):(!local&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?link('labels/from/'+c.id+'~'+n,'本轮转标注','add'):'')+(!local?link('hear/'+c.id,'独立裁判','ear'):'')+link('trace/'+c.id+'/'+n,'全链路时间轴','wave')+link('report/'+c.job,'任务报告')+link('calls','通话列表'))+
+ panel?link('blind/'+panel,'返回盲评组'):back+(!local&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?link('labels/from/'+c.id+'~'+n,'本轮转标注','add'):'')+(!local?link('hear/'+c.id,'独立裁判','ear'):'')+link('trace/'+c.id+'/'+n,'全链路时间轴','wave')+(from?.from.startsWith('#report/')?'':link('report/'+c.job,'任务报告'))+(from?.queue?'':link('calls','通话列表')))+
  `<section class="panel pad">${waveform(local?[{id:c.caller,name:'客户'}]:[{id:c.mixed,name:'合听'},{id:c.caller,name:'客户'},{id:c.assistant,name:'助手'}])}
  <div class="buttons gap">${!panel&&!local&&app.admin&&['USER','LIVE'].includes(c.source)&&c.caller&&c.assistant&&c.status==='DONE'?button('markCurrent','按播放位置标注','add','text'):''}${track.map(t=>link(path(t.turn),'话轮 '+t.turn,null,t.turn===n?'selected':'ghost')).join('')}
  ${!panel&&place>0?link('calls/'+focus[place-1],'上一通'):''}${!panel&&place>=0&&place<focus.length-1?link('calls/'+focus[place+1],'下一通'):''}</div></section>

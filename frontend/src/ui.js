@@ -77,6 +77,7 @@ export const draft=JSON.parse(sessionStorage.getItem('vl-draft')||'null')||{samp
 export function save(){sessionStorage.setItem('vl-draft',JSON.stringify(draft))}
 export function reset(data={}){
  app.previousTargets=null
+ app.previousSet=null
  Object.keys(draft).forEach(k=>delete draft[k])
  Object.assign(draft,{samples:[],targets:[],mode:'DIRECT',title:'',repeats:1},data);save()
 }

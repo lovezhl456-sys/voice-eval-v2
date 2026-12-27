@@ -1,4 +1,5 @@
 import {go,app,reset,draft} from '../../ui.js'
+import {lane,slot} from './range/selection.js'
 import {validOutcome} from './data.js'
 
 export function scoped(v,key,side){
@@ -27,13 +28,19 @@ export function scoped(v,key,side){
 }
 export function makeDraft(ctx,key,picked){
  const view=key==='picked'?ctx.view:ctx.prior||ctx.view
- const samples=[...new Set(key==='picked'?picked.map(e=>e.cell.item.row.sample):scoped(view,key,ctx.side))]
+ if(ctx.referenceNote&&key!=='picked')throw Error('基线不可用，请先重新核对版本范围')
+ const samples=key==='picked'?picked.samples:[...new Set(scoped(view,key,lane(ctx)))]
  if(!samples.length)throw Error('当前范围没有可复测的用例')
  const catalog=new Set(app.samples.map(s=>s.id))
  if(samples.some(id=>!catalog.has(id)))throw Error('部分原始用例已不可选，请核对用例库后再试。')
  const label={picked:'筛选复测',focus:'原错题与同类对照',regular:'分组日常检查',all:'同批完整对照'}[key]
  const exists=draft.samples?.length||draft.targets?.length||draft.title
- if(!confirm(label+'，共 '+samples.length+' 题。'+(exists?'将替换尚未提交的草稿。':'')+'仅填写用例和遍数，下一页需选择被测版本。'))return
- reset({title:(label+' · '+view.job.title).slice(0,80),samples,repeats:view.job.plan.repeats,mode:view.job.mode})
+ const side=slot(ctx)
+ const source=key==='picked'?picked.metric.paired?'A 对 '+view.candidate:ctx.filters.side||picked.metric.lane||'全部版本':side+' 版'
+ const count=key==='picked'?picked.items.length+' '+picked.metric.unit+' → 去重后 ':'共 '
+ const repeats=view.job.plan.repeats
+ if(!confirm(label+' · '+source+'（受检 '+side+'）\n'+count+samples.length+' 题。按原计划每题 '+repeats+' 遍，每版 '+samples.length*repeats+' 题次。'+
+  (exists?'将替换尚未提交的草稿。':'')+'不沿用发送授权，下一页需选择被测版本。'))return
+ reset({title:(label+' · 受检 '+side+' · '+view.job.title).slice(0,80),samples,repeats:view.job.plan.repeats,mode:view.job.mode})
  go('new')
 }

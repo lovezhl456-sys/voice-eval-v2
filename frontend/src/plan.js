@@ -9,6 +9,7 @@ import {localButton,localOnly,localHint,localReason} from './shared/local-asr.js
 
 import {planCoverage,planFigures} from './planning/coverage.js'
 import {totals} from './planning/scope.js'
+import {summarizeChange} from './planning/selection-change.js'
 
 let coverage
 export function plan(){
@@ -19,10 +20,18 @@ export function plan(){
  const recognition=samples.length>0&&samples.every(s=>s.labelScope==='ASR')
  const sampleCount=inbound?1:samples.length
  const list=app.targets.filter(t=>draft.targets.includes(t.id)||(!retry&&t.enabled))
- const blocked=new Set()
+ const blocked=new Map()
  const lost=draft.targets.filter(id=>!list.some(t=>t.id===id))
- if(lost.length){updateVersions(draft.targets.filter(id=>!lost.includes(id)));toast('有版本已不可用，请核对本次计划')}
- if(draft.basis && !samples.length)reset()
+ const missing=draft.samples.length-samples.length
+ if(lost.length||missing){
+  main.innerHTML=empty('原计划的范围已变化',[
+   missing?'原选题 '+draft.samples.length+' 题，目前可用 '+samples.length+' 题':'',
+   lost.length?'缺少版本列 '+lost.map(id=>String.fromCharCode(65+draft.targets.indexOf(id))).join('、'):''
+  ].filter(Boolean).join('。')+'。已保留原计划并暂停预检，请核对权限、题库及版本。',button('retry','重新核对','repeat')+
+   (!locked&&!inbound&&!missing&&lost.length?button('dropMissingTargets','只移除缺失版本'):'')+
+   (!locked&&!inbound?link('library','重新选题','library'):'')+button('clearDraft','新建空白计划','add'))
+  return
+ }
  const groups=app.sets.filter(g=>!g.paused&&g.samples.every(id=>app.samples.some(s=>s.id===id)))
  const labeled=samples.filter(s=>s.fromLabel)
  const tags=samples.slice(0,4).map(s=>chip((s.originalNo?'#'+s.originalNo+' ':'')+s.title)).join('')
@@ -32,7 +41,7 @@ export function plan(){
    '<div class="tags">'+tags+(samples.length>4?chip('另 '+(samples.length-4)+' 题'):'')+'</div><p>已选 '+samples.length+' 题 · 原声共 '+(samples.reduce((a,s)=>a+s.spec.durationMs,0)/1000).toFixed(1)+' 秒</p>'
  main.innerHTML=title(inbound?'新建接听任务':retry?'按原版本与轮次补跑':locked?'用相同录音复测':'新建评测',
    retry?'仅执行已勾选项，其他通话沿用原结果。':locked?'直接引用上一批的结果，只执行新版本。':'单个版本会保存为基线。最多选择 5 个版本，以首个为对照逐题比较。',
-   (locked||inbound)?button('clearDraft','另建评测','add'):openRecipes()+link('phone','电话接入','phone'))+
+   (locked||inbound)?button('clearDraft','另建评测','add'):button('clearDraft','新建空白计划','add')+openRecipes()+link('phone','电话接入','phone'))+
  '<div class="plan"><div><section class="panel pad"><div class="spread"><h2>1　'+(inbound?'接听设置':'选择录音')+'</h2>'+
  (samples.length&&!locked&&!inbound?link('library','更换录音',null,'text'):'')+'</div>'+sampleHtml+
  (!inbound&&samples.length?'<div id="planSelection"></div><div id="planMatrix"></div>':'')+
@@ -50,7 +59,7 @@ export function plan(){
     !inbound&&t.kind==='WAV'&&draft.mode!=='DIRECT'?'整段接口需切换到直接回放':
     !inbound&&t.kind==='SIP'&&draft.mode==='DIRECT'?'请切换到 SIP / RTP 回放':
     !inbound&&samples.some(s=>!t.modes.includes(s.mode))?'不支持当前录音方式，请更换为单轮录音或选择交互型系统':''
-   if(reason)blocked.add(t.id)
+   if(reason)blocked.set(t.id,reason)
    return '<label class="pick '+(reason?'disabled':'')+'"><input type="checkbox" value="'+t.id+'" '+(retry?'checked disabled':draft.targets.includes(t.id)?'checked':reason?'disabled':'')+'><span><b>'+esc(t.name)+' · '+esc(t.revision)+'</b><p>'+connectors[t.kind]+' · '+(localOnly(t)?'直接回放 · 仅识别题':t.kind==='WAV'?'单轮批量回放':'单轮、多轮、插话与批量回放')+'</p>'+(reason?'<small>'+reason+'</small>':'')+'</span><span data-role="'+t.id+'"></span></label>'
   }).join('')+'</div>':'<p>还没有已启用的语音系统。可用本机回声先验证录音和时序。</p>'+button('addTarget:ECHO','添加本机回声','target'))+
  '<div id="planVersions"></div></section></div><section class="panel pad summary cvSummary"><h2>3　提交计划</h2><label>评测名称<input id="jobName" maxlength="150" placeholder="例如 售后打断策略复测" value="'+esc(draft.title)+'"></label>'+
@@ -82,11 +91,13 @@ export function plan(){
    draft.basis?'仅执行候选版本，沿用原始题次':sampleCount+' 题 × '+n+' 版本 × '+draft.repeats+' 遍'
   const figures=coverage.draw(targets)
   $('#count').innerHTML=valid?'<p>'+math+'</p>'+figures:'<p class="warn">请输入 1 至 10 的整数遍数。</p>'
-  const invalid=draft.targets.some(id=>blocked.has(id))
+  const invalid=draft.targets.flatMap((id,i)=>blocked.has(id)?[String.fromCharCode(65+i)+' 版 · '+blocked.get(id)]:[])
+  const change=summarizeChange(app.previousSet,draft,app.targets)
+  if(change)$('#count').insertAdjacentHTML('beforeend','<p class="hint" id="setChange">'+esc(change)+'</p>')
   const limit=total>2000||sampleCount>400
   if(limit)$('#count').insertAdjacentHTML('beforeend','<p class="warn">每批最多 400 题、2,000 通，请减少选题、版本或重复次数。</p>')
-  $('#count').insertAdjacentHTML('beforeend',versionOrder()+changeSummary()+(invalid?'<p class="warn">当前选择包含不兼容版本，请取消勾选或更改评测方式。</p>':!n?'<p class="small">请选择被测系统后预检。</p>':''))
-  $('#preview').disabled=limit||invalid||!total||!Number.isInteger(draft.repeats)||draft.repeats>10||draft.repeats<1
+  $('#count').insertAdjacentHTML('beforeend',versionOrder()+changeSummary()+(invalid.length?'<p class="warn" id="setConflict">'+invalid.map(esc).join('<br>')+'。保留原选择，请调整后重新预检。</p>':!n?'<p class="small">请选择被测系统后预检。</p>':''))
+  $('#preview').disabled=limit||invalid.length>0||!total||!Number.isInteger(draft.repeats)||draft.repeats>10||draft.repeats<1
   const savePlan=$('[data-act=saveRecipe]')
   if(savePlan)savePlan.disabled=$('#preview').disabled
   save()
@@ -114,7 +125,17 @@ export function plan(){
  }
  update()
 }
-actions.clearDraft=()=>{reset();go('new')}
+actions.dropMissingTargets=()=>{
+ if(draft.basis||draft.selection||draft.mode==='INBOUND')return
+ const available=new Set(app.targets.map(t=>t.id))
+ updateVersions(draft.targets.filter(id=>available.has(id)))
+ plan()
+}
+actions.clearDraft=()=>{
+ if((draft.samples.length||draft.targets.length||draft.title||draft.mode!=='DIRECT'||draft.repeats!==1)&&
+  !confirm('新建空白计划将清空选题、名称、版本、线路、遍数和基线引用。继续吗？'))return
+ reset();go('new')
+}
 function versionRole(plan,i){
  if(plan.mode==='INBOUND')return '接听 · '
  if(plan.basis)return '候选 B · '
@@ -148,6 +169,7 @@ actions.preview=async()=>{
  $('#confirm').onsubmit=e=>{
   e.preventDefault();const form=new FormData(e.currentTarget)
   busy(e.submitter,async()=>{
+   if(current!==coverage||rev!==app.revision||JSON.stringify(draft)!==before)throw Error('当前范围已变化，不能使用上次的预检与授权。')
    const r=await submitTask('jobs',{input,signature:p.signature,requestId:request,authorized:form.has('authorized'),budget:Number(form.get('budget')||0),
     ...(form.has('protectHoldout')?{holdoutStamp:p.cohort.stamp}:{})})
    modal.close();reset();go('report/'+r.jobId)

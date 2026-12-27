@@ -3,13 +3,13 @@ import {decisionPanel,scopeBadge} from './decision/index.js'
 import {timingScatter,bindScatter} from './decision/scatter.js'
 import {exportReport} from './share.js'
 import {errorRate,recognitionOnly,reportColumns,timingCount} from '../shared/asr-metrics.js'
-import {letters,focusPanel,focusControls,matchesIssue,note,retrySelected} from './findings.js'
+import {letters,reasons,focusPanel,focusControls,matchesIssue,note,retrySelected} from './findings.js'
 import {setDialog} from '../library.js'
 import {recheck,recheckNote} from '../regression/recheck.js'
 
 const thresholds={minInputs:['最少独立输入',20],passPct:['最低达标率 %',80],regressions:['最多新增退步',0],failurePct:['执行失败上限 %',5],unknownPct:['待核上限 %',0],latencyDeltaMs:['首声 P95 最多增加 ms',300],maxCost:['已记录费用上限 USD',''],minHearing:['最少人工复听通数','']}
 let batches=[],result,query,filter='',needle='',page=0,saved=false,chosen=[]
-let generation=0,dirty=false
+let generation=0,dirty=false,needsCheck=false,selectionRevision=0,custom=false
 const scopes={CONTENT:'内容与时序',TIMING:'仅测时序'}
 const hearingModes={STRICT:'人工否决阻断，分歧待核',COVERAGE:'仅检查覆盖及严重错误'}
 const ref=b=>b?[b.id,Object.keys(b.slots)[0]]:['','']
@@ -69,7 +69,7 @@ export async function compare(id,rev,section){
  if(app.revision!==rev)return
  generation++
  const list=all.filter(x=>x.scope!=='V8'||x.id===id)
- batches=list;query=null;result=null;dirty=false
+ batches=list;query=null;result=null;dirty=false;needsCheck=false;custom=false
  if(retry&&(!source||!source.request.lines.every(x=>lookup(x.job)?.slots[x.slot])))
   throw new Error('没有找到完整的补跑记录与原回归门槛，请回到原始任务确认')
  const original=lookup(retry?retry[1]:id)||list[0]
@@ -78,6 +78,11 @@ export async function compare(id,rev,section){
  originalNumbers=new Map(app.samples.map(s=>[s.id,s.originalNo]))
  const memory=window.history.state?.voiceComparison
  restoring=memory?.path===location.hash?memory:null
+ if((!restoring&&location.hash.endsWith('?scope=local'))||(restoring?.request&&!frozen&&
+   !restoring.request.lines.every(x=>lookup(x.job)?.slots[x.slot]))){
+  main.innerHTML=empty('原对比条件不可用','本标签页缺少原筛选或部分对比版本已不可用。请回原标签页核对，或重新选择。',link('compare','重新选择版本'))
+  return
+ }
  if(source)restoring={...restoring,request:source.request}
  saved=auto?'automatic':!!frozen
  chosen=defaultLines(original)
@@ -141,9 +146,9 @@ export async function compare(id,rev,section){
   for(const [key,value] of Object.entries(prior.gate))if($('#analyse').elements[key])$('#analyse').elements[key].value=value??''
   $('#analyse').elements.range.value=prior.range||'ALL'
   $('#analyse').elements.assessment.dispatchEvent(new Event('change',{bubbles:true}))
-  await renderQuery(prior)
+  await renderQuery(prior,!!restoring.custom)
  }else if(id&&lookup(id)&&chosen.every(([job])=>job)){
-  await renderQuery({lines:chosen.map(([job,slot])=>({job,slot})),gate:null,suite:'',range:linkedPair()?'FOLLOWUP':'ALL'})
+  await renderQuery({lines:chosen.map(([job,slot])=>({job,slot})),gate:null,suite:'',range:linkedPair()?'FOLLOWUP':'ALL'},false)
  }
 }
 actions.compareAdd=()=>{if(chosen.length<5)chosen.push(['','']);controls()}
@@ -153,7 +158,7 @@ actions.wholeBatch=()=>{
  if(!b||Object.keys(b.slots).length<2)throw new Error('请选择有多个版本的批次')
  chosen=Object.keys(b.slots).slice(0,5).map(slot=>[b.id,slot]);controls()
 }
-async function renderQuery(next){
+async function renderQuery(next,edited=true){
  const rev=app.revision
  invalidate('正在重新计算，旧报告暂不可保存或导出。')
  const ticket=++generation
@@ -161,7 +166,7 @@ async function renderQuery(next){
   const data=await api('compare',next)
   if(rev!==app.revision||ticket!==generation)return
   const before=result
-  result=data;query={...next,gate:data.gate};saved=false;dirty=false
+  result=data;query={...next,gate:data.gate};saved=false;dirty=false;custom=edited
   $('#outdated').hidden=true
   $('#matrix').classList.remove('outdated')
   render(before)
@@ -188,7 +193,11 @@ function render(before){
  restoring=null
  const c=reportColumns(result),asr=c.some(v=>v.asrPlanned>0),textOnly=c.every(recognitionOnly)
  rowNumbers=new WeakMap(result.rows.map((row,i)=>[row,i+1]))
- if(candidate>=c.length)candidate=0
+ if(candidate>=c.length||!Object.hasOwn(reasons,filter)){
+  $('#matrix').innerHTML=empty('原候选或筛选条件已失效','请明确选择要检查的版本。',button('clearComparedScope','清空筛选'))
+  return
+ }
+ needsCheck=!!updated
  const show=v=>v??'—'
  const timing=result.gate.assessment==='TIMING'
  const counts=[...new Set(c.map(v=>v.inputs))]
@@ -199,10 +208,10 @@ function render(before){
  const policy=hearingModes[result.gate.hearingPolicy]||'历史快照仅供查看'
  $('#matrix').innerHTML=`<section class="panel pad">
  <div class="spread"><h2>${saved==='automatic'?'自动回归报告':saved?'验收快照':'同题报告'} · ${result.rows.length} 个题次${distinct}</h2>
- <fieldset class="buttons matrixTools">${saved?'':button('freezeCompare','保存验收快照','sets','primary')}${button('exportMatrix:html','完整脱敏报告','archive')+button('exportMatrix:csv','脱敏 CSV')+button('exportMatrix:json','脱敏 JSON')}</fieldset></div>
+ <fieldset class="buttons matrixTools">${saved?'':button('freezeCompare','保存验收快照','sets','primary')}${button('exportMatrix:html','全批脱敏报告','archive')+button('exportMatrix:csv','筛选明细 CSV')+button('exportMatrix:json','筛选明细 JSON')}</fieldset></div>
  ${saved==='automatic'?'<p class="hint">这是生成当时的报告。需要正式验收时，请展开上方设置，重新生成并核对最新听评后保存快照。</p>':''}
  ${changes(before)}
- ${updated?'<p class="hint">离开期间报告证据有更新，已按原条件重新计算，请核对结论。</p>':''}
+ ${updated?'<p class="hint" id="matrixUpdate" role="alert">离开期间报告依据已变化。请核对重新计算的清单，确认后才能导出、保存或复测。'+button('acceptMatrix','采用最新清单')+'</p>':''}
  ${result.linked?`<p class="hint" id="coverage">本表 A 沿用原批次 ${esc(c[0].line.slot)} 版 · 原范围 ${result.baselineCount} 个题次 · 复测 ${result.followUpCount} 个 · 未覆盖 ${result.excluded} 个。${result.local?'结论仅适用于本次复测，不能代表整批。':result.excluded?'已按完整范围计入缺测。':'原题次全部覆盖。'}</p>`:''}
  <div class="buttons gap">${chip(scope,timing?'amber':'blue')}<strong>独立输入至少 ${result.gate.minInputs} 条 · 达标率 ≥ ${result.gate.passPct}%</strong><span>${policy}${result.suite?' · '+esc(result.suite):''}</span></div>
  ${timing?'<p class="hint">当前结论只适用于时序，未验收回答内容。</p>':''}
@@ -257,7 +266,14 @@ function matches(row){
  return matchesIssue(row,candidate,filter)&&words.includes(needle.trim().toLowerCase())
 }
 const selected=()=>result.rows.filter(matches)
+actions.clearComparedScope=()=>{restoring=null;render()}
+actions.acceptMatrix=()=>{
+ needsCheck=false
+ $('#matrixUpdate')?.remove()
+ draw()
+}
 function draw(){
+ selectionRevision++
  const list=selected()
  page=Math.min(page,Math.max(0,Math.ceil(list.length/40)-1))
  const start=page*40
@@ -266,12 +282,16 @@ function draw(){
  const idx=candidate||(result.columns.length===2?1:0)
  const ready=idx&&result.columns[idx].scope==='FIXED'&&list.length&&list.every(row=>['DONE','FAILED'].includes(row.calls[idx]?.status))
  if(canRetry){
-  canRetry.disabled=!ready||dirty
+  canRetry.disabled=!ready||dirty||needsCheck
   $('#retryContext').textContent=!idx?'选定一个候选后，可沿用原遍次复测。':!ready?'选择已完成的候选通话，缺测与取消请回原任务按项补跑。':
    '将用 '+letters[idx]+' 版作为原基线，只复测筛选出的 '+list.length+' 个题次。'
  }
- $('#rowCount').textContent='筛出 '+list.length+' / '+result.rows.length+' 个题次'
- const rowHtml=row=>`<tr><td class="name"><span class="matrixNo">${rowNumbers.get(row)}.</span> ${esc(row.title)}<p>${esc(row.suite)} · 第 ${row.round} 遍</p></td>${cols.map(({i})=>{
+ for(const el of $('#matrix').querySelectorAll('[data-act^="exportMatrix:"],[data-act="matrixSet"],[data-act="matrixRun"],[data-act="freezeCompare"]')){
+  const whole=['exportMatrix:html','freezeCompare'].includes(el.dataset.act)
+  el.disabled=dirty||needsCheck||!whole&&!list.length
+ }
+ $('#rowCount').textContent='筛出 '+list.length+' / '+result.rows.length+' 个题次 · '+cols.map(x=>letters[x.i]).join('、')
+ const rowHtml=row=>`<tr data-row-key="${esc(JSON.stringify(cols.map(({i})=>row.calls[i]?.id)))}"><td class="name"><span class="matrixNo">${rowNumbers.get(row)}.</span> ${esc(row.title)}<p>${esc(row.suite)} · 第 ${row.round} 遍</p></td>${cols.map(({i})=>{
   const v=row.calls[i]
   if(!v)return '<td>缺测</td>'
   const behavior=i?result.scopeAnalysis?.columns[i]?.items[rowNumbers.get(row)-1]:null
@@ -283,8 +303,11 @@ function draw(){
  $('#matrixRows').innerHTML=list.length?rows(['题目',...cols.map(({v,i})=>letters[i]+' · '+v.system)],list.slice(start,start+40).map(rowHtml).join(''),'labTable')+
   (list.length>40?group('第 '+(page+1)+' / '+Math.ceil(list.length/40)+' 页',(page?button('matrixPage:prev','上一页'):'')+(list.length>start+40?button('matrixPage:next','下一页'):'')):''):
   empty('没有匹配的题次','这组筛选不会改变上方结论。',button('clearMatrix','查看全部题次'))
- if(!dirty)window.history.replaceState({...window.history.state,voiceComparison:{
-  path:location.hash,request:query,revision:result.revision,filter,needle,candidate,page}},'')
+ if(!dirty&&!needsCheck){
+  const path=location.hash.split('?')[0]+(filter||needle||candidate||page||custom?'?scope=local':'')
+  const voiceComparison={path,request:query,revision:result.revision,filter,needle,candidate,page,custom}
+  window.history.replaceState({...window.history.state,voiceComparison},'',path)
+ }
 }
 actions.isolate=key=>{
  requireFresh()
@@ -297,9 +320,9 @@ actions.clearMatrix=()=>actions.isolate('0-')
 actions.matrixPage=key=>{page+=key==='prev'?-1:1;draw()}
 actions.retryFocus=()=>{
  requireFresh()
- const index=candidate||1,ticket=generation
+ const index=candidate||1,ticket=generation,request=selectionRevision
  if(!candidate&&result.columns.length!==2)throw new Error('先选择一个候选')
- return retrySelected({...result.columns[index],index},selected(),()=>!dirty&&ticket===generation)
+ return retrySelected({...result.columns[index],index},selected(),()=>!dirty&&!needsCheck&&ticket===generation&&request===selectionRevision)
 }
 function samples(){
  requireFresh()
@@ -315,6 +338,7 @@ actions.matrixRun=()=>{
  reset({samples:samples()});go('new')
 }
 function requireFresh(){
+ if(needsCheck)throw new Error('请先确认更新后的清单')
  if(dirty || !result)throw new Error('请先重新生成报告')
 }
 actions.freezeCompare=async()=>{
@@ -331,5 +355,5 @@ actions.freezeCompare=async()=>{
 }
 actions.exportMatrix=type=>{
  requireFresh()
- exportReport(type,result,saved,matches)
+ exportReport(type,result,saved,selected(),candidate)
 }

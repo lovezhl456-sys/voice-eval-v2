@@ -1,26 +1,72 @@
-// 仅保留本标签页刚刚打开的行。按记录链接恢复，避免筛选或分页后跳转到同位置的其他记录。
-const positions=new Map()
-export function rememberRow(event){
- const link=event.target.closest('main .table-wrap a[href^="#"]')
- if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
- const box=link.closest('.table-wrap')
- positions.set(location.hash,{href:link.getAttribute('href'),row:link.dataset.rowKey,top:box.scrollTop,left:box.scrollLeft,
-  offset:link.getBoundingClientRect().top-box.getBoundingClientRect().top,y:window.scrollY})
+// 位置属于浏览器的这一次访问。只有原控件和原记录同时匹配时才恢复，不能按行序号猜测。
+const selector='main :is(.table-wrap,.ix-table,.ix-case) :is(a[href^="#"],[data-ix^="call:"],[data-ix^="prior:"]), #ixTable tr[data-row-key][tabindex]'
+const identity=el=>el.getAttribute('href')||el.dataset.ix||'row'
+const record=el=>el.closest('[data-row-key]')?.dataset.rowKey||''
+const container=el=>el.closest('.table-wrap,.ix-table,.ix-case')
+// 只关联从当前工作台列表正常打开的同标签页记录。独立打开的链接仍走原有默认入口。
+let departing
+function sourceFor(from){
+ if(from.startsWith('#insight/'))return '返回评测分析'
+ if(from.startsWith('#report/'))return '返回报告明细'
+ if(/^#compare(?:[/?]|$)/.test(from))return '返回对比明细'
+ if(/^#calls(?:\/batch\/|\?|$)/.test(from))return '返回通话列表'
 }
-export function restoreRow(main){
- const key=location.hash
- const mark=positions.get(key)
- if(mark)positions.delete(key)
- const link=mark&&Array.from(main.querySelectorAll('.table-wrap a')).find(a=>a.getAttribute('href')===mark.href&&(!mark.row||a.dataset.rowKey===mark.row))
- if(!link){window.scrollTo(0,0);main.focus({preventScroll:true});return}
- const box=link.closest('.table-wrap')
- box.scrollTop=mark.top
- box.scrollLeft=mark.left
- box.scrollTop+=link.getBoundingClientRect().top-box.getBoundingClientRect().top-mark.offset
+function rememberSource(anchor){
+ const from=location.hash,to=anchor?.getAttribute('href')
+ departing=null
+ if(!to||from===to||!/^#(?:trace|calls)\/(?!batch\/)/.test(to))return
+ const name=sourceFor(from)
+ if(name){
+  departing={from,to,name,steps:1,queue:history.state?.callQueue}
+  return
+ }
+ const previous=history.state?.voiceOrigin
+ if(previous?.to===from&&from.startsWith('#calls/')&&to.startsWith('#calls/')){
+  departing={...previous,to,steps:previous.steps+1}
+ }
+}
+export function rememberRow(event){
+ if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return
+ if(event.type==='click')rememberSource(event.target.closest('a[href]'))
+ const control=event.target.closest(selector)
+ if(!control||event.type==='focusin'&&!control.closest('#ixRoot'))return
+ const box=container(control)
+ const mark={path:location.hash,control:identity(control),row:record(control),top:box.scrollTop,left:box.scrollLeft,
+  offset:control.getBoundingClientRect().top-box.getBoundingClientRect().top,y:window.scrollY}
+ history.replaceState({...history.state,voicePosition:mark},'')
+}
+export function returnPoint(){
+ if(departing?.to===location.hash){
+  history.replaceState({...history.state,voiceOrigin:departing},'')
+ }
+ departing=null
+ const origin=history.state?.voiceOrigin
+ return origin?.to===location.hash&&sourceFor(origin.from)?origin:null
+}
+export function followReturn(event){
+ const anchor=event.target.closest('a.voiceReturn')
+ if(!anchor||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return false
+ const point=returnPoint()
+ if(!point||point.from!==anchor.getAttribute('href'))return false
+ event.preventDefault()
+ history.go(-point.steps)
+ return true
+}
+export function restoreRow(main,initial=true){
+ const mark=history.state?.voicePosition
+ const match=mark?.path===location.hash&&!main.querySelector('.ix-scope-alert,[data-scope-change]')&&
+  Array.from(main.querySelectorAll(selector)).find(el=>identity(el)===mark.control&&record(el)===mark.row)
+ if(!match){
+  if(initial){window.scrollTo(0,0);main.focus({preventScroll:true})}
+  return false
+ }
+ const box=container(match)
+ box.scrollTop=mark.top;box.scrollLeft=mark.left
+ box.scrollTop+=match.getBoundingClientRect().top-box.getBoundingClientRect().top-mark.offset
  window.scrollTo(0,mark.y)
- link.focus({preventScroll:true})
- // scrollTop 按像素取整，行坐标可含小数。边缘舍入不足一像素时保留原位置。
- const rect=link.getBoundingClientRect(),bounds=box.getBoundingClientRect()
+ match.focus({preventScroll:true})
+ const rect=match.getBoundingClientRect(),bounds=box.getBoundingClientRect()
  if(rect.bottom>Math.min(innerHeight,bounds.bottom)+1||rect.top<Math.max(0,bounds.top)-1)
-  link.scrollIntoView({block:'nearest',inline:'nearest'})
+  match.scrollIntoView({block:'nearest',inline:'nearest'})
+ return true
 }

@@ -79,6 +79,8 @@
 
 ## V9.15 评测分析
 
+- `node tests/insight/scope/selection.mjs` 验证范围、去重和版本保护。安装项目既有的 Playwright 与无头 Chromium 后运行 `node tests/insight/scope/browser.cjs`。它只使用本地前端和合成数据，拦截全部网络，覆盖跨页、失效、三列、乱序及换题。`tests/insight/scope/compare.cjs` 在隔离实例以合成信号和本机回声检查三列的导出和指定遍次复测。
+- `sh deploy/integration.sh` 是本机与 CI 共用的集成清单，只能对全新隔离实例设置 `TEST_URL`。设置后，`./deploy/verify.sh` 在离线检查结束时自动调用它。
 - `node tests/insight/metrics.mjs` 检查不同分母、缺测、同版重试、跨版本可比性、同钟事件与抽样。`node tests/insight/flows.mjs` 只在隔离空库运行，使用合成音轨，核对双轨读取、并发修订和已存证据读回。两项分别由 `deploy/verify.sh` 及 CI 执行。
 - 处理器测试见 `label-worker/tests/test_spoken.py` 和 `answer-worker/tests/test_semantic.py`，不调用外部模型。带 NumPy 的本机环境另测长音轨分窗和空白输入。
 - 仅获准使用模型并确认费用后，可在 `answer-worker` 目录运行 `python3 -B -m tests.synthetic --config "$VOICE_ANSWER_CONFIG" --confirm-synthetic`。只向复核工作流发送内置的 24 对虚构转写，不读取业务库。输出包含工作流修订、题集摘要、48 条逐条结果和用量。添加 `--challenge` 仅运行另留的 12 对，并与初始题集分开报告。对照只验证这些用例，不能代替未见语音上的准确率。

@@ -1,6 +1,7 @@
 import {chip,link,esc,title,options,outcomes,millis} from '../../ui.js'
 import {sec,sides,stages,setupValue,omissionNotice} from './events.js'
 import {mediaView} from './plot.js'
+import {returnPoint} from '../../shared/position.js'
 import {cueBar} from './listening.js'
 
 const hear=(n,val)=>'<div><small>'+esc(n)+'</small><strong>'+esc(val)+'</strong></div>'
@@ -12,7 +13,9 @@ export function traceView(c,{num,segment,points,info,first,answer}){
  const old=points.filter(e=>e.supplement).length
  const slot=/^[B-E]$/.test(c.slot)?c.slot:'B'
  const report='report/'+c.job+'/all?vs='+slot
- const links=link(report,'原报告','back')+link('calls/'+c.id+'/'+num,'逐轮听评','ear')+
+ const from=returnPoint()
+ const links=(from?link(from.from.slice(1),from.name,'back','secondary traceReturn voiceReturn'):'')+
+  (from?.from.startsWith('#report/')?'':link(report,'原报告','back'))+link('calls/'+c.id+'/'+num,'逐轮听评','ear')+
    (answer?link('labels/answers/'+c.job+'~'+slot+'~'+c.id+'~~all~'+c.slot,'回答复核'):'')
  const filters={all:'关键事件',original:'全部记录',abnormal:'撤回与异常',...Object.fromEntries(Object.entries(stages).filter(([k])=>points.some(e=>e.stage===k)))}
  const rounds=[...new Set([...turns.map(t=>t.turn),...points.map(e=>e.turn)].filter(Boolean))].sort((a,b)=>a-b)

@@ -98,16 +98,19 @@ function anonymousColumn(value,i){
  return {version:letters[i],...stats,metrics:timing}
 }
 
-export function exportReport(type,report,saved,matches){
+export function exportReport(type,report,saved,selected,candidate){
  if(type==='html')return exportHtml(report,saved)
- const columns=reportColumns(report).map(anonymousColumn)
+ // 只导出明细表可见的列，按原字母编号。统计列和验收门槛仍描述原报告。
+ const include=(_,i)=>!candidate||i===0||i===candidate
+ const columns=reportColumns(report).map(anonymousColumn).filter(include)
+ const kept=new Set(selected)
  const groups=new Map((report.suites||[]).map((key,i)=>[key,'题组 '+(i+1)]))
- const rows=report.rows.flatMap((r,i)=>!matches(r)?[]:r.calls.map((v,j)=>({
+ const rows=report.rows.flatMap((r,i)=>!kept.has(r)?[]:r.calls.map((v,j)=>({
   row:i+1,suite:groups.get(r.suite)||'未分组',round:r.round,version:letters[j],status:v?.status||'缺测',
   hit:v?.hit,change:r.changes[j],waits:v?.waits?.join('|'),stop:v?.stop
- })))
+ })).filter(include))
  if(type==='json')download('同题报告',{columns,rows,gate:report.gate,commonTurns:report.commonTurns,
-   totalRows:report.rows.length,filteredRows:rows.length/columns.length,range:report.range||'ALL',
+   totalRows:report.rows.length,filteredRows:selected.length,statisticsScope:'REPORT',range:report.range||'ALL',
    excluded:report.excluded,local:report.local,compatible:report.compatible,demo:report.demo})
  else download('同题明细',[['序号','题组','重复轮次','版本','状态','命中','变化','各轮等待 ms','停声 ms'],
   ...rows.map(v=>Object.values(v))],true)

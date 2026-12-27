@@ -1,10 +1,15 @@
 import {app,main,modal,busy,toast,title,empty,button,link,state,go} from '../../ui.js'
+import {restoreRow} from '../../shared/position.js'
 import {activity} from './data.js'
 import {metrics} from './metrics.js'
 import {familyStats,drawOne} from './compare.js'
 import {option,btn,info} from './format.js'
 import {cards,overview} from './overview.js'
-import {ledger,table,selection,pick,download,attemptList,diagnosticList} from './ledger.js'
+import {attemptList,diagnosticList} from './ledger.js'
+import {records,controls,refilter,resetRange,actionable} from './range/controller.js'
+import {download} from './range/records.js'
+import {slot} from './range/selection.js'
+import {address,current,remember,restore,changeVersion,navigate} from './range/route.js'
 import {voice} from './voice.js'
 import {verification,coverage,batchLabel} from './verification.js'
 import {calibrationPanel} from './calibration.js'
@@ -15,20 +20,8 @@ import {showArchive,archiveActions} from './snapshots.js'
 import {loadView} from './load.js'
 
 const tabs={overview:'评测概览',voice:'实播复核',diagnosis:'异常诊断',verify:'回归验证',calibrate:'抽样校准',records:'明细与导出'}
-const clear=()=>({state:'',q:'',group:'',side:'',page:1})
 let timer
 export function leaveInsight(){clearTimeout(timer)}
-const address=(id,vs,tab='overview',params={})=>'insight/'+id+'/'+vs+'?'+new URLSearchParams({tab,...params})
-function current(ctx){
- const data={}
- if(ctx.tab==='records'){data.metric=ctx.metric;if(ctx.filters.state)data.state=ctx.filters.state}
- if(ctx.prior&&ctx.explicit)data.base=ctx.prior.job.id
- if(ctx.side==='b')data.side='b'
- if(ctx.tab==='verify'&&ctx.change)data.change=ctx.change
- if(ctx.tab==='diagnosis'&&ctx.stage)data.stage=ctx.stage
- if(ctx.tab==='voice'&&ctx.step)data.step=ctx.step
- return address(ctx.view.job.id,ctx.view.candidate,ctx.tab,data)
-}
 function shell(ctx){
  const v=ctx.view,{job,history}=v
  const ids=job.plan.targets.map((_,i)=>String.fromCharCode(65+i)).slice(1)
@@ -38,7 +31,7 @@ function shell(ctx){
   history.batches.map(b=>option(b.id,batchLabel(b),job.id)).join('')+'</select>'+
   (ids.length>1?'<select aria-label="对照列" id="ixVersion">'+ids.map(k=>option(k,'A 对 '+k,v.candidate)).join('')+'</select>':'')+'</div>'+
   (history.truncated?info('批次列表或同版记录达到读取上限，不能据此认定整个历史首次结果。','warn'):'')+
-  cards(v,ctx.m)+'<div class="ix-tabs" role="navigation" aria-label="评测分析分区">'+Object.entries(tabs).map(([k,label])=>
+  '<div id="ixCards">'+cards(v,ctx.m)+'</div>'+'<div class="ix-tabs" role="navigation" aria-label="评测分析分区">'+Object.entries(tabs).map(([k,label])=>
    '<button type="button" data-ix="tab:'+k+'"'+(ctx.tab===k?' aria-current="page"':'')+'>'+label+'</button>').join('')+'</div><div id="ixPane"></div>'
 }
 function draw(ctx,move=false){
@@ -49,9 +42,9 @@ function draw(ctx,move=false){
  switch(ctx.tab){
   case 'voice':content=voice(v,m,ctx.step);break
   case 'records':content=ctx.metric==='attempts'?attemptList(familyStats(v))+btn('metric:all','查看全部原始记录'):
-   ledger(v,selection(v,m,ctx.metric),ctx.filters);break
+   records(ctx);break
   case 'diagnosis':content=diagnosticList(v,ctx.stage);break
-  case 'verify':content=verification(ctx)+archiveActions(v);break
+  case 'verify':content=verification(ctx)+archiveActions(ctx);break
   case 'calibrate':content=calibrationPanel(v,m,ctx.cal);break
   default:content=coverage(ctx)+overview(v,m)
  }
@@ -60,8 +53,8 @@ function draw(ctx,move=false){
   if(tab.dataset.ix==='tab:'+ctx.tab)tab.setAttribute('aria-current','page')
   else tab.removeAttribute('aria-current')
  }
- const path=current(ctx)
- if(location.hash!=='#'+path)history.replaceState(history.state,'','#'+path)
+ remember(ctx)
+ controls(ctx)
  if(move){
   const tab=ctx.root.querySelector('.ix-tabs')
   if(tab.getBoundingClientRect().top<50)tab.scrollIntoView({block:'start'})
@@ -80,26 +73,32 @@ function poll(ctx){
   catch(e){if(ctx.alive()){toast('后台状态更新失败，稍后重试。');poll(ctx)}}
  },2500)
 }
+function setSide(ctx,version){
+ const side=version==='A'?'a':'b'
+ if(side!==ctx.side){ctx.side=side;ctx.change='';ctx.life=''}
+}
 function bind(ctx){
  const root=ctx.root
- const onlyTable=()=>{
-  const body=root.querySelector('#ixTable')
-  if(!body)return
-  body.innerHTML=table(selection(ctx.view,ctx.m,ctx.metric),ctx.filters)
- }
  root.oninput=e=>{
   if(e.target.id!=='ixSearch')return
-  ctx.filters.q=e.target.value;ctx.filters.page=1;onlyTable()
+  ctx.intent++;ctx.filters.q=e.target.value;refilter(ctx)
  }
  root.onchange=e=>{
-  const {id,value}=e.target,job=ctx.view.job.id
-  const next=(key,v)=>{const url=new URL('#'+current(ctx),location.href);const q=new URLSearchParams(url.hash.split('?')[1]);q.set(key,v);go('insight/'+job+'/'+ctx.view.candidate+'?'+q)}
+  const {id,value}=e.target
+  ctx.intent++
   if(id==='ixBatch')go(address(value,'B',ctx.tab))
-  if(id==='ixVersion')go(address(job,value,ctx.tab))
-  if(id==='ixPrior')next('base',value)
-  if(id==='ixLaneVersion'){ctx.side=value;ctx.change='';ctx.life='';draw(ctx)}
+  if(id==='ixVersion')navigate(ctx,changeVersion(ctx,value))
+  if(id==='ixPrior')navigate(ctx,current({...ctx,base:value,prior:null,life:'',change:''}))
+  if(id==='ixLaneVersion'){
+   const version=value==='b'?ctx.view.candidate:'A'
+   setSide(ctx,version)
+   if(ctx.filters.side)ctx.filters.side=version
+   if(ctx.m[ctx.metric]?.lane)ctx.metric=ctx.metric.slice(0,-1)+version
+   resetRange(ctx);draw(ctx)
+  }
   if(id==='ixSide'||id==='ixGroup'){
-   ctx.filters[id==='ixSide'?'side':'group']=value;ctx.filters.page=1;onlyTable()
+   if(id==='ixSide'&&value)setSide(ctx,value)
+   ctx.filters[id==='ixSide'?'side':'group']=value;refilter(ctx)
   }
  }
  root.onclick=e=>{
@@ -107,23 +106,29 @@ function bind(ctx){
   if(!control||!root.contains(control))return
   const [action,arg,arg2]=control.dataset.ix.split(':')
   busy(control,async()=>{
-   const v=ctx.view,m=ctx.m,metric=selection(v,m,ctx.metric),f=ctx.filters
+   if(!ctx.alive()||!control.isConnected)return
+   const v=ctx.view,m=ctx.m,f=ctx.filters
+   ctx.intent++
    switch(action){
     case 'tab':ctx.tab=arg;break
-    case 'metric':ctx.tab='records';ctx.metric=arg;ctx.filters=clear()
-     if(arg!=='all'&&m[arg]?.count)ctx.filters.state='hit'
+    case 'metric':ctx.tab='records';ctx.metric=arg;resetRange(ctx,true)
+     if(arg!=='all'&&m[arg])ctx.filters.state='hit'
+     if(m[arg]?.lane)setSide(ctx,m[arg].lane)
      break
-    case 'attempts':ctx.metric='attempts';ctx.tab='records';break
-    case 'filter':f.state=arg;f.page=1;break
-    case 'reset':ctx.filters=clear();break
-    case 'page':f.page=+arg;onlyTable();root.querySelector('#ixTable').scrollIntoView({block:'start'});return
+    case 'attempts':ctx.metric='attempts';ctx.tab='records';resetRange(ctx);break
+    case 'filter':f.state=arg;f.page=1;if(!ctx.range?.delta)resetRange(ctx);break
+    case 'reset':resetRange(ctx,true);break
+    case 'firstPage':f.page=1;break
+    case 'rebase':navigate(ctx,current({...ctx,base:'',prior:null,life:'',change:''}));return
+    case 'acceptRange':ctx.expected=ctx.range.snapshot;break
+    case 'page':f.page=+arg;refilter(ctx,true);return
     case 'step':ctx.step=arg;break
     case 'stage':ctx.stage=arg;break
     case 'change':ctx.change=arg;break
     case 'life':ctx.life=arg;break
     case 'cal':ctx.cal=arg+':'+arg2;break
-    case 'download':return download(metric.key,pick(metric,f))
-    case 'draft':return makeDraft(ctx,'picked',pick(metric,f))
+    case 'download':return download(actionable(ctx),v,slot(ctx))
+    case 'draft':return makeDraft(ctx,'picked',actionable(ctx))
     case 'template':return makeDraft(ctx,arg)
     case 'prior':
     case 'call':{
@@ -152,21 +157,33 @@ function bind(ctx){
 export async function insight(id,section,rev){
  if(!app.admin){main.innerHTML=empty('评测分析需要管理权限','授权后可查看录音证据及复核意见。',button('unlock','管理授权'));return}
  const [candidate,params]=(section||'B').split('?')
- const q=new URLSearchParams(params)
- const ctx={alive:()=>rev===app.revision,tab:Object.hasOwn(tabs,q.get('tab'))?q.get('tab'):'overview',side:q.get('side')==='b'?'b':'a',
-  step:q.get('step')||'',stage:q.get('stage')||'',change:q.get('change')||'',cal:'',metric:q.get('metric')||'all',explicit:q.has('base'),
-  filters:{...clear(),state:['hit','out','in'].includes(q.get('state'))?q.get('state'):''}}
+ const ctx={intent:0,alive:()=>rev===app.revision,...restore(params,tabs,history.state,location.hash)}
  main.innerHTML='<p class="loading">核对批次范围、实际投递与本机双轨…</p>'
- await loadView(ctx,id,candidate||'B',q.get('base'))
+ await loadView(ctx,id,candidate||'B',ctx.base)
  if(!ctx.alive())return
+ if(ctx.view&&!ctx.view.job.paired&&ctx.side==='b'){
+  main.innerHTML=empty('指定的受检侧已不可用','此批次只有 A 版，请确认后切换。',link(address(ctx.view.job.id,'B',ctx.tab),'查看 A 版'))
+  return
+ }
  if(!ctx.view){main.innerHTML=empty('还没有可分析的固定题集','完成固定题集评测后，可从原报告进入本页。',link('jobs','评测任务','jobs'));return}
  ctx.m=metrics(ctx.view)
+ if(ctx.tab==='records'&&ctx.view.job.paired&&!ctx.invalid){
+  const column=ctx.m[ctx.metric]?.lane||ctx.filters.side
+  if(['A',ctx.view.candidate].includes(column))setSide(ctx,column)
+ }
  ctx.update=async(calls,force=true)=>{
-  await ctx.reload(calls,force)
+  const intent=ctx.intent
+  const canCommit=()=>force||!modal.open&&!ctx.pending&&ctx.intent===intent&&
+   !ctx.root.querySelector('input:focus,select:focus,textarea:focus')
+  const changed=await ctx.reload(calls,force,canCommit)
   if(!ctx.alive())return
-  ctx.m=metrics(ctx.view)
-  if(force||!modal.open&&(!ctx.root.contains(document.activeElement)||!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)))draw(ctx)
-  else if(!force&&ctx.tab==='voice'&&(!ctx.view.calls.some(c=>activity(c).length)))draw(ctx)
+  if(changed){
+   const anchored=ctx.root.querySelector('#ixPane')?.contains(document.activeElement)
+   ctx.m=metrics(ctx.view)
+   ctx.root.querySelector('#ixCards').innerHTML=cards(ctx.view,ctx.m)
+   draw(ctx)
+   if(anchored&&!modal.open)restoreRow(main,false)
+  }
   poll(ctx)
  }
  main.innerHTML='<div id="ixRoot" class="ix">'+shell(ctx)+'</div>'

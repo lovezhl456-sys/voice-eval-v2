@@ -112,6 +112,8 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 
 - `answers/inspection` 只读核准的原始投递，处理器仅接收其所需音轨或经确认的转写。`reports/inspection` 管理同版补跑关系和另存证据。`web/InspectionApi` 只负责管理权限及接口。浏览器入口 `analysis/inspection` 与原报告摘要共用原始判据。
 - 旧判据、人工复核与模型建议分别保存。标注和要点变更不得覆盖历史。费用回执按任务和授权尝试区分，已发未收回执不得按零处理。禁止把个人语料、旧报告内容或本机授权写入测试。
+- `frontend/src/analysis/inspection/range` 维护明细条件、清单差异与导出，复测只消费核对过的清单。`shared/position.js` 只恢复当前历史条目的原记录。搜索词不得写入可分享地址。快捷换题的兼容设置由 `planning/selection-change.js` 复制，禁止沿用授权和预检凭据。
+- 合成夹具与跨页浏览器回归在 `tests/insight/scope/`。集成脚本只登记在 `deploy/integration.sh`，本机与 CI 共用。
 - [验证入口](CONTRIBUTING.md) 包含批次分母、失败、时钟、证据快照、未授权拦截和并发冲突。按业务维护纯计算与浏览器交互边界。
 
 ## V9.17 语义标注

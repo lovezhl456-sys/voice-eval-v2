@@ -38,7 +38,7 @@ export function detailTable(report,list,{recognition,textOnly,source}){
  const columns=report.paired?['版本 A','版本 '+report.candidate,'变化']:['结果',metric]
  const body=list.map(row=>{
   const take=side(row)
-  return `<tr data-row="${row.i}">
+  return `<tr data-row="${row.i}" data-row-key="${esc(JSON.stringify([row.sample,row.round,row.a?.id,row.b?.id]))}">
    <td class="name">${question(row,report.plan.repeats>1)}</td>
    ${results(report,row,recognition,source)}
    <td>${esc(labels[take?.review?.verdict]||'—')}</td><td>${tools(report,row,take)}</td>

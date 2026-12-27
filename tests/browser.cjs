@@ -39,7 +39,7 @@ async function verify(browser){
  await page.getByRole('cell',{name:'有问题'}).waitFor()
  await page.reload()
  await page.getByRole('cell',{name:'有问题'}).waitFor()
- await b('将退步项存为回归集').click()
+ await b('将全批退步项存为回归集').click()
  await b('保存回归集').click()
  await b('示例修复验证').first().click()
  await check('4 项修复')

@@ -110,10 +110,18 @@ export async function openReview(ctx,base,index=1,sampleGroup='MANUAL'){
  const blind=sampleGroup!=='MANUAL',started=performance.now()
  const id=base.run?.id
  if(!id||!base.run.result){toast('该通话尚无录音');return}
- const state=(await api('inspections/read',{ids:[id],measure:true,detail:true}))[0]
- if(!ctx.alive())return
+ const ticket=++ctx.intent,previous=modal.querySelector('#dlg-title')
+ ctx.pending=ticket
+ let states
+ try{
+  states=await api('inspections/read',{ids:[id],measure:true,detail:true})
+ }finally{if(ctx.pending===ticket)ctx.pending=null}
+ if(!ctx.alive()||ticket!==ctx.intent||modal.querySelector('#dlg-title')!==previous||previous&&!modal.open)return
+ const [state]=states
+ if(states.length!==1||state?.run!==id)throw Error('复听录音与所选通话不一致，请重新定位。')
  const c={...base,state,...evidence(base.run,state)}
- const t=c.turns.find(t=>t.turn===index)||c.turns.at(-1)
+ const t=c.turns.find(t=>t.turn===index)
+ if(!t&&(c.turns.length||base.turns.length))throw Error('原话轮已不可用，请刷新后核对录音。')
  if(blind&&(!t?.m||t.last||t.judge?.id!==base.turns.find(x=>x.turn===index)?.judge?.id))throw Error('抽样依据已变化，请刷新后重抽')
  const turns=c.turns.length>1&&!blind?'<div class="ix-under">'+c.turns.map(x=>btn('turn:'+x.turn,'第 '+x.turn+' 轮',x.turn===t.turn?'selected':'ghost')).join('')+'</div>':''
  const heading=blind?'抽样复听 · 第 '+index+' 轮':'第 '+c.n+' 题 · '+c.side+' 版 · 第 '+c.item.row.round+' 遍'
@@ -138,7 +146,9 @@ export async function openReview(ctx,base,index=1,sampleGroup='MANUAL'){
   busy(e.submitter,async()=>{
    await api('inspections/rubric',{...pin,version:t.rule?.revision||0,rubric})
    toast('已另存核对要点。原标注和历史复核保留。')
-   await ctx.update(c.item.cells.filter(x=>x.done));if(ctx.alive())await openReview(ctx,c,t.turn)
+   if(!ctx.alive())return
+   await ctx.update(c.item.cells.filter(x=>x.done))
+   if(ctx.alive()&&modal.open&&ruleForm.isConnected&&ticket===ctx.intent)await openReview(ctx,c,t.turn)
   })
  }
  const f=modal.querySelector('#ixOpinion')
@@ -151,7 +161,9 @@ export async function openReview(ctx,base,index=1,sampleGroup='MANUAL'){
   for(const k of ['usefulMs','keyMs'])value[k]=v[k]?Number(v[k]):null
   busy(e.submitter,async()=>{
    await api('inspections/review',{...pin,version:t.last?.revision||0,source:c.current?.id||'',judge:t.judge?.id||'',value})
-   modal.close();toast('已保存逐轮意见，原判未变');await ctx.update([c])
+   if(!ctx.alive())return
+   if(f.isConnected&&modal.open)modal.close()
+   toast('已保存逐轮意见，原判未变');await ctx.update([c])
   })
  }
 }
