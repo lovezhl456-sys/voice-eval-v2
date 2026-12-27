@@ -6,12 +6,25 @@ export function readVisit(){
  return {params,search,missing:params.has('local')&&!search}
 }
 
-export function saveVisit(route,filters,search){
+function visit(route,filters,search){
  const params=new URLSearchParams()
  for(const [key,value] of Object.entries(filters))if(value)params.set(key,value)
  if(search)params.set('local','1')
  const path='#'+route+(params.size?'?'+params:'')
- const state={...history.state,listVisit:{path,search}}
+ return {path,search}
+}
+
+// 新范围单独建历史条目，不继承原页的清单签名、滚动位置或通话队列。
+export function openVisit(route,filters,search){
+ const listVisit=visit(route,filters,search)
+ history.pushState({listVisit},'',listVisit.path)
+ window.dispatchEvent(new Event('hashchange'))
+}
+
+export function saveVisit(route,filters,search){
+ const listVisit=visit(route,filters,search)
+ const {path}=listVisit
+ const state={...history.state,listVisit}
  if(state.voicePosition?.path!==path||history.state?.listVisit?.search!==search)delete state.voicePosition
  history.replaceState(state,'',path)
 }

@@ -10,6 +10,7 @@ import {queues,filterCategories,auditSample} from './queue.js'
 import {batchReview} from './batch-review.js'
 import {diagnostics,showCue} from './diagnosis.js'
 import {markReview,positionKey,previous,remember,fitQueue,revealEntry} from './position.js'
+import {readRange,keepRange,moveRange,rangeError} from './visit.js'
 
 let release
 export function leaveAnswers(){release?.();release=null}
@@ -35,8 +36,8 @@ export async function answers(section,rev){
  }
 }
 async function loadDesk(section,rev){
- const [wanted,variant,requested,whichPage,requestedScope,requestedSide]=(section||'').split('~')
- const slot=/^[B-E]$/.test(variant)?variant:'B',alive=()=>app.revision===rev
+ const [wanted,variant,requested,whichPage,requestedScope,requestedSide]=(section||'').split('?')[0].split('~')
+ const slot=variant||'B',alive=()=>app.revision===rev
  const [recent,available]=await Promise.all([api('timing/batches'),api('answers/available')])
  if(!alive())return
  const id=wanted||recent[0]?.id||(available.examples?'examples':'')
@@ -47,8 +48,18 @@ async function loadDesk(section,rev){
  }
  if(!/^[a-zA-Z0-9_-]{1,36}$/.test(id))throw new Error('请核对原任务编号')
  const archive=id==='examples'
+ const unavailable=()=>{
+  main.innerHTML=empty('回答复核范围未恢复','原对照版本或复核条件不可用，请重新选择。',link(route(id)+'~~0~all','清空筛选并查看默认版本')+back())
+ }
+ if(!/^[B-E]$/.test(slot))return unavailable()
  if(archive&&!available.examples){main.innerHTML=empty('未挂载只读实录','仍可在本机评测批次核对回答。',back()+link('labels/answers','本机批次'));return}
- const response=await api(archive?'answers/examples':'answers/batch/'+id+'?candidate='+slot)
+ let response
+ try{response=await api(archive?'answers/examples':'answers/batch/'+id+'?candidate='+slot)}
+ catch(error){
+  if(!alive())return
+  if(error.status===400&&slot!=='B')return unavailable()
+  throw error
+ }
  if(!alive())return
  const studies=archive?[response,...(response.studies||[])]:[]
  const which=archive&&requested?Math.max(0,studies.findIndex(d=>d.job.rows.some(r=>r.a?.id===requested||r.b?.id===requested))):0
@@ -58,6 +69,9 @@ async function loadDesk(section,rev){
  if(available.examples)names.examples='只读实录 · 原声和补测'
  names[id]??=job.title
  const count=job.rows.length,pages=archive?1:Math.ceil(count/sampleLimit)
+ if(!archive&&(job.id!==id||slot!=='B'&&slot.charCodeAt(0)-65>=job.variants||
+    whichPage&&(!/^\d+$/.test(whichPage)||+whichPage>=Math.max(pages,1))||
+    requestedScope&&!condition(requestedScope)||requestedSide&&!['A',slot].includes(requestedSide)))return unavailable()
  const index=job.rows.findIndex(r=>r.a?.id===requested||r.b?.id===requested)
  if(requested&&index<0){
   main.innerHTML=empty('未找到指定通话','请核对批次与对照版本，原记录可能不在此复核范围。',link(route(id,slot),'回到整批复核'))
@@ -68,7 +82,13 @@ async function loadDesk(section,rev){
  const rows=pages>1?job.rows.slice(offset,offset+sampleLimit):job.rows
  const choices=Array.from({length:pages},(_,i)=>[String(i),(i*sampleLimit+1)+'–'+Math.min(count,(i+1)*sampleLimit)+' / '+count])
  const destinations=Object.fromEntries(Array.from({length:Math.max(0,job.variants-1)},(_,i)=>[String.fromCharCode(66+i),'对照 '+String.fromCharCode(66+i)]))
- const groups=[...new Set(rows.map(r=>r.group).filter(Boolean))]
+ const groups=[...new Set(job.rows.map(r=>r.group).filter(Boolean))]
+ const visit=readRange()
+ const invalid=rangeError(visit,slot,groups,condition)
+ if(invalid){
+  main.innerHTML=empty('回答复核范围未恢复',invalid,link(route(id,slot)+'~~'+page+'~all','清空筛选')+back())
+  return
+ }
  const jump=archive?(recent.length?link(route(recent[0].id),'本机批次','jobs'):''):
   link('report/'+job.id+'/all?vs='+slot,'原报告','jobs')+(available.examples?link(route('examples'),'听实录','ear','ghost'):'')
  main.innerHTML=title('回答复核',archive?'只读实录 · 机器初筛用于选取复听片段，不能据此确认事实或通过验收。':'听实际播出的回答，核对是否切题。原判与复听意见分别保留。',back()+jump+(archive?'':button('recent','复核任务','ghost')))+
@@ -85,8 +105,6 @@ async function loadDesk(section,rev){
   const sample=studies[Number(e.target.value)].job.rows[0]
   go(route(id,slot,(sample.a||sample.b).id))
  }
- if($('#ansSlot'))$('#ansSlot').onchange=e=>go(route(id,e.target.value))
- if($('#ansPage'))$('#ansPage').onchange=e=>go(route(id,slot)+'~~'+e.target.value)
  if(!rows.length){
   $('#ansBody').innerHTML=empty('本次没有标注用例','请选择含接话用例的回放批次。',back())
   return
@@ -103,7 +121,7 @@ async function loadDesk(section,rev){
  if(archive)merge(calls,data)
  else await refresh(calls,alive)
  if(!alive())return
- const desk={job,slot,pairs,calls,archive,available,alive,requested,partial:pages>1,reviewer:'',page,requestedScope,requestedSide,loaded:rows.length,context:data.context||'',proof:archive?data.proof:null,
+ const desk={job,slot,visit,pairs,calls,archive,available,alive,requested,partial:pages>1,reviewer:'',page,requestedScope:visit?'':requestedScope,requestedSide,loaded:rows.length,context:data.context||'',proof:archive?data.proof:null,
   memory:positionKey(id,slot,archive?'study'+which:page)}
  release=mount(desk)
  if(desk.proof&&whichPage==='result')experiment(desk)
@@ -114,7 +132,7 @@ function mount(desk){
  const multi=job.variants>1||pairs.some(p=>p.versions.length>1)
  const metrics=archive?[...tabs.slice(0,-1),['conflict','初筛有分歧',v=>v.conflict]]:tabs
  const prior=previous(desk.memory)
- let saved=!desk.requestedScope&&prior&&(!requested||requested===prior.id)&&calls.some(v=>v.id===prior.id)?prior:null
+ let saved=desk.visit||(!desk.requestedScope&&prior&&(!requested||requested===prior.id)&&calls.some(v=>v.id===prior.id)?prior:null)
  const initial=calls.find(v=>v.id===(requested||saved?.id))
  let lastId=initial?.id||calls[0]?.id
  // 重开时保留搜索命中的通话集合，不能因为丢失关键词把待处理范围扩大到整页。
@@ -226,13 +244,26 @@ function mount(desk){
   scope=condition(desk.requestedScope)?desk.requestedScope:'all'
   if(side&&['A',slot].includes(desk.requestedSide))side.value=desk.requestedSide
  }
+ const filters=()=>({query:query.value,scope,side:side?.value,group:groupFilter?.value,order:order.value})
+ function move(dest){
+  if(!alive())return
+  moveRange(dest,{...filters(),missing:!!recovered})
+ }
+ if($('#ansSlot'))$('#ansSlot').onchange=e=>move(route(job.id,e.target.value)+'~~'+desk.page)
+ if($('#ansPage'))$('#ansPage').onchange=e=>move(route(job.id,slot)+'~~'+e.target.value)
+ desk.locate=item=>move(route(job.id,slot,item.id))
  const storePosition=()=>{
   if(!lastId)return
   const q=query.value.trim().toLowerCase()
   const matchIds=recovered?[...recovered]:q?calls.filter(v=>matches(v,q)).map(v=>v.id):undefined
   if(!archive&&current)markReview(job.id,slot,current.id,desk.page,scope,side?.value)
-  remember(desk.memory,{id:current?.id||lastId,query:query.value,matchIds,scope,side:side?.value,group:groupFilter?.value,order:order.value,
-   top:list.scrollTop,pin:scope==='summary'?[...pin]:undefined,...(current?play.position():{})})
+  const saved={id:current?.id||lastId,...filters(),matchIds,top:list.scrollTop,
+   pin:scope==='summary'?[...pin]:undefined,...(current?play.position():{})}
+  remember(desk.memory,saved)
+  if(alive()&&!archive){
+   const destination=current?'#'+route(job.id,slot,current.id):''
+   keepRange(saved,partial||job.variants>2||!!matchIds||scope==='summary',destination)
+  }
  }
  window.addEventListener('pagehide',storePosition,{signal})
  function buttons(){
@@ -277,6 +308,7 @@ function mount(desk){
    if(work.classList.contains('inspectOpen'))drawer(false)
    play.show(null);head.innerHTML='';evidence.innerHTML='';detailKey=''
    $('#ansNav').hidden=true
+   storePosition()
    detail.innerHTML=empty(notice.dataset.message?'指定通话未命中':'没有符合条件的通话','可调整关键词、来源、版本或筛选条件。',button('reset','清除筛选'))
    return
   }
@@ -307,7 +339,7 @@ function mount(desk){
    if(focus)detail.querySelector('[data-op="'+focus+'"]')?.focus({preventScroll:true})
   }
   const hash='#'+route(job.id,slot,v.id)
-  if(location.hash!==hash&&alive())history.replaceState(history.state,'',hash)
+  if(archive&&location.hash!==hash&&alive())history.replaceState(history.state,'',hash)
   storePosition()
  }
  function select(v,playNow=false,focus=false){
@@ -433,6 +465,8 @@ function mount(desk){
  filter.onchange=()=>{scope=filter.value;change()}
  if(side)side.onchange=change
  if(groupFilter)groupFilter.onchange=change
+ // 导出与复测按屏幕题次顺序取命中的通话，不改变后台处理队列的顺序。
+ const ordered=()=>shown.flatMap(p=>p.versions.filter(v=>matching.has(v)))
  function operate(cmd){
   const [op,version]=cmd.split('-')
   const take=current?.pair.versions.find(v=>v.side===version)
@@ -464,8 +498,8 @@ function mount(desk){
     return batchReview(desk,test,[prompt(scope),which?which+' 版':'',source?'限定来源':'',q?'含关键词':'',
      limited?'仅上次选中记录，不能扩大至其他页':'对全部题次应用上述条件'].filter(Boolean).join(' · '))
    }
-   case 'summary':return compare(visible,desk)
-   case 'retest':if(!archive)return chooseRetest(visible,job);return
+   case 'summary':return compare(ordered(),desk)
+   case 'retest':if(!archive)return chooseRetest(ordered(),job);return
    case 'result':
     if(play.playing())play.toggle()
     if(desk.proof)return experiment(desk)

@@ -2,7 +2,7 @@ import {app,main,$,esc,title,empty,link,api,go,date,chip,options} from '../ui.js
 import {review,checks,route,decision,names,tone,pairLabels,timingExport} from './timing-data.js'
 import {transport,attachTransport,seconds} from './timing-audio.js'
 import {showSummary} from './timing-summary.js'
-import {readVisit,saveVisit,missingSearch,guardList} from '../shared/list-visit.js'
+import {readVisit,saveVisit,openVisit,missingSearch,guardList} from '../shared/list-visit.js'
 import {evidence} from './gateway.js'
 
 let release=null
@@ -18,19 +18,30 @@ export async function timing(section,rev){
  const id=wanted||recent[0]?.id
  const back=link('labels','标注库','back','ghost')
  if(!id){main.innerHTML=empty('暂无标注回放','将已核对的标注生成用例，完成回放后可在这里复核时序。',back);return}
- if(!/^[B-E]$/.test(candidate))throw Error('指定版本不存在，请重新选择。')
+ const unavailable=()=>{main.innerHTML=empty('复核范围未恢复','原对照版本不在本批，请重新选择。',link(route(id),'清空筛选并查看默认版本')+back)}
+ if(!/^[B-E]$/.test(candidate))return unavailable()
  const slot=candidate
- const job=await api('jobs/'+encodeURIComponent(id)+'?candidate='+slot)
+ let job
+ try{job=await api('jobs/'+encodeURIComponent(id)+'?candidate='+slot)}
+ catch(error){
+  if(rev!==app.revision)return
+  if(error.status===400&&slot!=='B')return unavailable()
+  throw error
+ }
  if(app.revision!==rev)return
- if(job.id!==id||job.paired&&job.candidate!==slot)throw Error('时序复核批次或对照列不匹配。')
+ if(job.id!==id)throw Error('时序复核批次不匹配。')
+ if(job.paired&&job.candidate!==slot||slot!=='B'&&slot.charCodeAt(0)-65>=job.plan.targets.length)return unavailable()
  const library=new Set(app.samples.filter(s=>s.fromLabel&&s.labelScope!=='ASR').map(s=>s.id))
  const indexed=job.rows.map((row,n)=>({...row,n})).filter(r=>library.has(r.sample))
  const batches=new Map(recent.map(j=>[j.id,j.title+' · '+date(j.created)]))
  if(!batches.has(job.id))batches.set(job.id,job.title)
  const pages=Math.ceil(indexed.length/32)
- const found=initial?indexed.findIndex(r=>r.a?.id===initial||r.b?.id===initial):-1
- const active=pages>1&&part==='all'?'all':Math.max(0,Math.min(pages-1,part?Number.parseInt(part,10)||0:Math.floor(found/32)))
+ const contains=(row,run)=>row.a?.id===run||row.b?.id===run
+ const found=initial?indexed.findIndex(r=>contains(r,initial)):-1
+ const invalidPage=part&&part!=='all'&&(!/^\d+$/.test(part)||Number(part)>=pages)
+ const active=part==='all'?'all':part&&!invalidPage?Number(part):Math.max(0,Math.floor(found/32))
  const partial=pages>1&&active!=='all'
+ const segment=partial?indexed.slice(active*32,active*32+32):indexed
  const choices=Object.fromEntries(Array.from({length:pages},(_,i)=>[i,(i*32+1)+'–'+Math.min(indexed.length,(i+1)*32)+' / '+indexed.length]))
  choices.all='全批复核 · '+indexed.length+' 题次'
  const report='report/'+job.id+'/all?vs='+slot
@@ -47,24 +58,33 @@ export async function timing(section,rev){
  <button id="tvDownload" type="button" class="ghost" disabled>${pages>1?'导出本页结果':'导出复核结果'}</button>
  </div><div id="tvBody"><p role="status" class="tvBusy">核对双轨与原声选区…</p></div>`
  $('#tvBatch').onchange=e=>go(route(e.target.value))
- if($('#tvSlot'))$('#tvSlot').onchange=e=>go(route(job.id,e.target.value))
- if($('#tvPage'))$('#tvPage').onchange=e=>go(route(job.id,slot)+'~~'+e.target.value)
+ const prior=params.get('filter')||'all',kind=params.get('type')||'',delta=params.get('pair')||''
+ const paired=job.paired||job.plan.targets.length>1||segment.some(r=>r.b)
+ const reason=missing?missingSearch:invalidPage?'原复核页段已不可用。':
+  initial&&!segment.some(r=>contains(r,initial))?'原通话已不在指定范围。':
+  !Object.hasOwn(checks,prior)||kind&&!Object.hasOwn(names,kind)?'原通话状态或事件类型不再可用。':
+  delta&&(!paired||!Object.hasOwn(pairLabels,delta))?'当前版本无法应用原配对条件。':''
+ if(reason){
+  for(const el of main.querySelectorAll('#tvSlot,#tvPage'))el.disabled=true
+  $('#tvBody').innerHTML=empty('复核范围未恢复',reason,link(route(job.id,slot,'',invalidPage?0:active),'清空筛选'))
+  return
+ }
  if(!indexed.length){
   const hasAsr=app.samples.some(s=>s.labelScope==='ASR'&&job.plan.samples.includes(s.id))
   $('#tvBody').innerHTML=hasAsr?empty('本批没有时序用例','任务报告可按参考原话核对识别终稿。',link(report,'查看识别结果')):
    empty('本批没有标注用例','请选择由标注转成的用例所在批次。',link('labels','回标注库'))
   return
  }
- const rows=await review(job,partial?indexed.slice(active*32,active*32+32):indexed,slot,rev,(now,total)=>{
+ const rows=await review(job,segment,slot,rev,(now,total)=>{
   if(rev===app.revision&&$('.tvBusy'))$('.tvBusy').textContent='正在复核 '+now+' / '+total+' 通…'
  })
  if(!rows||rev!==app.revision)return
  const list=rows.flatMap(r=>r.versions)
- const paired=rows.some(r=>r.b)||job.plan.targets.length>1
  const stats=Object.entries(checks).map(([k,[name,match]])=>`<button type="button" data-filter="${k}" aria-pressed="${k==='all'}">
   <span>${name}</span><b>${list.filter(match).length}</b></button>`).join('')
  $('#tvBody').innerHTML=`<section class="tvStats" aria-label="按通话筛选">${stats}</section>
- <div class="tvLegend"><span>${partial?'本页':'全批'} ${rows.length} 题次 · ${list.length} 通，按通筛选，同题并列</span>
+ <div class="tvLegend"><span id="tvScope" role="status"></span>
+ <button id="tvClear" class="text" type="button" hidden>清空筛选</button>
  <span>「结论变化」对照原判和复算</span>
  ${paired?`<label>A → ${slot} 复核结果<select id="tvPair" aria-label="按两版时序表现筛选"></select></label>`:''}</div>
  <div class="tvWork">
@@ -82,16 +102,26 @@ export async function timing(section,rev){
  const queue=$('#tvList'),body=$('#tvDetail')
  const fields=[$('#tvQuery'),$('#tvType')]
  const pair=$('#tvPair')
+ // 只传条件。换段若仍包含原通话则保持选中，否则由目标段定位首个命中项。
+ const filters=()=>({filter:filter==='all'?'':filter,type:fields[1].value,pair:pair?.value})
  function persist(){
-  const page=active||active==='all'?(chosen?'~':'~~')+active:''
-  saveVisit(route(job.id,slot,chosen)+page,{filter:filter==='all'?'':filter,type:fields[1].value,pair:pair?.value},fields[0].value)
+  saveVisit(route(job.id,slot,chosen,active),filters(),fields[0].value)
  }
- const prior=params.get('filter')||'all',kind=params.get('type')||'',delta=params.get('pair')||''
- if(missing||!Object.hasOwn(checks,prior)||kind&&!Object.hasOwn(names,kind)||
-   delta&&(!pair||!Object.hasOwn(pairLabels,delta))||initial&&found<0){
-  $('#tvBody').innerHTML=empty('复核范围未恢复',missing?missingSearch:'原录音或筛选条件已不可用。',link(route(job.id,slot),'清空筛选'))
-  return
+ function move(page,nextSlot){
+  if(rev!==app.revision)return
+  const row=chosen&&indexed.find((r,i)=>(page==='all'||Math.floor(i/32)===Number(page))&&contains(r,chosen))
+  const anchor=row?(nextSlot===slot?chosen:row.a?.id):''
+  openVisit(route(job.id,nextSlot,anchor,page),filters(),fields[0].value)
  }
+ if($('#tvSlot'))$('#tvSlot').onchange=e=>move(active,e.target.value)
+ if($('#tvPage'))$('#tvPage').onchange=e=>move(e.target.value,slot)
+ function reset(){
+  fields.forEach(f=>f.value='')
+  if(pair)pair.value=''
+  applyFilter('all')
+  fields[0].focus()
+ }
+ $('#tvClear').onclick=reset
  fields[0].value=search
  fields[1].value=kind
  if(pair)pair.innerHTML=options({'':'全部',...pairLabels},delta)
@@ -128,6 +158,12 @@ export async function timing(section,rev){
   }
   visible=matching.filter(r=>!pair?.value||r.pair===pair.value)
   $('#tvCount').textContent=visible.length+' / '+rows.length+' 题'
+  const narrowed=q||fields[1].value||pair?.value||filter!=='all'
+  const calls=visible.reduce((n,r)=>n+r.versions.length,0)
+  $('#tvScope').textContent=(partial?'本页':'全批')+(narrowed?
+   '命中 '+visible.length+' / '+rows.length+' 题次 · 同题共 '+calls+' 通':
+   ' '+rows.length+' 题次 · '+list.length+' 通，按通筛选，同题并列')
+  $('#tvClear').hidden=!visible.length||!narrowed
   $('#tvSummary').disabled=!visible.length
   $('#tvDownload').disabled=!visible.length
   $('#tvDownload').textContent=visible.length<rows.length?'导出筛选结果':partial?'导出本页结果':'导出复核结果'
@@ -140,7 +176,7 @@ export async function timing(section,rev){
   if(!visible.length){
    stop?.();stop=null;chosen='';persist()
    body.innerHTML=empty('没有匹配的题目','可切换筛选，或清除搜索条件。','<button id="tvReset" type="button">清除筛选</button>')
-   $('#tvReset').onclick=()=>{fields.forEach(f=>f.value='');if(pair)pair.value='';applyFilter('all');fields[0].focus()}
+   $('#tvReset').onclick=reset
    return
   }
   const same=v=>v.take.id===chosen&&(restore||hit(v))

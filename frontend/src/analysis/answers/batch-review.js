@@ -1,6 +1,6 @@
-import {api,dialog,modal,esc,go} from '../../ui.js'
+import {api,dialog,modal,esc} from '../../ui.js'
 import {download} from '../../shared/export.js'
-import {group,parts,refresh,unique,exportRows,route} from './data.js'
+import {group,parts,refresh,unique,exportRows} from './data.js'
 import {qualityTable,stats} from './quality.js'
 import {performanceTable} from './performance.js'
 
@@ -60,7 +60,7 @@ export async function batchReview(desk,match,condition){
    for(const b of links)b.onclick=()=>{
     const item=all[+b.dataset.find]
     modal.close()
-    go(route(job.id,slot,item.id)+'~~all')
+    desk.locate(item)
    }
   }catch(err){
    if(!live())return

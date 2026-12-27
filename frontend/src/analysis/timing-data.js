@@ -3,7 +3,10 @@ import {app,api,outcomes} from '../ui.js'
 export const names={REPLY:'接话',WAIT:'等待',STOP:'打断',CONTINUE:'附和',ASR:'识别'}
 export const decision=k=>outcomes[k]||'未计分'
 export const tone=k=>['PASS','TIMELY'].includes(k)?'green':!k||['REVIEW','NO_OVERLAP'].includes(k)?'amber':'red'
-export const route=(job,slot='B',run='')=>'labels/timing/'+job+'~'+slot+(run?'~'+run:'')
+export function route(job,slot='B',run='',page=0){
+ const part=page==='all'||Number(page)>0?'~'+page:''
+ return 'labels/timing/'+job+'~'+slot+(run||part?'~'+run:'')+part
+}
 export const pairLabels={lost:'通过 → 异常',fixed:'异常 → 通过',both:'两版均异常',stable:'两版均通过',unknown:'待核或缺证据'}
 export const checks={
  all:['全部',()=>true],

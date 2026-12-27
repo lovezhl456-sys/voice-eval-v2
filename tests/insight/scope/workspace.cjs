@@ -38,7 +38,7 @@ async function workspace(size,repeats){
    const u=new URL(href),resource=u.pathname.slice(new URL(url).pathname.length)
    if(resource.startsWith('api/')){
     const api=resource.slice(4)
-    if(req.method()!=='GET'&&!['inspections/read','inspections/snapshot/preview','plan/coverage'].includes(api))throw Error('禁止执行 '+api)
+    if(req.method()!=='GET'&&!['inspections/read','inspections/snapshot/preview','plan/coverage','timing/review','answers/scan','answers/status'].includes(api))throw Error('禁止执行 '+api)
     const body=req.method()==='POST'?req.postDataJSON():null
     if(data.override&&await data.override(route,api,body,u.searchParams))return
     await route.fulfill({json:response(api,u.searchParams,body)})
