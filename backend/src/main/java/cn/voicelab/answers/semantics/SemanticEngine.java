@@ -18,7 +18,7 @@ final class SemanticEngine {
     record Result(String revision,String state,SemanticRules.Draft draft,
                   int inputTokens,int outputTokens,int cachedTokens,int writtenTokens){
         long cost(){
-            if("GUARDED".equals(state)){
+            if(Set.of("GUARDED","BUSY","BUDGET").contains(state)){
                 require(inputTokens==0&&outputTokens==0&&cachedTokens==0&&writtenTokens==0,"转写拦截回执异常");
                 return 0;
             }
@@ -35,7 +35,7 @@ final class SemanticEngine {
         require(x.blocked().isEmpty(),"选区内转写暂不可用");
         var req=Map.of("op","label-draft","revision",version,"passages",x.passages().stream().map(Passage::text).toList());
         var out=processor.exchange(req,EMPTY,EMPTY,stop,in->in.next(Result.class),65);
-        require(version.equals(out.revision())&&Set.of("DONE","INVALID","GUARDED").contains(out.state()),"未获得匹配的标注回执");
+        require(version.equals(out.revision())&&Set.of("DONE","INVALID","GUARDED","BUSY","BUDGET").contains(out.state()),"未获得匹配的标注回执");
         out.cost();
         return out;
     }

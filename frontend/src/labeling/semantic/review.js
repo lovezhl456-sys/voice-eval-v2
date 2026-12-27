@@ -56,6 +56,8 @@ function reviewForm(row){
  return `<form id="semReview" autocomplete="off">
   <h2>语义判据　${chip(status(row),signed?'green':'amber')}</h2><p class="small">${note}</p>
   ${a?`<p class="small">${esc(a.model)} · 第 ${a.attempt} 次 · ${active(row)?'等待回执':dollars(a.nanoUsd)}</p>`:''}
+  ${a?.state==='BUSY'?'<p class="semWarn">处理器或网关并发已满，未调用模型。可待空闲后重新选择。</p>':''}
+  ${a?.state==='BUDGET'?'<p class="semWarn">网关未接单，请先核对共享额度和计费状态。</p>':''}
   ${a?.state==='UNKNOWN'?'<p class="semWarn">未收到模型回执，费用待核。重新提交可能再次计费。</p>':''}
   ${!s.reply?'<p class="semWarn">本题不要求实答。核准只保留意图和时序依据，不增加答案判据。</p>':''}
   ${gaps(row).length?'<p class="semWarn">需核实　'+esc(gaps(row).join('。'))+'</p>':''}

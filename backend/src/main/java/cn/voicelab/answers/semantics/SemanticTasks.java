@@ -19,7 +19,7 @@ public final class SemanticTasks {
     private final SemanticRecords records;
     private final SemanticEngine engine;
     private final TransactionTemplate tx;
-    private final ExecutorService workers=Executors.newFixedThreadPool(4,Thread.ofPlatform().daemon().name("semantic-",0).factory());
+    private final ExecutorService workers=Executors.newFixedThreadPool(3,Thread.ofPlatform().daemon().name("semantic-",0).factory());
     private volatile boolean stopping;
     SemanticTasks(SemanticInput source,SemanticRecords records,SemanticEngine engine,TransactionTemplate tx){
         this.source=source;this.records=records;this.engine=engine;this.tx=tx;
@@ -76,6 +76,7 @@ public final class SemanticTasks {
                 catch(Problem e){state="INVALID";}
             }
             records.complete(pin,batch,state,result,data);
+            if("BUSY".equals(state)||"BUDGET".equals(state))records.cancel(batch);
         }catch(RuntimeException e){
             records.failed(pin,batch);
             if(sent)records.cancel(batch);

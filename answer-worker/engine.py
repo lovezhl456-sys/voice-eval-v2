@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import socket
 import time
+import threading
 
 import verdict
 import semantic
@@ -15,6 +16,31 @@ WORKFLOW = "eval.judge.gpt"
 PROVIDER = "openai"
 MODEL = "gpt-6.3-astra"
 ENDPOINT = "/v1/chat/completions"
+# 复核与标注共享同一工作流。查询模型版本不占生成并发。
+SLOTS = threading.BoundedSemaphore(3)
+
+
+class Declined(ConnectionError):
+    """本机网关在调用模型前明确拒绝接单。"""
+
+    def __init__(self, state):
+        super().__init__(state)
+        self.state = state
+
+
+def rejected(status, raw):
+    try:
+        error = json.loads(raw)["error"]
+        if error.get("type") != "gateway_error":
+            return None
+        code = error.get("code")
+        if status == 429 and code in {"workflow_capacity", "capacity", "busy"}:
+            return "BUSY"
+        if status in {402, 403, 503} and code == "voice_budget":
+            return "BUDGET"
+    except (TypeError, ValueError, KeyError, AttributeError):
+        pass
+    return None
 
 
 def binding(payload):
@@ -61,6 +87,16 @@ class Engine:
                 pass
 
     def exchange(self, cancel, data=None):
+        if data is None:
+            return self.transfer(cancel, None)
+        if not SLOTS.acquire(timeout=5):
+            raise Declined("BUSY")
+        try:
+            return self.transfer(cancel, data)
+        finally:
+            SLOTS.release()
+
+    def transfer(self, cancel, data):
         conn = http.client.HTTPConnection("127.0.0.1", 8790, timeout=3 if data is None else 55)
         self.active = conn
         try:
@@ -76,6 +112,8 @@ class Engine:
                 conn.request("POST", ENDPOINT, body, headers)
             with conn.getresponse() as result:
                 if result.status != 200:
+                    if data is not None and (reason := rejected(result.status, result.read(4096))):
+                        raise Declined(reason)
                     raise ConnectionError("GPT 复核工作流不可用或日额度不足")
                 if data is not None:
                     expected = {"Workflow": WORKFLOW, "Model": MODEL, "Provider": PROVIDER, "Revision": self.version}
@@ -112,7 +150,10 @@ class Engine:
                 return {"revision": version}
             if req.get("revision") != version:
                 raise ValueError("语义标注版本已变更")
-            result = label_draft.generate(req, lambda data: self.exchange(cancel, data), MODEL)
+            try:
+                result = label_draft.generate(req, lambda data: self.exchange(cancel, data), MODEL)
+            except Declined as exc:
+                result = dict(state=exc.state, draft=None, inputTokens=0, outputTokens=0, cachedTokens=0, writtenTokens=0)
             return dict(**result, revision=version)
         if req == {"op": "profile"}:
             return {"revision": revision}

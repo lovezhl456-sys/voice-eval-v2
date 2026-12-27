@@ -49,6 +49,33 @@ class LabelDraft(unittest.TestCase):
         with self.assertRaises(ValueError):
             ld.generate(sample(), lambda _: a, engine.MODEL)
 
+    def test_capacity_rejection_is_distinct_from_missing_receipt(self):
+        def error(code, kind="gateway_error"):
+            return json.dumps(dict(error=dict(code=code, type=kind))).encode()
+        self.assertEqual(engine.rejected(429, error("workflow_capacity")), "BUSY")
+        self.assertEqual(engine.rejected(402, error("voice_budget")), "BUDGET")
+        for status, detail in ((429, b"no receipt"), (429, error("upstream_error")),
+                               (500, error("workflow_capacity")), (429, error("capacity", "upstream"))):
+            self.assertIsNone(engine.rejected(status, detail))
+        with patch.object(engine.Engine, "current", return_value="bound"), patch.object(
+                engine.Engine, "exchange", side_effect=engine.Declined("BUSY")) as net:
+            e = engine.Engine(".")
+            cancel = threading.Event()
+            p = e.handle(dict(op="label-profile"), cancel)
+            result = e.handle({**sample(), **p}, cancel)
+            net.assert_called_once()
+            self.assertEqual((result["state"], result["inputTokens"], result["draft"]), ("BUSY", 0, None))
+
+    def test_shared_capacity(self):
+        self.assertTrue(engine.SLOTS.acquire(False))
+        self.assertTrue(engine.SLOTS.acquire(False))
+        self.assertTrue(engine.SLOTS.acquire(False))
+        try:
+            self.assertFalse(engine.SLOTS.acquire(False))
+        finally:
+            for _ in range(3):
+                engine.SLOTS.release()
+
     def test_revision(self):
         with patch.object(engine.Engine, "current", return_value="bound"), patch.object(engine.Engine, "exchange", return_value=answer()) as net:
             e = engine.Engine(".")
