@@ -14,6 +14,25 @@ async function exercise(){
  })
  await new Promise(done=>loop.listen(0,'127.0.0.1',done))
  const {p,q,act,draft,ready,nav,reload,side,target,preview,submit,errors,previews,sent,close}=await desk()
+ const projections=[]
+ p.on('response',async r=>{
+  if(r.url().endsWith('/api/plan/steps')&&r.ok())projections.push(await r.json())
+ })
+ async function readScope(){
+  await ready('#purpose[data-status=ready]')
+  await q('#purpose [data-toggle]').click()
+  await q('[data-detail=steps] summary').click()
+  await q('[data-lazy=steps] tr').first().waitFor()
+  const facts=projections.at(-1)
+  assert.ok(facts)
+  assert.ok(!('signature'in facts||'stamp'in facts||'authorized'in facts))
+  assert.equal(facts.total,1)
+  assert.equal(facts.estimate,0)
+  assert.equal(new Set(facts.columns.flatMap(c=>c.inputs)).size,1)
+  assert.deepEqual(facts.columns.map(c=>new Set(c.inputs).size),facts.columns.map(()=>1))
+  await q('[data-goal=collapse]').click()
+  return facts
+ }
  async function protect(original,checkbox){
   await side('library');await ready('#selection')
   await q('#samples input[value="'+checkbox+'"]').press('Space')
@@ -74,7 +93,15 @@ async function exercise(){
   await protect(selected,other)
   assert.equal(previews.length,0)
   await target(targets[1]).check()
+  const fixedScope=await readScope()
+  assert.equal(fixedScope.basisRuns.length,1)
+  assert.equal(fixedScope.basisRuns[0].slot,'C')
+  assert.equal(fixedScope.basisRuns[0].run,failed.id)
+  assert.equal(fixedScope.origins[0].run,failed.id)
+  assert.equal(hits,2)
   const plan=await preview()
+  assert.deepEqual(plan.steps,fixedScope.steps)
+  assert.match(await q('#purposeConfirmed').innerText(),/引用 1 通/)
   assert.equal(plan.total,1);assert.equal(plan.estimate,0)
   assert.equal(plan.basisSlot,'C')
   assert.equal(plan.steps[0].source,failed.id)
@@ -95,7 +122,13 @@ async function exercise(){
   assert.equal(retry.repeats,2)
   await protect(retry,other)
   assert.equal(await q('#systemChoice input:checked:disabled').count(),3)
+  const retryScope=await readScope()
+  assert.equal(retryScope.basisRuns.length,0)
+  assert.equal(retryScope.origins.length,6)
+  assert.equal(hits,2)
   const retryPlan=await preview()
+  assert.deepEqual(retryPlan.steps,retryScope.steps)
+  assert.match(await q('#purposeConfirmed').innerText(),/引用 5 通/)
   assert.equal(retryPlan.total,1);assert.equal(retryPlan.estimate,0)
   assert.equal(retryPlan.steps.filter(r=>r.reuse).length,5)
   const [only]=retryPlan.steps.filter(r=>!r.reuse)
@@ -109,7 +142,8 @@ async function exercise(){
   assert.deepEqual((await get('jobs/'+jobId+'?candidate=C')).missing,source.missing)
   console.log(JSON.stringify({test:'protectedPlan',source:jobId,sourceTargets:targets,sourceRound:source.rows[1].round,
    failed:failed.id,selected:previews[0].selection,sourceSlot:previews[0].basisSlot,child,restoredBaseline:actual.rows[0].a.id,
-   newRounds:actual.rows.map(r=>r.round),retry:previews[1].selection,originalSlot:only.slot,originalRound:only.round,
+   newRounds:actual.rows.map(r=>r.round),projectedOrigin:fixedScope.basisRuns[0],
+   projectedChild:fixedScope.steps,projectedRetry:retryScope.steps,expandedRetry:retryPlan.steps,preflightChild:plan.steps,retry:previews[1].selection,originalSlot:only.slot,originalRound:only.round,
    retryExecuted:fixed.finished,remainingFailures:fixed.missing.length,reused:retryPlan.steps.filter(r=>r.reuse).length,
    originalFailures:source.missing.length,submissions:sent.map(j=>({fields:Object.keys(j.input),budget:j.budget,mode:j.input.mode}))}))
   console.log('通过 仅补失败保持三列及原执行限制，实际只补 C 第二遍，引用 5 通，原任务仍记录失败。')
@@ -117,6 +151,7 @@ async function exercise(){
   await act('incoming').click();await ready('#jobName')
   const inbound=await draft()
   assert.equal(inbound.mode,'INBOUND')
+  assert.equal(await q('#purpose,#purposePanel').count(),0)
   await protect(inbound,other)
   // 从接听草稿分别尝试导入、题集、对比、电话回放，任何一个入口都不能提前解除接听。
   const file=(name,f)=>({name:name+'.wav',buffer:tone(f),mimeType:'audio/wav'})

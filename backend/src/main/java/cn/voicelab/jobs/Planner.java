@@ -37,16 +37,26 @@ public class Planner {
     }
 
     public Plan preview(Plan.Input input,boolean demo,boolean probe){
-        return preview(input,demo,probe,null);
+        return expand(input,demo,probe,null).plan();
     }
     Plan recheck(Plan stored){
-        return preview(stored.input(),stored.scope().equals("DEMO"),false,stored.rules());
+        return expand(stored.input(),stored.scope().equals("DEMO"),false,stored.rules()).plan();
     }
     void checkLocalAccess(Plan plan,boolean admin){
         if(!admin&&plan.targets().stream().anyMatch(id->targets.get(id).localAsr()))
             throw new Problem(403,"运行本机识别器需要管理授权");
     }
-    private Plan preview(Plan.Input input,boolean demo,boolean probe,String frozenRules){
+    static String defaultRules(List<Sample> samples){
+        return samples.stream().anyMatch(TurnTiming::applies)?TurnTiming.VERSION:TurnTiming.LEGACY;
+    }
+
+    record Expansion(Plan plan,List<Sample> samples,List<Target> targets){}
+    // 先排除来电。它会登记来电用例，不能进入只读预览。
+    Expansion fixed(Plan.Input input){
+        require(input!=null&&!"INBOUND".equals(input.mode()),"仅固定回放可查看同题安排");
+        return expand(input,false,false,null);
+    }
+    private Expansion expand(Plan.Input input,boolean demo,boolean probe,String frozenRules){
         require(input!=null && input.mode()!=null,"请选择评测方式");
         String mode=input.mode();
         boolean incoming=mode.equals("INBOUND");
@@ -87,10 +97,10 @@ public class Planner {
             steps=Schedule.follow(base.steps(),slot,ids,systemIds.get(0));
         else steps=Schedule.all(ids,systemIds,repeats,!basis.isBlank());
         total=(int)steps.stream().filter(s->!s.reuse()).count();
-        List<Sample> samples=ids.stream().map(library::get).toList();
+        List<Sample> samples=library.ordered(ids);
         // 常规同题补跑、已提交计划和沿用基线的任务不得混用两版计时口径。
         String rules=base!=null?base.rules():selected!=null?selected.rules():frozenRules;
-        if(rules==null)rules=samples.stream().anyMatch(TurnTiming::applies)?TurnTiming.VERSION:TurnTiming.LEGACY;
+        if(rules==null)rules=defaultRules(samples);
         for(var s:samples) {
             require(TurnTiming.VERSION.equals(rules)||!TurnTiming.needsResponse(s),"旧计分口径无法检查续说后的接话，请新建评测");
             require(s.source().equals("DEMO")==demo && s.source().equals("LIVE")==incoming,
@@ -137,13 +147,15 @@ public class Planner {
                 if(t.config().prefetch())text+="，提前请求和首句预合成被撤销后仍可能计费";
                 disclosure.add(t.name()+" · "+t.revision()+" — "+text);
             }
+            require(t.config().reserve()!=null&&t.config().reserve().signum()>=0,"版本预留费用待核对，请重新登记后再试");
             fee=fee.add(t.config().reserve().multiply(BigDecimal.valueOf(calls)));
             list.add(t);
         }
         String title=Problem.label(input.title(),150,"任务名称");
         String signature=Json.digest(List.of(title,scope,mode,ids,samples.stream().map(Sample::fingerprint).toList(),
                 list,repeats,basis,slot,routeHash,steps,rules));
-        return new Plan(title,mode,scope,ids,systemIds,repeats,basis,slot,signature,total,fee,external,disclosure,input.selection(),steps,rules,routeHash);
+        var result=new Plan(title,mode,scope,ids,systemIds,repeats,basis,slot,signature,total,fee,external,disclosure,input.selection(),steps,rules,routeHash);
+        return new Expansion(result,samples,list);
     }
 
     public Plan demo(String basis) {

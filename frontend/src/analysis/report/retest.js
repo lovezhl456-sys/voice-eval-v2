@@ -28,9 +28,13 @@ export function bindRetest(report,visible,hasFilter){
   const message=(hasFilter()?'当前筛选 ':'原报告 ')+items.length+' 题次 → '+samples.length+' 题。'+scope
   const accepted=hasFilter()?confirm(message+replacementNote()+'不沿用发送授权。'):confirmReplacement(message)
   if(!accepted)return
+  const hint=!follow&&!p.basis&&report.scope==='FIXED'?{
+   onDemand:true,kind:'compare',reference:report.id,anchor:report.id,candidate:report.candidate,
+   side:report.paired?'b':'a',versus:paired?'B':report.candidate
+  }:null
   loadDraft({title:p.title.slice(0,124)+' · 复测',samples,mode:p.mode,repeats:p.repeats,
     targets,basis:follow?report.id:'',basisSlot:follow?slot:'',
-    ...(partial?{selection:{job:report.id,runs:items.map(x=>side(x).id)}}:{})},hasFilter()?'报告筛选 · '+slot+' 版':'原报告 · '+slot+' 版')
+    ...(partial?{selection:{job:report.id,runs:items.map(x=>side(x).id)}}:{})},hasFilter()?'报告筛选 · '+slot+' 版':'原报告 · '+slot+' 版','auto',hint)
   go('new')
  }
  actions.saveFromReport=()=>{
@@ -55,8 +59,12 @@ export function bindRetest(report,visible,hasFilter){
     e.preventDefault()
     const runs=new FormData(e.currentTarget).getAll('runs')
     if(!runs.length){toast('请至少选择一通');return}
+    const slots=[...new Set(missing.filter(t=>runs.includes(t.id)).map(t=>t.slot))]
+    const current=slots.length===1?slots[0]:''
+    const candidate=current&&current!=='A'?current:'B'
     loadDraft({title:p.title.slice(0,124)+' · 补跑',samples:p.samples,targets:p.targets,repeats:p.repeats,mode:p.mode,
-     basis:p.basis,basisSlot:p.basisSlot,selection:{job:report.id,runs}},'原报告 · 仅补失败或取消项')
+     basis:p.basis,basisSlot:p.basisSlot,selection:{job:report.id,runs}},'原报告 · 仅补失败或取消项','auto',
+     {kind:'compare',anchor:report.id,reference:report.id,candidate,versus:candidate,side:current&&current!=='A'?'b':'a'})
     modal.close();go('new')
   }
  }

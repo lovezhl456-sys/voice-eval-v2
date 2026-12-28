@@ -56,6 +56,13 @@ for(const folder of ['analysis/insights','analysis/inspection','analysis/trace',
   for(const dep of deps)assert.ok(!dep.startsWith(join(ui,'analysis/report')+'/'),folder+' 反向依赖报告页面')
  }
 }
+// 目的计算不可读取页面或发请求。跨页面只共享纯判定与表单字段。
+for(const file of ['evaluate','check','readiness','selections']){
+ const path=join(ui,'planning/purpose',file+'.js')
+ const source=readFileSync(path,'utf8')
+ assert.doesNotMatch(source,/\b(document|window|fetch|sessionStorage|localStorage)\b/,file+' 依赖浏览器状态')
+ for(const dep of graph.get(path)||[])assert.ok(!['plan.js','ui.js','planning/preflight.js'].includes(dep.slice(ui.length+1)),file+' 依赖页面或授权入口')
+}
 // 与处理器之间只走私有套接字，回答复核仅能使用固定回环网关的本地工作流。
 const start=readFileSync('deploy/start.sh','utf8')
 assert.ok(start.includes('"$VOICE_LABEL_SOCKET" "$VOICE_LABEL_CONFIG" "$$"'),'预标进程须跟随 Java 启动器的 PID')

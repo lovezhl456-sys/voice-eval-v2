@@ -1,21 +1,9 @@
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {seed,headers,url,get,post,register,complete} from '../support/instance.mjs'
-import {timingPoint,trackForm} from '../support/label-fixture.mjs'
+import {heldSample as makeInput} from '../support/holdout.mjs'
+import {trackForm} from '../support/label-fixture.mjs'
 
-async function makeInput(speaker='',split='holdout'){
- const form=trackForm('仅首次使用 '+seed)
- form.set('split',split)
- form.set('quality','clear')
- form.set('scene','合成音轨')
- form.set('speaker',speaker)
- const id=(await post('labels/tracks',form)).ids[0]
- await post('labels/'+id,{index:0,version:1,item:timingPoint,action:'WAIT',untilMs:1300})
- const [choice]=await post('labels/batch-cases/preview',{purpose:'timing',entries:[{id,version:2}],requireReply:true})
- const [made]=await post('labels/batch-cases',[{id,data:{request:choice.request,signature:choice.preview.signature}}])
- assert.ok(made.sample)
- return made.sample
-}
 const targets=[(await register('ECHO','留出首测')).id]
 const incomplete=trackForm('缺少分组条件 '+seed)
 incomplete.set('speaker','同源'+seed)

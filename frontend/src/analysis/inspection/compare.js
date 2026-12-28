@@ -35,7 +35,12 @@ export function baselineChoices(history,id){
 // 自动推荐仅使用共同输入且独立采集的首次汇总。某一侧补测后的“最佳成绩”不能充当基线。
 export function firstComplete(history,id,options){
  const current=history.batches.find(r=>r.id===id)
- if(!current||history.truncated)return ''
+ if(!current)return ''
+ return completeReports(history,options.filter(item=>item.moment<current.moment))[0]?.id||''
+}
+
+export function completeReports(history,options){
+ if(history.truncated)return []
  const byId=new Map(history.batches.map(b=>[b.id,b]))
  const attempts=new Map()
  for(const a of history.attempts){
@@ -44,7 +49,7 @@ export function firstComplete(history,id,options){
  }
  const ok=[]
  for(const item of options){
-  if(!['COMPLETED','PARTIAL'].includes(item.status)||item.basis||item.moment>=current.moment)continue
+  if(!['COMPLETED','PARTIAL'].includes(item.status)||item.basis)continue
   const chain=new Set(related(history.batches,item.id).map(b=>b.id))
   const seen=new Set(),jobs=new Set()
   let step=item,valid=true
@@ -61,7 +66,7 @@ export function firstComplete(history,id,options){
   }
   if(valid&&seen.size===item.questions*item.rounds*item.targets.length)ok.push(item)
  }
- return ok.sort((a,b)=>b.moment.localeCompare(a.moment))[0]?.id||''
+ return ok.sort((a,b)=>b.moment.localeCompare(a.moment))
 }
 const change=(a,b)=>{
  if(!a?.run||!b?.run)return '无配对'

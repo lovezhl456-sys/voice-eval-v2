@@ -1,7 +1,8 @@
+import {thresholds,scopes,hearingModes,fields,readGate} from '../shared/gates.js'
 import {loadDraft,confirmReplacement} from '../planning/handoff.js'
 import {origin,sourceNote,sourceParams,viaReport,comparisonParams} from './inspection/provenance/navigation.js'
 import {matrixProof} from './inspection/provenance/exports.js'
-import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,api,busy,rows,millis,date,modes} from '../ui.js'
+import {app,plans,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,api,busy,rows,millis,date,modes} from '../ui.js'
 import {decisionPanel,scopeBadge} from './decision/index.js'
 import {timingScatter,bindScatter} from './decision/scatter.js'
 import {exportReport} from './share.js'
@@ -10,11 +11,8 @@ import {letters,reasons,focusPanel,focusControls,matchesIssue,note,retrySelected
 import {setDialog} from '../library.js'
 import {recheck,recheckNote} from '../regression/recheck.js'
 
-const thresholds={minInputs:['最少独立输入',20],passPct:['最低达标率 %',80],regressions:['最多新增退步',0],failurePct:['执行失败上限 %',5],unknownPct:['待核上限 %',0],latencyDeltaMs:['首声 P95 最多增加 ms',300],maxCost:['已记录费用上限 USD',''],minHearing:['最少人工复听通数','']}
 let batches=[],result,query,filter='',needle='',page=0,saved=false,chosen=[]
 let generation=0,dirty=false,needsCheck=false,selectionRevision=0,custom=false
-const scopes={CONTENT:'内容与时序',TIMING:'仅测时序'}
-const hearingModes={STRICT:'人工否决阻断，分歧待核',COVERAGE:'仅检查覆盖及严重错误'}
 const ref=b=>b?[b.id,Object.keys(b.slots)[0]]:['','']
 const lookup=id=>batches.find(b=>b.id===id)
 let candidate=0,restoring=null,originalNumbers=new Map(),rowNumbers=new WeakMap()
@@ -75,6 +73,9 @@ export async function compare(id,rev,section){
  batches=list;query=null;result=null;dirty=false;needsCheck=false;custom=false
  if(retry&&(!source||!source.request.lines.every(x=>lookup(x.job)?.slots[x.slot])))
   throw new Error('没有找到完整的补跑记录与原回归门槛，请回到原始任务确认')
+ const fromPlan=!id&&new URLSearchParams(location.hash.split('?')[1]).get('fromPlan')==='1'
+ const gateHint=fromPlan&&plans.info.purpose?.kind==='formal'?plans.info.purpose.gate:
+  id&&app.planGate?.job===id?app.planGate.gate:null
  const original=lookup(retry?retry[1]:id)||list[0]
  const auto=/^run-([a-f0-9-]{36})-(\d+)-(\d+)$/.exec(id||'')
  const frozen=auto||id&&history.some(h=>h.id===id)
@@ -111,7 +112,7 @@ export async function compare(id,rev,section){
  <label>验收范围<select name="assessment">${options(scopes,'CONTENT')}</select></label>
  <label>听评规则<select name="hearingPolicy">${options(hearingModes,'STRICT')}</select></label></div>
  <p id="scopeHint" class="small"></p>
- <details class="gap"><summary>调整验收门槛</summary><div class="statGrid">${Object.entries(thresholds).map(([k,[label,val]])=>`<label>${label}<input type="number" step="${k==='maxCost'||k.endsWith('Pct')?'any':'1'}" min="${k==='minInputs'?1:0}" ${k.endsWith('Pct')?'max="100"':''} name="${k}" value="${val}" placeholder="不启用" ${val!==''?'required':''}></label>`).join('')}</div></details>
+ <details class="gap"><summary>调整验收门槛</summary><div class="statGrid">${fields()}</div></details>
  <div class="spread gap"><span role="status" id="outdated" class="warn" hidden></span><button class="primary">生成对比报告</button></div></form></details>`:empty('还没有可以配对的任务','先完成一次固定评测，或从总览体验离线示例。',link('home','回到总览')))+
  '<div id="matrix" class="gap"></div>'+
  (history.length?`<section class="panel pad gap"><h2>已保存的验收快照</h2>${history.map(x=>`<div class="spread gap"><span>${esc(x.title)} · ${date(x.created)}</span>${link('compare/'+x.id,'查看快照')}</div>`).join('')}</section>`:'')
@@ -121,17 +122,17 @@ export async function compare(id,rev,section){
    $('#scopeHint').textContent=form.elements.assessment.value==='TIMING'?
     '只验证回放、首声和打断，不能证明回答正确。':'需要可判的回答文字。只检查回声、电话或静默时，请选“仅测时序”。'
   }
+  if(gateHint&&!restoring&&!frozen){
+   for(const key of [...Object.keys(thresholds),'assessment','hearingPolicy'])
+    form.elements[key].value=gateHint[key]??''
+   form.insertAdjacentHTML('afterbegin','<p class="hint">已带入本标签页核对过的验收门槛。请确认实际批次、版本与结果范围。</p>')
+  }
   controls();describe()
   form.oninput=()=>{invalidate();describe()}
   form.onchange=()=>{invalidate();describe()}
   form.onsubmit=e=>{
    e.preventDefault()
-   const gate=Object.fromEntries(Object.keys(thresholds).map(k=>{
-    const value=form.elements[k].value
-    return [k,value===''?null:Number(value)]
-   }))
-   gate.assessment=form.elements.assessment.value
-   gate.hearingPolicy=form.elements.hearingPolicy.value
+   const gate=readGate(form)
    if(chosen.some(([job,slot])=>!job||!slot)){toast('请选择对照和候选版本');return}
    const next={lines:chosen.map(([job,slot])=>({job,slot})),gate,range:form.elements.range.value,suite:$('#suiteFilter')?.value??query?.suite??''}
    if(!query||next.range!==query.range||JSON.stringify(next.lines)!==JSON.stringify(query.lines))next.suite=''
@@ -164,7 +165,7 @@ export async function compare(id,rev,section){
   $('#analyse').elements.assessment.dispatchEvent(new Event('change',{bubbles:true}))
   await renderQuery(prior,!!restoring.custom)
  }else if(id&&lookup(id)&&chosen.every(([job])=>job)){
-  await renderQuery({lines:chosen.map(([job,slot])=>({job,slot})),gate:null,suite:'',range:linkedPair()?'FOLLOWUP':'ALL'},false)
+  await renderQuery({lines:chosen.map(([job,slot])=>({job,slot})),gate:gateHint,suite:'',range:linkedPair()?'FOLLOWUP':'ALL'},!!gateHint)
  }
 }
 actions.compareAdd=()=>{if(chosen.length<5)chosen.push(['','']);controls()}

@@ -132,3 +132,8 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 - `preflight.js` 只发送 `planInput` 允许的字段。提交前对照原始响应和当前草稿版本。签名、预算、授权和提交编号只留在本次确认过程。测试入口见[换题与恢复验证](CONTRIBUTING.md#v919-换题与恢复)。
 - 本机迭代保留最近一次可用回滚备份。先校验新冷备、配套运行包、配置、当前服务与原数据，确认无运行依赖后清理前置备份、失效旧包和本轮临时产物。保留历史原件、验收证据和共享依赖。
 - 版本以 `backend/pom.xml` 为准，页面两处版本与项目保持一致。`/api/health` 从可执行包读取 `Implementation-Version`，不得另写固定版本。`tests/package.mjs` 核对项目和页面，`tests/browser.cjs` 通过真实入口核对服务与页面。
+
+## V9.20 评测前核对
+
+- `jobs/Planner.fixed` 只读展开固定回放，`PlanOrigins` 解析原始投递，`PlanFacts` 只返回计划依据，禁止探测目标、生成授权或创建来电用例。`reports/inspection/PlanReference` 组合原报告判定、父链和已存意见，沿用管理权限。`answers/inspection/PlanningEvidence` 不扫描声音或调用处理器。任务层禁止依赖报告层。
+- `planning/purpose` 分开处理范围校验、投递顺序、历史配对、同类题、正式条件和页面交互。`shared/gates.js` 为原验收及计划页共用表单。分析来源仅放标签页元信息，不能与 `Plan.Input`、授权、费用确认及留出凭据混用。测试入口见[开发验证](CONTRIBUTING.md#v920-评测目的与可判范围)。

@@ -56,8 +56,10 @@ export function showDifferences(before,after,locate,{title='核对选题差异',
   const control=e.target.closest('[data-locate]')
   if(control){modal.close();locate(control.dataset.locate)}
  }
- if(accept)$('#acceptChange').onclick=e=>busy(e.currentTarget,()=>{
-  accept();modal.close()
+ if(accept)$('#acceptChange').onclick=e=>busy(e.currentTarget,async()=>{
+  const control=$('#acceptChange')
+  await accept()
+  if(control.isConnected)modal.close()
  })
 }
 

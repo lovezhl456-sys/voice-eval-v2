@@ -12,9 +12,11 @@ import {lookup,presets,sampleIndex,targetIndex,conflicts,targetReason} from './p
 import {sourceLabel,showDifferences,lastChange} from './planning/changes.js'
 import {applyDraft,watchDraft,releaseNote,reportPath} from './planning/handoff.js'
 import {preflight} from './planning/preflight.js'
+import {attachPurpose} from './planning/purpose-entry.js'
 
-let coverage
+let coverage,purpose
 export function plan(){
+ purpose=null
  const inbound=draft.mode==='INBOUND'
  const retry=draft.selection && draft.selection.job!==draft.basis
  const locked=!!draft.basis||!!retry
@@ -44,6 +46,7 @@ export function plan(){
  main.innerHTML=title(inbound?'新建接听任务':retry?'按原版本与轮次补跑':locked?'用相同录音复测':'新建评测',
    retry?'仅执行已勾选项，其他通话沿用原结果。':locked?'直接引用上一批的结果，只执行新版本。':'单个版本会保存为基线。最多选择 5 个版本，以首个为对照逐题比较。',
    (locked||inbound)?button('clearDraft','另建评测','add'):button('clearDraft','新建空白计划','add')+openRecipes()+link('phone','电话接入','phone'))+
+ (!inbound?'<section class="panel pad purpose-panel" id="purposePanel" aria-label="评测目的与可判范围" tabindex="-1" hidden><div data-controls></div><div data-catalog></div><div data-answers></div></section>':'')+
  '<div class="plan"><div><section class="panel pad"><div class="spread"><h2 tabindex="-1" id="selectionTitle">1　'+(inbound?'接听设置':'选择录音')+'</h2>'+
  (samples.length&&!locked&&!inbound?link('library','更换录音',null,'text'):'')+'</div>'+sampleHtml+
  (!inbound&&samples.length?'<p class="small" id="planSource">'+esc(sourceLabel(draft,plans.info))+'</p><div id="planSelection"></div><div id="planMatrix"></div>':'')+
@@ -60,8 +63,20 @@ export function plan(){
   }).join('')+'</div>':'<p>还没有已启用的语音系统。可用本机回声先验证录音和时序。</p>'+button('addTarget:ECHO','添加本机回声','target'))+
  '<div id="planVersions"></div></section></div><section class="panel pad summary cvSummary"><h2>3　提交计划</h2><label>评测名称<input id="jobName" maxlength="150" placeholder="例如 售后打断策略复测" value="'+esc(draft.title)+'"></label>'+
  (!inbound?'<label>'+(draft.selection?'原计划遍数（本次只执行选中项）':'每题重复次数')+'<input id="repeats" type="number" min="1" max="10" value="'+esc(draft.repeats)+'" '+(locked?'disabled':'')+'></label>':'')+
+ (!inbound?'<div id="purpose"><button type="button" class="text" data-toggle aria-expanded="false" aria-controls="purposePanel">这次想验证什么</button><div data-mini></div></div>':'')+
  '<div id="count"></div>'+(locked||inbound?'':saveRecipeButton())+'<button id="preview" class="primary block" data-act="preview">预检并确认</button><p class="small">提交后由后端独立执行，离开页面不会停止任务。</p></section></div>'
  if($('#planSelection'))mountSelection($('#planSelection'),samples)
+ let expanded=null
+ purpose=attachPurpose($('#purpose'),$('#purposePanel'),()=>{
+  plan()
+  queueMicrotask(focusSelection)
+  toast('已应用试选，可撤销。请重新预检。')
+ },facts=>{
+  if(expanded===facts)return
+  expanded=facts
+  const figures=$('#countFigures')
+  if(figures)figures.innerHTML=coverage.draw(draft.targets.map(id=>targetIndex().get(id)),expanded)
+ })
  coverage=planCoverage(draft,samples,()=>{
   const {first,act}=$('#count :focus')?.dataset||{}
   update()
@@ -75,6 +90,7 @@ export function plan(){
  }
  if($('#repeats'))$('#repeats').oninput=e=>{draft.repeats=Number(e.target.value);save();update()}
  function update(){
+  purpose?.sync()
   const n=draft.targets.length
   document.querySelectorAll('[data-role]').forEach(el=>{
    const position=draft.targets.indexOf(el.dataset.role)
@@ -86,9 +102,9 @@ export function plan(){
   const valid=Number.isInteger(draft.repeats)&&draft.repeats>=1&&draft.repeats<=10
   const math=draft.selection?'按指定版本、用例和轮次执行':inbound?'自然来电只记录实际对话':
    draft.basis?'仅执行候选版本，沿用原始题次':sampleCount+' 题 × '+n+' 版本 × '+draft.repeats+' 遍'
-  const figures=coverage.draw(targets)
+  const figures=coverage.draw(targets,expanded)
   const invalid=conflicts(draft,samples)
-  $('#count').innerHTML=lastChange()+(valid?'<p>'+math+'</p>'+figures:'')+versionOrder()+changeSummary()+
+  $('#count').innerHTML=lastChange()+(valid?'<p>'+math+'</p><div id="countFigures">'+figures+'</div>':'')+versionOrder()+changeSummary()+
    (invalid.length?'<p class="warn" id="setConflict">'+invalid.map(esc).join('<br>')+'。保留原选择，请调整后重新预检。</p>':!n?'<p class="small">请选择被测系统后预检。</p>':'')
   const preview=$('#preview')
   preview.dataset.planBlocked=String(invalid.length>0||!runnable)
@@ -169,5 +185,5 @@ actions.undoSelection=()=>{
 }
 actions.preview=async(_,control)=>{
  control.dataset.pending='true'
- try{await preflight(coverage)}finally{delete control.dataset.pending}
+ try{await preflight(coverage,purpose)}finally{delete control.dataset.pending}
 }

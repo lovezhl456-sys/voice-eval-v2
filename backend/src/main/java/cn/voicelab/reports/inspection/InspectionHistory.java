@@ -18,7 +18,7 @@ public class InspectionHistory {
     public record History(List<Row> batches,List<Attempt> attempts,boolean truncated){}
 
     @Transactional(readOnly=true)
-    public History history(String id){
+    public History catalog(){
         var jobs=db.query("""
             SELECT id,title,status,mode,DATE_FORMAT(created,'%Y-%m-%dT%H:%i:%s.%fZ') moment,
               plan->>'$.rules' ruleset,plan->>'$.routeHash' routehash,plan->>'$.selection.job' parent,basis,
@@ -34,7 +34,15 @@ public class InspectionHistory {
             });
         boolean truncated=jobs.size()>500;
         if(truncated)jobs=jobs.subList(0,500);
-        if(jobs.isEmpty())return new History(jobs,List.of(),false);
+        return new History(jobs,List.of(),truncated);
+    }
+
+    @Transactional(readOnly=true)
+    public History history(String id){
+        var catalog=catalog();
+        var jobs=catalog.batches();
+        boolean truncated=catalog.truncated();
+        if(jobs.isEmpty())return catalog;
         String focus=id.isBlank()?jobs.getFirst().id():id;
         require(focus.matches("[a-f0-9-]{36}"),"批次编号无效");
         var family=new HashSet<String>();

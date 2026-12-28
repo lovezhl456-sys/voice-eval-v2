@@ -60,3 +60,6 @@ node tests/planning/editor.cjs
 node tests/planning/paging.cjs
 node tests/planning/restrictions.cjs
 node tests/planning/submit.cjs
+node tests/planning/purpose/browser.cjs
+node tests/planning/purpose/consent.cjs
+node tests/planning/purpose/sources.cjs

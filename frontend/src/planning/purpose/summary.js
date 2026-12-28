@@ -1,0 +1,78 @@
+import {esc} from '../../ui.js'
+import {targetIndex} from '../catalog.js'
+import {windowAt} from './evaluate.js'
+import {purposes} from './data.js'
+import {amount} from '../scope.js'
+
+export const money=value=>amount(value)===null?'待核对':'$'+Number(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6})
+export const short=id=>id?.slice(-6)||'待核对'
+export function version(id,full=false){
+ const t=targetIndex().get(id)
+ return t?t.name+' · '+(full||t.revision.length<=16?t.revision:'…'+short(t.revision)):id?'版本 '+short(id):'未选'
+}
+export function ratio(lane,count=lane.positions.length){
+ return !lane.issues||!lane.slot?'待核对':lane.issues.length?count+'/'+lane.issues.length:'不适用'
+}
+export const upper=l=>l.ceiling===null?'待核对':l.ceiling+'/'+l.rows.length
+export const range=l=>l.positions.length?'第 '+l.positions[0]+' 通'+(l.positions.length>1?'至第 '+l.positions.at(-1)+' 通':''):'—'
+export const goalSlot=g=>g.side==='b'?g.candidate:'A'
+export const lockNote=p=>p.basis||p.selection?
+ (p.basis?'原 '+p.basisSlot+' 版 → 本次 A 引用。':'')+
+ (p.selection?('指定 '+p.selection.runs.length+' 通新发。'):'')+'原题次和顺序锁定，换题需另建。':''
+export function versions(view){
+ const l=view.checked,peer=view.peer
+ if(!view.reference)return '同批 A 对 '+view.goal.versus
+ const role=l.original+' → '+(l.slot||'待选')
+ const check=l.changed==null?'受检版本待核对':l.changed?'受检版本已换':'受检侧同版复跑'
+ const limit=view.bothChanged?'两侧均换，只观察差异，不能单独归因':
+  !view.controlled?peer.changed?'对照版本已换，不能单独归因':'缺少同版对照，先核对变化':
+  peer.target?'对照保持同版':'单路观察'
+ return role+'，'+check+'。'+limit
+}
+
+export function headline(data,n){
+ const {plan,goal:g,facts:p,view:v,reference:r,formal,sets,problems}=data
+ if(problems.length)return [problems[0],'保留当前题单，预留与可判范围待核对。']
+ if(!plan.samples.length)return ['先选择录音。']
+ if(!p){
+  const issues=r?.rows.filter(x=>x[g.side]?.verdict==='EARLY')
+  return [r?'参照 '+short(r.id)+' · 原 '+goalSlot(g)+' 版抢答 '+issues.length+' 题次':'已选 '+plan.samples.length+' 题',
+   '请选择被测版本，再核对新发顺序与预留。']
+ }
+ if(formal)return [formal.range?'120 题范围齐全，尚未验收':'基准匹配 '+p.benchmark.matched+'/120 · 范围未齐',
+  formal.gaps.length?'有 '+formal.gaps.length+' 项限制，'+formal.gaps[0]+'。':'等待实际结果、复听和人工核对。']
+ const lines=[]
+ if(g.kind==='compare'){
+  lines.push((r?'跨批检查 '+goalSlot(g)+' · ':'同批比较 · ')+
+    (v.intersection==null?'缺少另一列':'可配对 '+v.paired+'/'+v.plan.order.length+' 题次，共同独立输入 '+v.intersection))
+  lines.push(versions(v))
+  if(!r)return lines
+ }else if(!r)return ['历史参照待核对','选择一份历史报告，查看原问题与同类对照。']
+ const l=v.checked
+ if(!l.issues?.length)lines.push(l.issues?'原 '+l.original+' 版无抢答，覆盖不适用':'原受检列待核对')
+ else{
+  const at=windowAt(v,n)[v.lanes.indexOf(l)]
+  lines.push('原 '+l.original+' 版抢答 · 计划覆盖 '+ratio(l))
+  lines.push('前 '+n+' 通覆盖 '+ratio(l,at.covered)+(l.positions.length?'，第一道在第 '+l.positions[0]+' 通。':'。'))
+ }
+ if(g.kind==='verify')lines.push('参照 '+short(r.id)+' · '+versions(v))
+ lines.push((v.whole?'原序同题':'专项观察')+' · 前后时序上限 '+upper(l)+
+   (v.controlGaps.length?'，同类对照缺 '+v.controlGaps.length+' 道':''))
+ return lines
+}
+export function compact(data,n){
+ const lines=headline(data,n)
+ const lock=lockNote(data.plan)
+ const ledger=data.facts?ledgerText(data.view):''
+ return `<div class="purpose-mini"><strong>${esc(lines[0])}</strong>
+  ${lines.slice(1).map(s=>'<p>'+esc(s)+'</p>').join('')}
+  ${lock?'<p>'+esc(lock)+'</p>':''}${ledger?'<small>'+esc(ledger)+'</small>':''}</div>`
+}
+export function ledgerText(v){
+ const p=v.facts,refs=p.steps.length-p.total+p.basisRuns.length
+ return '新发 '+p.total+' 通 · 引用 '+refs+' 通 · 计划预留 '+money(p.estimate)
+}
+export function confirmNote(data,n){
+ return '<div id="purposeConfirmed"><b>'+purposes[data.goal.kind]+'</b>'+compact(data,n)+
+  '<p class="small">仅说明计划范围。可判结果、实际费用与验收结论须在执行后核对。</p></div>'
+}

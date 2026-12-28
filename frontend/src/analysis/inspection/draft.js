@@ -1,20 +1,16 @@
+import {choose} from '../../planning/purpose/selections.js'
 import {loadDraft,replacementNote} from '../../planning/handoff.js'
 import {go,app} from '../../ui.js'
 import {lane,slot} from './range/selection.js'
 import {validOutcome} from './data.js'
 
 export function scoped(v,key,side){
- const bad=c=>c&&(!c.done||c.early||['MISSED','MISSTOP','LATE','SILENT','WRONG'].includes(c.v)||
-   c.turns.some(t=>t.h&&t.needsAnswer&&!validOutcome(t.h.outcome)))
  if(key==='focus'){
-  const risks=v.rows.filter(r=>bad(r[side==='b'&&v.job.paired?'second':'first']))
-  const ids=new Set(risks.map(item=>item.row.sample))
-  const correct=v.rows.filter(x=>!ids.has(x.row.sample)&&x.common&&x.cells.every(c=>['TIMELY','PASS'].includes(c.v)))
-  for(const item of risks){
-   const next=correct.find(x=>x.group===item.group&&!ids.has(x.row.sample))
-   if(next)ids.add(next.row.sample)
-  }
-  return [...ids]
+  const cell=c=>c&&({done:c.done,early:c.early,v:c.v,
+   invalidAnswer:c.turns.some(t=>t.h&&t.needsAnswer&&!validOutcome(t.h.outcome))})
+  const rows=v.rows.map(x=>({sample:x.row.sample,group:x.group,a:cell(x.first),b:cell(x.second),
+   normal:x.common&&x.cells.every(c=>['TIMELY','PASS'].includes(c.v))}))
+  return choose(rows,side==='b'&&v.job.paired?'b':'a').ids
  }
  if(key==='regular'){
   const groups=new Set()
@@ -41,6 +37,10 @@ export function makeDraft(ctx,key,picked){
  const repeats=view.job.plan.repeats
  if(!confirm(label+' · '+source+'（受检 '+side+'）\n'+count+samples.length+' 题。按原计划每题 '+repeats+' 遍，每版 '+samples.length*repeats+' 题次。'+
   replacementNote()+'不沿用发送授权，下一页需选择被测版本。'))return
- loadDraft({title:(label+' · 受检 '+side+' · '+view.job.title).slice(0,80),samples,repeats:view.job.plan.repeats,mode:view.job.mode},'评测分析 · '+label+' · 受检 '+side)
+ const purpose={onDemand:!['focus','all'].includes(key),
+  kind:'verify',anchor:ctx.view.job.id,reference:view.job.id,candidate:ctx.view.candidate,
+  side:lane(ctx),versus:'B',first:!!view.firstPass
+ }
+ loadDraft({title:(label+' · 受检 '+side+' · '+view.job.title).slice(0,80),samples,repeats:view.job.plan.repeats,mode:view.job.mode},'评测分析 · '+label+' · 受检 '+side,'auto',purpose)
  go('new')
 }

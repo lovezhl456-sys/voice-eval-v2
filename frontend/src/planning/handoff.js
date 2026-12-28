@@ -44,8 +44,13 @@ export function applyDraft(data,info){
  plans.replace(data,info)
  app.previousTargets=null
 }
-export function loadDraft(data,origin,name='auto'){
- applyDraft(data,{origin,name})
+export function loadDraft(data,origin,name='auto',purpose=null){
+ // 单纯沿用报告题目时，只提供来源提示。没有明确选择目的之前不读取报告或增加确认。
+ const hint=purpose?.onDemand?'referenceHint':'purpose'
+ if(purpose){
+  const {onDemand,...settings}=purpose
+  applyDraft(data,{origin,name,[hint]:settings})
+ }else applyDraft(data,{origin,name})
 }
 
 export function watchDraft(){

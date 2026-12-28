@@ -133,13 +133,13 @@ export function planCoverage(plan,samples,refresh){
  const host=document.querySelector('#planMatrix')
  const versions=document.querySelector('#planVersions')
  let data=null,shown,previous=[]
- const draw=targets=>{
+ const draw=(targets,facts)=>{
   // 改变遍数只影响计划小计，不改变参数对照表。
   if(data!==shown||targets.length!==previous.length||targets.some((t,i)=>previous[i]!==t)){
    showVersions(versions,plan,targets,data)
    previous=targets.slice();shown=data
   }
-  return targets.length?planFigures(plan,targets,data):''
+  return targets.length?planFigures(facts||plan,targets,data):''
  }
  const load=async()=>{
   if(!host||!samples.length||samples.length>400)return

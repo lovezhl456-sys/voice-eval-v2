@@ -60,6 +60,15 @@ public class Library {
         return rows.get(0);
     }
 
+    /** 固定计划一次读取全部用例，再按提交顺序还原。不能依赖 IN 的返回顺序。 */
+    public List<Sample> ordered(List<String> ids) {
+        var marks=String.join(",",Collections.nCopies(ids.size(),"?"));
+        var found=new HashMap<String,Sample>();
+        for(var sample:samples("WHERE id IN ("+marks+")",ids.toArray()))found.put(sample.id(),sample);
+        if(!found.keySet().containsAll(ids))throw new Problem(404,"部分录音已不可用，请重新核对题单");
+        return ids.stream().map(found::get).toList();
+    }
+
     public List<Sample> samples(String where,Object... args) {
         return db.query("SELECT * FROM vl_sample "+where,(r,n)->new Sample(r.getString("id"),
                 r.getString("title"),r.getString("mode"),r.getString("fingerprint"),

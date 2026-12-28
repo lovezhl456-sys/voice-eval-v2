@@ -53,6 +53,12 @@ export function createDraftStore(storage){
   if(samePlan(accepted,next)&&same(info,state.info)&&storage.getItem(key)!==null)return
   write(next,{revision:state.revision+1,info,...(state.undo?{undo:{...state.undo,dirty:true}}:{})})
  }
+ // 目的和参照独立于可提交输入。仅改变分析设置，不占用一次换题撤销。
+ function purpose(value){
+  if(same(value,state.info.purpose))return
+  const info={...state.info,purpose:value}
+  write(accepted,{...state,revision:state.revision+1,info})
+ }
  function replace(data,info){
   const next=planInput(data)
   if(samePlan(next,accepted)&&same(info,state.info))return
@@ -83,10 +89,11 @@ export function createDraftStore(storage){
  function current(item){
   return item.revision===state.revision&&samePlan(item.base,accepted)&&samePlan(draft,accepted)
  }
- function stage(item,ids,group=null){
+ function stage(item,ids,group=null,persist=true){
   if(!current(item))throw Error('来源草稿已变化，请按当前计划重新选题。')
   const {token,revision,base,info}=item
   const originGroup=group||item.originGroup
+  if(!persist)return {...item,ids,group,originGroup}
   if(!positionsBySource.has(base))positionsBySource.set(base,new Map(base.samples.map((id,i)=>[id,i])))
   const positions=positionsBySource.get(base)
   // 复用原清单的序号，新增项才保存标识。还原和比较始终使用稳定的用例标识。
@@ -99,5 +106,5 @@ export function createDraftStore(storage){
   if(!token||read(edit)?.token===token)storage.removeItem(edit)
  }
  return {draft,get info(){return state.info},get revision(){return state.revision},get previous(){return state.undo},
-  save,replace,clear,forget,undo,begin,current,stage,cancel}
+  save,purpose,replace,clear,forget,undo,begin,current,stage,cancel}
 }

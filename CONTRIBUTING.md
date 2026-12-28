@@ -103,3 +103,9 @@
 - `node tests/planning/state.mjs` 在 `deploy/verify.sh` 运行。覆盖同名题、相对顺序、手填同名、旧草稿、投递范围、单次撤销和存储失败回滚。`node tests/layout.mjs` 检查入口可达与循环依赖。
 - `node tests/planning/editor.cjs` 复用合成题库并拦截所有请求。检查迟到的覆盖、方案和预检响应，模拟停用、缺题、非法遍数、失效暂选及费用未知。`node tests/planning/paging.cjs` 检查 404 题、跨三页操作、键盘焦点和定位。
 - `tests/planning/desk.cjs` 集中处理隔离浏览器和请求捕获。`node tests/planning/restrictions.cjs` 使用三列两遍合成提示音和零预留回环，只有原 C 第二遍失败。核对指定复测、仅补失败和接听保护。`node tests/planning/submit.cjs` 用 41 个同名用例核对 40 题替换、调序、方案归档与本机回声结果。方案在核对中归档时预期一次 HTTP 404。二者会写入隔离库，必须通过 `tests/support/instance.mjs` 校验 `TEST_URL`，禁止指向日常站。四项浏览器测试均登记在 `deploy/integration.sh`。
+
+## V9.20 评测目的与可判范围
+
+- `sh deploy/verify.sh` 运行 `PlanFactsTest`、`tests/planning/purpose/coverage.mjs` 和 `validation.mjs`。验证先后序位、原始指纹、独立输入、旧时序上限、同类对照缺口、门槛与旧确认失效。`tests/layout.mjs` 校验模块方向及入口，`tests/package.mjs` 核对静态资源。
+- `TEST_URL` 仅指向新的独立合成实例。`node tests/planning/purpose/browser.cjs` 检查三列、延迟返回、失败重试、意见修订及并发占用留出组。`node tests/planning/restrictions.cjs` 逐步比对原 C 第 2 遍、仅补失败、执行与引用。`node tests/planning/purpose/consent.cjs` 在全拦截页面检查最后一次核对期间撤回授权、下调预算、修改首测保护。`node tests/planning/purpose/sources.cjs` 检查再次评测和来源明确的回归集。四项加入 `deploy/integration.sh`。仅使用本机回声与零预留合成回环。
+- 从[评测前核对](docs/plan-purpose.md)实查普通选题和原错题交接。核对浅深色、键盘鼠标、仅查看的请求数、费用未知、同数换题、前后导航及新发与历史的区别。真实语料不进入测试夹具。

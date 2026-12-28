@@ -3,8 +3,12 @@ import {amount} from './scope.js'
 
 // 服务端决定实际投递顺序和引用。这里核对返回的计划范围，不能用过期响应拼装新授权。
 export function matchesPreview(input,p){
- if(!p?.signature||amount(p.estimate)===null||!Array.isArray(p.steps)||!p.steps.length||
-    p.title!==input.title||p.mode!==input.mode||p.repeats!==input.repeats||
+ return !!p?.signature&&p.title===input.title&&matchesRange(input,p)
+}
+
+export function matchesRange(input,p){
+ if(!p||amount(p.estimate)===null||!Array.isArray(p.steps)||!p.steps.length||
+    p.mode!==input.mode||p.repeats!==input.repeats||
     (p.basis||'')!==(input.basis||'')||(p.basisSlot||'')!==(input.basisSlot||'')||
     !sameOrder(input.targets,p.targets||[])||!Array.isArray(p.samples)||
     (input.mode==='INBOUND'?p.samples.length!==1:!sameOrder(input.samples,p.samples)))return false

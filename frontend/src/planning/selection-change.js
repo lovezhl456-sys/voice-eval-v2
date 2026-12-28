@@ -23,7 +23,10 @@ export function selectionFor(base,info,ids,group,index){
  if(!sameOrder(next.samples,ids))throw Error('这组题已变化，请重新选择，核对后再应用。')
  const source=separate?{}:info
  const name=separate||!base.title?.trim()?'auto':info.name
- return {plan:planInput(next),info:{name,group:group?.id||source.group||'',origin:group?'快捷题组':source.origin||'用例库'}}
+ const fields={name,group:group?.id||source.group||'',origin:group?'快捷题组':source.origin||'用例库'}
+ if(source.purpose)fields.purpose=source.purpose
+ else if(!group&&source.referenceHint)fields.referenceHint=source.referenceHint
+ return {plan:planInput(next),info:fields}
 }
 
 // 按保留题之间的相对顺序比较。仅在开头删除一题，不应把后续所有题判为调序。
