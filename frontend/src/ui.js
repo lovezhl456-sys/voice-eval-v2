@@ -1,3 +1,4 @@
+import {createDraftStore} from './planning/draft-store.js'
 const icons={
  annotate:'M3 7v10 M7 4v16 M11 9v6 M15 6v6 M19 3v6 M13 21l1-3 6-6 2 2-6 6z',
  home:'M3 4h7v7H3z M14 4h7v4h-7z M14 12h7v8h-7z M3 15h7v5H3z',
@@ -34,12 +35,18 @@ export const active=s=>['QUEUED','RUNNING','STOPPING','PAUSING'].includes(s)
 export const chip=(label,type='')=>'<span class="chip '+type+'">'+esc(label)+'</span>'
 export const state=s=>chip(statuses[s]??s,active(s)?'blue':['COMPLETED','DONE'].includes(s)?'green':['FAILED','PARTIAL','INTERRUPTED','PAUSED'].includes(s)?'amber':'')
 export const player=(id,name='录音')=>id?'<audio aria-label="'+esc(name)+'" src="./api/audio/'+esc(id)+'" controls preload="none"></audio>':'<span class="small">无可用录音</span>'
-let timer,returnFocus,invoker
+let timer,returnFocus,invoker,dialogRevision=0
 export function toast(msg){
  clearTimeout(timer);$('#toast').textContent=msg;$('#toast').hidden=false
  timer=setTimeout(()=>$('#toast').hidden=true,3600)
 }
+// 原生 close 事件比 open 状态变化晚。不能用残留在 DOM 的旧标题判断当前弹窗。
+export function watchDialog(){
+ const version=dialogRevision,open=modal.open
+ return ()=>version===dialogRevision&&open===modal.open
+}
 export function dialog(h,content,css=''){
+ dialogRevision++
  modal.className=css
  modal.innerHTML='<div class="dhead"><h2 id="dlg-title">'+esc(h)+'</h2>'+button('close','关闭','close','ghost')+'</div>'+content+'<p id="error" role="alert" hidden></p>'
  if(!modal.open){
@@ -71,19 +78,14 @@ export function busy(control,task){
  }
  return Promise.resolve().then(task).catch(fail).finally(()=>{
   if(invoker===control)invoker=null
-  if(control)control.disabled=false
+  if(control)control.disabled=control.dataset?.planBlocked==='true'
  })
 }
 export const go=path=>{if(location.hash==='#'+path)window.dispatchEvent(new Event('hashchange'));else location.hash=path}
 export const app={jobs:[],samples:[],targets:[],sets:[],revision:0}
-export const draft=JSON.parse(sessionStorage.getItem('vl-draft')||'null')||{samples:[],targets:[],mode:'DIRECT',title:'',repeats:1}
-export function save(){sessionStorage.setItem('vl-draft',JSON.stringify(draft))}
-export function reset(data={}){
- app.previousTargets=null
- app.previousSet=null
- Object.keys(draft).forEach(k=>delete draft[k])
- Object.assign(draft,{samples:[],targets:[],mode:'DIRECT',title:'',repeats:1},data);save()
-}
+export const plans=createDraftStore(sessionStorage)
+export const draft=plans.draft
+export const save=plans.save
 let admin=''
 export function access(value){admin=value}
 export async function exampleAudio(hash,signal){

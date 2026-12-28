@@ -1,4 +1,5 @@
-import {app,$,modal,api,dialog,button,esc,link,go,busy,reset,chip,draft,options} from '../ui.js'
+import {loadDraft,confirmReplacement} from '../planning/handoff.js'
+import {app,$,modal,api,dialog,button,esc,link,go,busy,chip,options} from '../ui.js'
 import {ms} from './jobs.js'
 import {caseNames,waitModes,waitSummary,tailWarning,canConvert,canRecognize} from './case-range.js'
 
@@ -13,8 +14,8 @@ export function preparePlan(sample,title,regression=false,basis=''){
  const samples=[...new Set(Array.isArray(sample)?sample:[sample])]
  if(!samples.length||samples.length>400)throw new Error('请选取 1 至 400 条不同的用例')
  const ask=samples.length===1&&!regression?'要用这条用例新建评测吗？':'要用 '+samples.length+' 题重建评测草稿吗？'
- if((draft.samples?.length||draft.targets?.length||draft.basis||draft.title)&&!window.confirm(ask+'已有选题和系统选择会重置。'))return
- reset({samples,title:title.slice(0,95),...(basis&&!regression?{basis,basisSlot:'A'}:{})})
+ if(!confirmReplacement(ask+'已有选题和系统选择会重置。'))return
+ loadDraft({samples,title:title.slice(0,95),...(basis&&!regression?{basis,basisSlot:'A'}:{})},'标注用例')
  if(modal.open)modal.close()
  go(regression?'regression/new/draft':'new')
 }

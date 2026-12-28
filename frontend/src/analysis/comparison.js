@@ -1,6 +1,7 @@
+import {loadDraft,confirmReplacement} from '../planning/handoff.js'
 import {origin,sourceNote,sourceParams,viaReport,comparisonParams} from './inspection/provenance/navigation.js'
 import {matrixProof} from './inspection/provenance/exports.js'
-import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,reset,api,busy,rows,millis,date,modes} from '../ui.js'
+import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,api,busy,rows,millis,date,modes} from '../ui.js'
 import {decisionPanel,scopeBadge} from './decision/index.js'
 import {timingScatter,bindScatter} from './decision/scatter.js'
 import {exportReport} from './share.js'
@@ -353,7 +354,9 @@ function samples(){
 actions.matrixSet=()=>setDialog(samples(),'','重点回归')
 actions.matrixRun=()=>{
  if(result.demo)throw new Error('示例只能在示例报告中复测')
- reset({samples:samples()});go('new')
+ const ids=samples()
+ if(!confirmReplacement('将对比页当前筛选去重后的 '+ids.length+' 题带入新评测，重新选择版本？'))return
+ loadDraft({samples:ids},'对比页筛选');go('new')
 }
 function requireFresh(){
  if(needsCheck)throw new Error('请先确认更新后的清单')

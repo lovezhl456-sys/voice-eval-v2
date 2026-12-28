@@ -1,4 +1,5 @@
-import {esc,button,chip,options,millis,outcomes,dialog,modal,link,api,go,reset,$,app,busy} from '../ui.js'
+import {loadDraft,replacementNote,watchDraft} from '../planning/handoff.js'
+import {esc,button,chip,options,millis,outcomes,dialog,modal,link,api,go,$,app,busy} from '../ui.js'
 
 export const letters='ABCDE'
 export const reasons={
@@ -83,21 +84,21 @@ export async function retrySelected(column,rows,fresh){
  const runs=rows.map(row=>row.calls[column.index])
  if(!runs.length||runs.some(r=>!r?.id||!r.sample||!['DONE','FAILED'].includes(r.status)))
   throw new Error('当前筛选包含缺测或未执行的通话，请到原任务按项补跑。')
- const rev=app.revision
+ const rev=app.revision,current=watchDraft()
  const job=await api('jobs/'+line.job+(line.slot==='A'?'':'?candidate='+line.slot))
- if(rev!==app.revision||!fresh())return
+ if(rev!==app.revision||!current()||!fresh())return
  if(!['COMPLETED','PARTIAL'].includes(job.status))throw new Error('原任务不完整，请先从原报告补跑。')
  const samples=[...new Set(runs.map(r=>r.sample))]
  const ids=[...new Set(runs.map(r=>r.id))]
  if(ids.length!==rows.length)throw new Error('有重复通话，无法按原题次复测。')
  dialog('只复测筛选的题次',`<p>以 ${esc(column.system)} 为基线，保留 ${samples.length} 题的 ${ids.length} 个指定题次。下一步选择新版本并预检。</p>
  <div class="scrollRows">${rows.map(r=>`<p>第 ${r.round} 遍 · ${esc(r.title)}</p>`).join('')}</div>
- <p class="small">不会自动发送录音或沿用上次授权。当前新建评测草稿将被替换。</p>
+ <p class="small">不会自动发送录音或沿用上次授权。${esc(replacementNote())}</p>
  <div class="buttons end">${button('close','取消')}<button class="primary" id="useFocus">去选新版本</button></div>`)
  $('#useFocus').onclick=e=>busy(e.currentTarget,()=>{
-  if(!fresh())throw new Error('报告已更新，请重新选择')
-  reset({title:job.title.slice(0,122)+' · 指定题次复测',mode:job.mode,repeats:job.plan.repeats,samples,
-   basis:line.job,basisSlot:line.slot,selection:{job:line.job,runs:ids}})
+  if(!current()||!fresh())throw new Error('报告已更新，请重新选择')
+  loadDraft({title:job.title.slice(0,122)+' · 指定题次复测',mode:job.mode,repeats:job.plan.repeats,samples,
+   basis:line.job,basisSlot:line.slot,selection:{job:line.job,runs:ids}},'对比页 · 指定题次')
   modal.close();go('new')
  })
 }

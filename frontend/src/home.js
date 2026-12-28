@@ -1,4 +1,4 @@
-import {app,$,main,actions,esc,title,link,button,icon,active,chip,go,reset,api,requestId,submitTask} from './ui.js'
+import {app,$,main,actions,esc,title,link,button,icon,active,chip,go,api,requestId,submitTask} from './ui.js'
 import {openRecipes} from './tasks/recipes.js'
 import {jobTable} from './tasks/feed.js'
 import {overview} from './regression/dashboard.js'
@@ -104,4 +104,4 @@ actions.demo=async basis=>{
  const ticket=await submitTask('demo',{requestId:requestId(),basis:basis||''})
  go('report/'+ticket.jobId)
 }
-actions.own=()=>{reset();go('library/import')}
+actions.own=()=>go('library/import')

@@ -1,4 +1,5 @@
-import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,reset,api,busy,player,rows} from '../ui.js'
+import {loadDraft,confirmReplacement,replacementNote,watchDraft} from '../planning/handoff.js'
+import {app,$,main,actions,esc,title,link,button,empty,chip,options,dialog,modal,toast,go,api,busy,player,rows} from '../ui.js'
 
 import {names,sourcePicker} from './benchmark.js'
 import {aggregate,languageName} from './benchmark-sources.js'
@@ -97,22 +98,31 @@ actions.catalogPrepare=async()=>{
  if(!picked.size)throw new Error('请先选择题目')
  const payload={ids:[...picked],pairs,replacements:Object.fromEntries(overrides),title:(current.suite==='cn5'?'中文五套':names[current.suite]||'公开基准')+' · '+new Date().toLocaleString('zh-CN')}
  const rev=app.revision
+ const valid=watchDraft()
  const initial=JSON.stringify(payload)
  const plan=await api('materials/preview',payload)
  if(rev!==app.revision)return
- if(initial!==JSON.stringify({...payload,ids:[...picked],pairs,replacements:Object.fromEntries(overrides)}))throw new Error('选题已变化，请重新核对')
+ if(!valid()||initial!==JSON.stringify({...payload,ids:[...picked],pairs,replacements:Object.fromEntries(overrides)}))throw new Error('选题已变化，请重新核对')
  dialog('核对选题范围',`<p class="hint">手选 ${plan.selected} 题 · 配对增加 ${plan.added} 题 · 共 ${plan.total} 题${plan.originalClips?' · '+plan.originalClips+' 段原声':''}</p>
   ${plan.missing?'<p class="warn">还有 '+plan.missing+' 题需要在详情中绑定录音。</p>':''}
   <div class="scrollRows">${plan.rows.map(r=>`<p>${chip(r.added?'配对':'手选',r.added?'blue':'')} ${esc(r.title)} ${r.missing?chip('缺录音','amber'):''}</p>`).join('')}</div>
-  <p>仅准备录音和选题快照，去重后带入新建评测，不会发起模型请求。</p>
+  <p>仅准备录音和选题快照，去重后带入新建评测，不会发起模型请求。${esc(replacementNote())}</p>
   <div class="buttons end">${button('close','返回修改')}<button class="primary" id="prepareSelection" ${plan.missing?'disabled':''}>确认准备</button></div>`)
- $('#prepareSelection').onclick=e=>busy(e.currentTarget,async()=>{
+ const control=$('#prepareSelection')
+ control.onclick=()=>busy(control,async()=>{
   const selected=new Set(plan.rows.map(r=>r.id))
   payload.replacements=Object.fromEntries(Object.entries(payload.replacements).filter(([id])=>selected.has(id)))
   const result=await api('materials/prepare',payload)
-  if(rev!==app.revision)return
+  if(!valid()||!control.isConnected||!modal.open)return
+  loadDraft({samples:result.samples},'题库快照')
   modal.close();picked.clear();overrides.clear()
-  reset({samples:result.samples});go('new');toast('已保存选题快照，共 '+result.samples.length+' 题')
+  go('new');toast('已保存选题快照，共 '+result.samples.length+' 题')
  })
 }
-actions.reuseCatalog=async id=>{const r=await api('materials/snapshots/'+id);reset({samples:r.samples});go('new')}
+let snapshotRequest=0
+actions.reuseCatalog=async id=>{
+ const valid=watchDraft(),ticket=++snapshotRequest
+ const r=await api('materials/snapshots/'+id)
+ if(ticket!==snapshotRequest||!valid()||!confirmReplacement('使用题库快照的 '+r.samples.length+' 题，重新选择版本？'))return
+ loadDraft({samples:r.samples},'题库快照');go('new')
+}

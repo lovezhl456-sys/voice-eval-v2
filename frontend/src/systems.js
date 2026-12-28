@@ -1,4 +1,5 @@
-import {app,$,main,modal,actions,esc,title,link,button,empty,chip,modes,options,dialog,go,save,draft,api,busy,connectors,reset,icon,access,toast} from './ui.js'
+import {loadDraft,confirmReplacement} from './planning/handoff.js'
+import {app,$,main,modal,actions,esc,title,link,button,empty,chip,modes,options,dialog,go,save,draft,api,busy,connectors,icon,access,toast} from './ui.js'
 import {resumeButton} from './shared/drafts.js'
 import {includeTarget} from './shared/versions.js'
 import {offerPlans} from './regression/join.js'
@@ -64,8 +65,20 @@ export function phone(){
  '<section class="panel pad"><h2>监听设置</h2><div class="stats"><div>测试分机<strong>'+esc(p.extension)+'</strong></div><div>SIP / UDP<strong>'+p.port+'</strong></div><div>RTP 起始端口<strong>'+p.rtp+'</strong></div><div>采样率<strong>8 kHz</strong></div></div>'+
  '<p>接听地址 <code>sip:'+esc(p.extension)+'@'+esc(p.address)+':'+p.port+'</code> · G.711 PCMU / PCMA · 20 毫秒</p><p>只允许配置中指定的对端。'+(p.dial?'已指定可呼叫的测试分机。':'未配置外部分机，录音拨测默认在本机回环。')+'</p></section>'
 }
-actions.phoneTest=()=>{draft.mode='PHONE';draft.basis='';delete draft.selection;save();go('new')}
-actions.incoming=()=>{reset({mode:'INBOUND',title:'电话接听'});go('new')}
+actions.phoneTest=()=>{
+ if(draft.basis||draft.selection||draft.mode==='INBOUND'){
+  if(!confirmReplacement('用原题另建电话回放评测，重新选择版本和预检？'))return
+  loadDraft({mode:'PHONE',samples:draft.samples},'电话回放')
+ }else{draft.mode='PHONE';save()}
+ go('new')
+}
+actions.incoming=()=>{
+ if(draft.mode!=='INBOUND'){
+  if(!confirmReplacement('新建接听任务，改为接听下一通电话？'))return
+  loadDraft({mode:'INBOUND',title:'电话接听'},'电话接入')
+ }
+ go('new')
+}
 actions.choose=id=>includeTarget(app.targets.find(t=>t.id===id))
 actions.localAsr=async()=>{
  if(!app.admin){actions.unlock();return}

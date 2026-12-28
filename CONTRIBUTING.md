@@ -97,3 +97,9 @@
 - `./deploy/verify.sh` 包括 `tests/insight/scope/evidence.mjs` 和 `InspectionSourceTest`，覆盖独立输入、重复遍次、补跑、缺轨、零分母、受限模型候选与逐样点校验。
 - 仅在隔离库指向的 `TEST_URL` 上执行 `deploy/integration.sh`。其中 `tests/insight/scope/human.cjs` 写入三类意见、修订要点、拒绝旧预览并重读快照。`tests/insight/scope/archive.cjs` 实跑三列两遍和三种同查 A 的组合。加 `INSPECTION_PAGES=1` 可验证超过 100 条同名记录时的跨页查找及翻页间新增。
 - 对照完整报告与 `inspection=current` 时，按题目指纹、遍次、列、原始投递、原判、报告行为及计时顺序逐项校验。对照 `inspection=first` 时，用同版首轮的原判和原始投递身份。比较相同数据的首次摘要、证据就绪、请求数和解码后字节数。单纯减少返回项不能证明优化有效。
+
+## V9.19 换题与恢复
+
+- `node tests/planning/state.mjs` 在 `deploy/verify.sh` 运行。覆盖同名题、相对顺序、手填同名、旧草稿、投递范围、单次撤销和存储失败回滚。`node tests/layout.mjs` 检查入口可达与循环依赖。
+- `node tests/planning/editor.cjs` 复用合成题库并拦截所有请求。检查迟到的覆盖、方案和预检响应，模拟停用、缺题、非法遍数、失效暂选及费用未知。`node tests/planning/paging.cjs` 检查 404 题、跨三页操作、键盘焦点和定位。
+- `tests/planning/desk.cjs` 集中处理隔离浏览器和请求捕获。`node tests/planning/restrictions.cjs` 使用三列两遍合成提示音和零预留回环，只有原 C 第二遍失败。核对指定复测、仅补失败和接听保护。`node tests/planning/submit.cjs` 用 41 个同名用例核对 40 题替换、调序、方案归档与本机回声结果。方案在核对中归档时预期一次 HTTP 404。二者会写入隔离库，必须通过 `tests/support/instance.mjs` 校验 `TEST_URL`，禁止指向日常站。四项浏览器测试均登记在 `deploy/integration.sh`。

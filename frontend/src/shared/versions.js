@@ -1,3 +1,4 @@
+import {totals} from '../planning/scope.js'
 import {app,$,modal,draft,dialog,save,go,button,options,esc,toast} from '../ui.js'
 
 const version=id=>app.targets.find(t=>t.id===id)
@@ -5,17 +6,20 @@ const label=id=>{
  const target=version(id)
  return target?target.name+' · '+target.revision:'已停用版本'
 }
-const cost=(ids,count)=>'$'+(ids.reduce((sum,id)=>sum+Number(version(id)?.reserve||0),0)*count).toFixed(4)
+const cost=ids=>{
+ const {reserve}=totals({...draft,targets:ids},ids.map(version))
+ return reserve==null?'待核对':'$'+reserve.toFixed(4)
+}
 
 export function changeSummary(){
- if(!app.previousTargets||draft.selection)return ''
+ if(!app.previousTargets||draft.selection||draft.basis||!Number.isInteger(draft.repeats)||draft.repeats<1||draft.repeats>10)return ''
  const before=app.previousTargets,now=draft.targets
  const added=now.filter(id=>!before.includes(id)),removed=before.filter(id=>!now.includes(id))
  const runs=draft.mode==='INBOUND'?1:draft.samples.length*draft.repeats
  if(!added.length&&!removed.length)return ''
  return `<div class="small rangeChange">${added.length?'新增 '+esc(added.map(label).join('、')):''}
   ${removed.length?'移除 '+esc(removed.map(label).join('、')):''}
-  <br>按当前选题，${runs*before.length} → ${runs*now.length} 通 · 预留 ${cost(before,runs)} → ${cost(now,runs)}</div>`
+  <br>按当前选题，${runs*before.length} → ${runs*now.length} 通 · 预留 ${cost(before)} → ${cost(now)}</div>`
 }
 
 export function versionOrder(){

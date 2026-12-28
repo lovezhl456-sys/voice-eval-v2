@@ -20,6 +20,7 @@ node tests/answers/report-insights.mjs
 node tests/insight/metrics.mjs
 node tests/insight/scope/selection.mjs
 node tests/insight/scope/evidence.mjs
+node tests/planning/state.mjs
 node tests/coverage.mjs
 node tests/trace.mjs
 node tests/listening.mjs
@@ -34,7 +35,7 @@ if command -v python3 >/dev/null 2>&1; then
   (cd label-worker && python3 -B -m unittest discover -s tests)
   (cd answer-worker && python3 -B -m unittest discover -s tests)
 fi
-for file in frontend/src/*.js frontend/src/*/*.js frontend/src/*/*/*.js frontend/src/*/*/*/*.js tests/*.mjs tests/*.cjs tests/insight/*.mjs tests/insight/scope/*.mjs tests/insight/scope/*.cjs tests/validation/*.mjs tests/validation/*.cjs tests/quality/*.mjs tests/quality/*.cjs tests/support/*.cjs tests/support/*.mjs; do
+for file in frontend/src/*.js frontend/src/*/*.js frontend/src/*/*/*.js frontend/src/*/*/*/*.js tests/*.mjs tests/*.cjs tests/planning/*.mjs tests/planning/*.cjs tests/insight/*.mjs tests/insight/scope/*.mjs tests/insight/scope/*.cjs tests/validation/*.mjs tests/validation/*.cjs tests/quality/*.mjs tests/quality/*.cjs tests/support/*.cjs tests/support/*.mjs; do
   node --check "$file"
 done
 node tests/package.mjs

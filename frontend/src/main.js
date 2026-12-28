@@ -151,6 +151,11 @@ async function route(){
   }
   if(app.revision!==rev)return
   main.dataset.route=path;main.inert=false;restoreRow(main)
+  if(path==='new'&&app.focusPlan){
+   app.focusPlan=false
+   const control=$('main a[href="#library"]')||$('#selectionTitle')||$('[data-act=retry]')
+   control?.focus({preventScroll:true});control?.scrollIntoView({block:'nearest'})
+  }
   schedule(path,id,rev)
  }catch(error){
   if(app.revision===rev)main.innerHTML=empty('暂时无法打开页面',error.message,button('retry','重试','repeat')+link('home','回到工作台'))

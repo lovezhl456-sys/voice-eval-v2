@@ -56,3 +56,7 @@ node tests/regression.mjs
 node tests/regression-ui.cjs
 node tests/trends.mjs
 node tests/trend-ui.cjs
+node tests/planning/editor.cjs
+node tests/planning/paging.cjs
+node tests/planning/restrictions.cjs
+node tests/planning/submit.cjs

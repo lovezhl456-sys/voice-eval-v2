@@ -1,4 +1,5 @@
-import {actions,app,api,dialog,modal,esc,go,reset,draft,toast,chip} from '../ui.js'
+import {loadDraft,confirmReplacement} from '../planning/handoff.js'
+import {actions,app,api,dialog,modal,esc,go,toast,chip} from '../ui.js'
 import {pcmFile} from '../shared/sound.js'
 import {download} from '../shared/export.js'
 import {columns,keyOf,parseManifest} from './manifest.js'
@@ -216,8 +217,8 @@ export function openBatch(){
  use.onclick=()=>{
   const ids=selected()
   if(!ids.length||working)return
-  if((draft.samples.length||draft.targets.length||draft.title)&&!window.confirm('使用本次导入的用例另建评测，替换原评测草稿？'))return
-  reset({samples:ids});modal.close();go('new')
+  if(!confirmReplacement('使用本次导入的 '+ids.length+' 题另建评测，重新选择版本？'))return
+  loadDraft({samples:ids},'批量导入');modal.close();go('new')
   toast('已带入 '+ids.length+' 题，请选择被测系统')
  }
  summary()
