@@ -1,6 +1,12 @@
 import {execFileSync} from 'node:child_process'
-import {readdirSync} from 'node:fs'
+import {readdirSync,readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+
+// 发布时同时核对项目版本和两个可见入口，运行时另由浏览器对照实际健康接口。
+const version=readFileSync('backend/pom.xml','utf8').match(/<artifactId>voice-eval<\/artifactId>\s*<version>([^<]+)<\/version>/)?.[1]
+assert.ok(version,'项目版本缺失')
+const page=readFileSync('frontend/index.html','utf8')
+assert.deepEqual([...page.matchAll(/>V([\d.]+)</g)].map(m=>m[1]),[version,version],'侧栏与构建版本不一致')
 
 // 只读取一次运行包目录。按与 Maven 相同的资源类型核对，新增模块无需再手填清单。
 const listing=execFileSync('jar',['tf','backend/target/voice-eval.jar'],{encoding:'utf8'})

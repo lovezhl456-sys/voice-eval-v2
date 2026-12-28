@@ -24,6 +24,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequestMapping("/api")
 public class WorkbenchApi {
+    // 可执行包以 Maven 写入的版本为准，直接从源码运行时显式标为开发环境。
+    private static final String VERSION = Objects.requireNonNullElse(
+            WorkbenchApi.class.getPackage().getImplementationVersion(), "dev");
     private final Library library;
     private final Suites suites;
     private final Targets targets;
@@ -49,7 +52,7 @@ public class WorkbenchApi {
     }
 
     @GetMapping("/health") public Object health(){
-        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version","9.18.0");
+        return Map.of("status",db.queryForObject("SELECT 1",Integer.class)==1?"ok":"error","version",VERSION);
     }
 
     private record AudioRefs(List<String> clips,int durationMs) {}

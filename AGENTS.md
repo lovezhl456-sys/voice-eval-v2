@@ -131,3 +131,4 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 - `frontend/src/planning/draft-store.js` 管理当前标签页的草稿、名称来源、单次撤销和暂选。`editor.js` 只处理暂选与应用，`selection-change.js` 按用例标识比较顺序。`catalog.js` 供计划、暂选及方案核对共用。新入口经 `handoff.js` 在核对后交接，禁止在用例库里直接写已确认题单、选择版本或解除原投递限制。
 - `preflight.js` 只发送 `planInput` 允许的字段。提交前对照原始响应和当前草稿版本。签名、预算、授权和提交编号只留在本次确认过程。测试入口见[换题与恢复验证](CONTRIBUTING.md#v919-换题与恢复)。
 - 本机迭代保留最近一次可用回滚备份。先校验新冷备、配套运行包、配置、当前服务与原数据，确认无运行依赖后清理前置备份、失效旧包和本轮临时产物。保留历史原件、验收证据和共享依赖。
+- 版本以 `backend/pom.xml` 为准，页面两处版本与项目保持一致。`/api/health` 从可执行包读取 `Implementation-Version`，不得另写固定版本。`tests/package.mjs` 核对项目和页面，`tests/browser.cjs` 通过真实入口核对服务与页面。
