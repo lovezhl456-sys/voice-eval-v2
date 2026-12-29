@@ -17,8 +17,12 @@ public class Timeline {
     private int measuredLevel;
     private volatile String error;
     private final Consumer<String> beforeMedia;
+    public final MediaObserver observer;
     public Timeline(){this(message->{});}
-    public Timeline(Consumer<String> beforeMedia){this.beforeMedia=beforeMedia;}
+    public Timeline(Consumer<String> beforeMedia){this(beforeMedia,null);}
+    public Timeline(Consumer<String> beforeMedia,MediaObserver observer){
+        this.beforeMedia=beforeMedia;this.observer=observer;
+    }
     // 通话前的进度不推进媒体时钟，也不写入收发音轨。
     public void preparing(String message){beforeMedia.accept(message);}
     public void at(int ms) { if(measuredFrame!=null)measuredFrame=null;at=ms;trace.media(ms); }

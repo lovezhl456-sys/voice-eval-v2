@@ -8,7 +8,7 @@ import java.util.List;
  * 仅保存各代整数和有界的清除记录。零值样点与非零样点有相同的队列归属。
  */
 public final class PlayoutMeter {
-    public enum Transport { STREAM, FISH }
+    public enum Transport { STREAM, FISH, QUEUE }
     public enum Removal { CANCEL, REPLACE, BUFFER_CLEAR }
     public record Balance(long enqueued,long written,long cleared,long pending,long inFlight) {}
     public record Reply(Integer turn,int generation,Integer startMs,Integer endMs,Integer cancelMs,boolean ended,boolean cancelled,Balance samples) {}
@@ -112,6 +112,15 @@ public final class PlayoutMeter {
         else omittedRemovals++;
     }
 
+    // 仅受控实验在队列锁内读取当前数值。读取不排空、不冻结，也不复制代次清单。
+    public Balance current(){
+        long entered=0,written=0,cleared=0,left=0,flight=0;
+        for(Part p:parts)if(p!=null){
+            entered+=p.enqueued;written+=p.written;cleared+=p.cleared;left+=p.pending;flight+=p.inFlight;
+        }
+        return new Balance(entered,written,cleared,left,flight);
+    }
+    public long padding(){return padding;}
     public void seal(int endMs,String cause,boolean busy){
         if(frozen())return;
         var replies=new ArrayList<Reply>();
@@ -126,7 +135,7 @@ public final class PlayoutMeter {
             all.inFlight+=p.inFlight;
             if(i>0)replies.add(new Reply(p.turn,i,p.start,p.end,p.cancel,p.ended,p.cancelled,p.balance()));
         }
-        frozen=new Snapshot(1,transport,24000,Audio.RATE,Audio.SAMPLES,endMs,cause,busy,packets,
+        frozen=new Snapshot(1,transport,transport==Transport.QUEUE?Audio.RATE:24000,Audio.RATE,Audio.SAMPLES,endMs,cause,busy,packets,
                 sourceSamples,rejectedSamples,invalidPackets,filteredPackets,padding,all.balance(),
                 List.copyOf(replies),parts[0].balance(),anonymousEnd,anonymousEvents,List.copyOf(removals),omittedRemovals);
     }

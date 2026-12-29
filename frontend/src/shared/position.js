@@ -7,6 +7,8 @@ const container=el=>el.closest('.table-wrap,.ix-table,.ix-case')
 let departing
 function sourceFor(from){
  if(from.startsWith('#insight/'))return '返回评测分析'
+ if(from.startsWith('#trace/'))return '返回原时间轴'
+ if(from.startsWith('#validation/media/'))return '返回实验记录'
  if(from.startsWith('#report/'))return '返回报告明细'
  if(/^#compare(?:[/?]|$)/.test(from))return '返回对比明细'
  if(/^#calls(?:\/batch\/|\?|$)/.test(from))return '返回通话列表'
@@ -14,7 +16,10 @@ function sourceFor(from){
 function rememberSource(anchor){
  const from=location.hash,to=anchor?.getAttribute('href')
  departing=null
- if(!to||from===to||!/^#(?:trace|calls)\/(?!batch\/)/.test(to))return
+ if(!to||from===to)return
+ const media=/^#validation\/media\/(?:run|call)~/.test(to)
+ if(!media&&!/^#(?:trace|calls)\/(?!batch\/)/.test(to))return
+ if(!media&&from.startsWith('#trace/'))return
  const name=sourceFor(from)
  if(name){
   departing={from,to,name,steps:1,queue:history.state?.callQueue}

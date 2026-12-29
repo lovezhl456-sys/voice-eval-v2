@@ -4,6 +4,7 @@ import cn.voicelab.answers.AnswerTasks;
 import cn.voicelab.answers.inspection.InspectionTasks;
 import cn.voicelab.audio.*;
 import cn.voicelab.lab.LabQueue;
+import cn.voicelab.replay.store.MediaWorker;
 import cn.voicelab.labeling.LabelRunner;
 import cn.voicelab.common.*;
 import cn.voicelab.evaluation.*;
@@ -38,10 +39,12 @@ public class Dispatcher {
     private final LabelRunner labeling;
     private final AnswerTasks answers;
     private final InspectionTasks inspections;
+    private final MediaWorker media;
     private volatile boolean closing;
 
     public Dispatcher(JdbcTemplate db,TransactionTemplate tx,Library library,Targets targets,AudioStore audio,
-                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission,LabelRunner labeling,AnswerTasks answers,InspectionTasks inspections){
+                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission,LabelRunner labeling,AnswerTasks answers,InspectionTasks inspections,MediaWorker media){
+        this.media=media;
         this.inspections=inspections;
         this.answers=answers;
         this.labeling=labeling;
@@ -91,6 +94,9 @@ public class Dispatcher {
             });
             if(id!=null) execute(id,c);
             else if(!closing){
+                if(media.dispatch(()->closing,()->{
+                    try{return !c.isValid(1);}catch(SQLException ex){return true;}
+                }))return true;
                 if(labeling.dispatch(()->closing))return true;
                 BooleanSupplier stop=()->{
                     if(closing)return true;

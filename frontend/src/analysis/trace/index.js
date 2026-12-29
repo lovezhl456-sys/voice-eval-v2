@@ -105,6 +105,12 @@ function bindEvents(root,c,points,begin,initial,speed){
 }
 
 export async function trace(id,section,rev){
+ if(/^mr-[a-f0-9]{32}$/.test(id)){
+  if(!app.admin){main.innerHTML=empty('需要管理权限','请先核对本机管理授权。');return}
+  const screen=await import('../../replay/index.js')
+  if(app.revision===rev)await screen.single(id.slice(3),section,rev)
+  return
+ }
  if(!/^[\w-]{1,64}$/.test(id||'')){
   main.innerHTML=empty('从一通录音开始','在通话记录或报告里选择时间轴。',link('calls','选择通话'))
   return
@@ -127,6 +133,21 @@ export async function trace(id,section,rev){
  release=()=>player.destroy()
  bindCapture(root,c,player)
  bindIssue(root,c,num,player,current)
+ if(app.admin&&!['DEMO','LIVE'].includes(c.source)){
+  const open=document.createElement('a')
+  open.className='btn secondary';open.textContent='重放与回归';open.id='traceReplay'
+  const update=()=>{
+   const turn=current()?.turn||num
+   const ms=Math.max(0,Math.floor(player.position()))
+   const args=new URLSearchParams({vs:query.get('vs')||'B',turn,ms})
+   open.href='#validation/media/call~'+c.id+'?'+args
+  }
+  update()
+  open.addEventListener('pointerdown',update)
+  open.addEventListener('focus',update)
+  open.addEventListener('click',update)
+  main.querySelector('.title .buttons')?.append(open)
+ }
  attachTelephone(root,c)
  if(answer)texts(c,root,alive,player)
  peerTools(c,root,alive,player)

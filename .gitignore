@@ -124,3 +124,12 @@ target/
 .runtime/
 *.cnf
 *.env
+
+# 仅保留媒体实验的管理接口与自动化测试源码，运行数据仍不纳入版本管理。
+!/backend/src/main/java/cn/voicelab/web/media/
+/backend/src/main/java/cn/voicelab/web/media/*
+!/backend/src/main/java/cn/voicelab/web/media/*.java
+!/tests/media/
+/tests/media/*
+!/tests/media/*.mjs
+!/tests/media/*.cjs

@@ -149,3 +149,8 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 - `systems/StreamReplies` 和 `RealtimeReplies` 处理各自的消息、撤回和活动状态，`Downlink` 处理媒体，`audio/PlayoutMeter` 只计整数。保持入队、取帧、实际写轨和最终封存之间的边界。禁止逐帧记录、请求、同步写库或无限累积。
 - 仅固定直连回放启用。新版本沿用 `TraceLog` 的可选摘要，保留原投递、原轨、局部代次和证据缺口。旧报告不回填，盲评不返回。报告和时间轴只依赖 `analysis/playout` 的只读投影，导出按白名单构造。
 - 维护[计量口径](docs/playout.md)和[自动验证](CONTRIBUTING.md#v922-采集与播放)。更改截止判断或接入同步时，核对 A 至 D 的样点、边界并发及实际源端收帧。
+
+## 受控合成媒体实验
+
+- [媒体事件重放](docs/media-replay.md)用 `replay/model` 定义信号和变换，`replay/engine` 驱动公共媒体路径，`replay/loop` 管本机协议源，`replay/compare` 管核对，`replay/store` 管不可变修订和任务。调度从 jobs 调入，正式原投递的读取限 web 层。不能让媒体或适配层读取报告、写数据库或引用工作台组件。
+- 复用 [验证入口](CONTRIBUTING.md#媒体重放与回归) 和独立参考轨。检查未编号、混帧、同帧取消、队列取整、封存前后、跨时钟和未完成分母。仅在隔离合成实例做异常及恢复测试。

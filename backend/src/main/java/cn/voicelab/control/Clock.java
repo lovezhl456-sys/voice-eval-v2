@@ -7,7 +7,7 @@ import java.util.concurrent.CancellationException;
 import cn.voicelab.common.Problem;
 
 /** 每通独立计时。从第一拍起按单调时钟等待，保持原媒体坐标和迟到统计。 */
-public final class Clock implements AutoCloseable {
+public final class Clock implements MediaClock {
     private static final boolean MAC=System.getProperty("os.name","").startsWith("Mac");
     private final Selector timer;
     private long started;

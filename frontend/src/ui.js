@@ -94,6 +94,12 @@ export async function exampleAudio(hash,signal){
  if(!response.ok)throw new Error('实录声道不可用，请核对清单、挂载和管理权限')
  return response.blob()
 }
+export async function mediaAudio(id,channel,signal){
+ if(!/^[0-9a-f]{32}$/.test(id)||!['caller','assistant','mixed'].includes(channel))throw new Error('合成轨道无效')
+ const res=await fetch('./api/media/runs/'+id+'/track?channel='+channel,{signal,cache:'no-store',headers:admin?{'X-Voice-Admin':admin}:{}})
+ if(!res.ok)throw new Error((await res.json()).message||'未找到已保存的原轨')
+ return res.blob()
+}
 export async function apiFile(path,name){
  const headers={'X-Voice-Token':app.csrf}
  if(admin)headers['X-Voice-Admin']=admin

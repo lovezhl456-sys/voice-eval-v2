@@ -126,3 +126,10 @@
 
 ### V9.22.1 损坏摘要
 `node tests/playout/damaged.mjs` 在 `deploy/verify.sh` 执行。逐项核对清除触发者、受影响回答、真实零帧、异常中断前缀与非整帧截止。浏览器回归须在隔离实例分别改变报告或单通的响应副本，核对有效字段、定位按钮、原轨与实际下载，最后撤去模拟再读。
+
+### 媒体重放与回归
+
+- 参见[工程验证使用说明](docs/media-replay.md)。开发和集成仅在专用、空白的合成库操作。测试不需要评审模型或外部接入。
+- `./deploy/verify.sh` 运行 [Java 确定性、协议、边界与恢复用例](backend/src/test/java/cn/voicelab/replay)，并用 [模块检查](tests/media/modules.mjs) 验证 ES 模块解析和异常菜单覆盖。重复执行保留在 `backend/target/media-repeat.jsonl`，过程依据在 `backend/target/replay-evidence`。
+- `sh deploy/integration.sh` 在已有隔离实例验证[工作台和命令](tests/media)的任务、首差、重试与桌面操作。使用 TEST_URL 指定隔离实例，NODE_PATH 指向已安装 Playwright 的依赖位置。自定义浏览器使用 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH。可指定 MEDIA_OUTPUT 留存本地测试材料。不要把测试连接指向日常服务。
+- 按[命令说明](docs/media-replay.md#回归入口)运行已有集合。程序键、规则、输入应分别核对。负对照通过复制源码在隔离区构建，禁止提交故障分支到产品代码。

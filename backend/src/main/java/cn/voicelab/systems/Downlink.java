@@ -26,10 +26,16 @@ final class Downlink {
             if(meter!=null)meter.invalid();
             throw error;
         }
-        short[] samples=Audio.convert(source,24000,16000);
+        enqueue(source.length,Audio.convert(source,24000,16000),reply,trace);
+    }
+    // 仅有归一化样点时跳过协议解码和换算，复用同一容量、归属、取帧及清除逻辑。
+    synchronized void normalized(short[] samples,String reply,ResponseTrace trace){
+        enqueue(samples.length,samples,reply,trace);
+    }
+    private void enqueue(int sourceSize,short[] samples,String reply,ResponseTrace trace){
         boolean fits=size+samples.length<=16000*36;
         var owner=trace==null||!fits||samples.length==0?null:trace.audio(reply);
-        if(meter!=null)meter.decoded(source.length,samples.length,fits,number(owner));
+        if(meter!=null)meter.decoded(sourceSize,samples.length,fits,number(owner));
         require(fits,"实时下行积压超过限制");
         if(samples.length>0){
             frames.add(new Chunk(reply,samples,owner));
@@ -62,12 +68,14 @@ final class Downlink {
             int n=Math.min(y.length-i,chunk.length-offset);
             System.arraycopy(chunk,offset,y,i,n);
             if(meter!=null)meter.take(number(owner),n);
+            if(log.observer!=null)log.observer.portion(number(owner),n);
             size-=n; i+=n; offset+=n;
             if(offset==chunk.length){frames.remove();offset=0;}
         }
         // 一个 20 ms 帧若拼接了两代声音，无法判明是哪一代起声。
         if(mixed==null)log.playout(owner,y);
         else log.mixedPlayout(mixed,y);
+        if(log.observer!=null)log.observer.taken(y);
         return y;
     }
 }

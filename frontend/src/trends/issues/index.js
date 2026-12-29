@@ -111,6 +111,13 @@ export async function issues(id,section,rev){
   const scope=resolveScope(data,job,windowed,section)
   if(saved)Object.assign(state,{tab:'cards',cards:[saved],text:'',family:'',symptom:'',page:0})
   main.innerHTML=deskView(data,scope,state)
+  if(app.admin&&section?.startsWith('media?')){
+   const point=new URLSearchParams(section.split('?')[1])
+   const id=point.get('take'),frame=Number(point.get('frame'))
+   if(/^[0-9a-f]{32}$/.test(id||'')&&Number.isInteger(frame)&&frame>=0&&frame<3000)
+    main.insertAdjacentHTML('afterbegin','<p class="mr-note">来自合成实验 · 帧 '+frame+'，'+frame*20+' ms。请核对原问题后再保存处置，实验不改变正式结论。 '+
+     link('validation/media/run~'+id+'?frame='+frame,'返回差异点',null,'text')+'</p>')
+  }
   const root=main.querySelector('.issueDesk')
   if(!data.runs.length)return
 

@@ -21,6 +21,7 @@ final class Realtime implements Session,WebSocket.Listener {
     private final CompletableFuture<Void> created=new CompletableFuture<>(), ready=new CompletableFuture<>();
     private final CompletableFuture<Void> ended=new CompletableFuture<>();
     private final StringBuilder incoming = new StringBuilder();
+    private int fragments;
     private volatile boolean closed;
     private WebSocket socket;
     private final AtomicInteger pending=new AtomicInteger();
@@ -62,9 +63,12 @@ final class Realtime implements Session,WebSocket.Listener {
     private void send(Object body) {
         if(pending.incrementAndGet()>50) throw new Problem("上行发送积压超过一秒");
         String msg=Json.write(body);
+        boolean audio=log.observer!=null&&body instanceof Map<?,?> map&&"input_audio_buffer.append".equals(map.get("type"));
         chain=chain.thenCompose(s->s.sendText(msg,true)).whenComplete((s,e)->{
             pending.decrementAndGet(); if(e!=null)evidence.failOnce("实时上行断开");
+            else if(audio)log.observer.sent();
         });
+        if(audio)log.observer.queued();
     }
 
     private boolean captured(){return log.trace.playout()!=null&&log.trace.playout().frozen();}
@@ -73,7 +77,8 @@ final class Realtime implements Session,WebSocket.Listener {
         try {
             require(incoming.length()+data.length()<=1024*1024,"实时消息过大");
             incoming.append(data);
-            if(last) {handle(incoming.toString()); incoming.setLength(0);}
+            if(log.observer!=null)fragments++;
+            if(last) {handle(incoming.toString()); incoming.setLength(0);fragments=0;}
         }catch(Exception e){ evidence.failOnce("实时服务返回了无效的音频或事件"); }
         ws.request(1);
         return null;
@@ -89,7 +94,14 @@ final class Realtime implements Session,WebSocket.Listener {
                 else ready.completeExceptionally(new Problem("实时服务策略不一致"));
             }
             case "error" -> fail(evidence.modelFailure(e));
-            default -> replies.accept(e);
+            default -> {
+                if(log.observer==null)replies.accept(e);
+                else{
+                    boolean accepted=false;
+                    try{replies.accept(e);accepted=true;}
+                    finally{log.observer.message(e,fragments,accepted);}
+                }
+            }
         }
     }
     @Override public synchronized short[] tick(short[] pcm) {

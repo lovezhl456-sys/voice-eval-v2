@@ -1,4 +1,4 @@
-import {button,esc,link} from '../../ui.js'
+import {app,button,esc,link} from '../../ui.js'
 import {download} from '../../shared/export.js'
 import {causeText,duration,playout,replyText} from './evidence.js'
 
@@ -27,7 +27,8 @@ export function evidenceBar(report,list,filter){
 export function audioLink(r,t){
  if(r.scope!=='FIXED'||!t?.result)return ''
  const e=playout(t.result)
- if(!e.version&&!e.cause)return ''
+ const replay=app?.admin?link('validation/media/call~'+t.id+'?vs='+(r.candidate||'B'),'重放与回归',null,'text po-replay'):''
+ if(!e.version&&!e.cause)return replay
  const pending=e.total?.pending
  const text=pending==null?'待播未知':pending?'待播 '+duration(pending):e.total.cleared?'清除 '+duration(e.total.cleared):'待播 0 ms'
  const hint=e.cause==='LIMIT'?'达到上限':e.response==='CANCELLED'?'回答取消':''
@@ -36,7 +37,7 @@ export function audioLink(r,t){
  if(e.endMs>0)query.set('ms',String(Math.max(0,e.endMs-1200)))
  const gap=e.version&&e.gaps.length?' · 证据有缺口':''
  return '<small class="po-cell" title="'+esc([causeText(e),replyText(e),...e.gaps].join(' · '))+'">'+
-  (detail?'<span>'+detail+'</span>':'')+link('trace/'+t.id+'/1?'+query,text+gap,null,'text po-jump'+(pending?' po-warn':''))+'</small>'
+  (detail?'<span>'+detail+'</span>':'')+link('trace/'+t.id+'/1?'+query,text+gap,null,'text po-jump'+(pending?' po-warn':''))+replay+'</small>'
 }
 export function exportPlayout(report,list){
  const identity=new Map()

@@ -118,7 +118,7 @@ public class Playback {
         require(spec.instruction().isBlank()&&spec.expected().isBlank(),"本机识别不使用指令或回答短语，请选择无指令的原话识别题");
     }
 
-    private int drive(Clock clock,Session session,Sample sample,List<short[]> clips,Track in,Track out,
+    static int drive(MediaClock clock,Session session,Sample sample,List<short[]> clips,Track in,Track out,
                       Measurements metric,Timeline log,BooleanSupplier stopped,boolean remote) throws java.io.IOException {
         var meter=log.trace.playout();
         // 只对计量的会话与其协议回调共用监视器。其他接入不持有对端锁。
@@ -131,7 +131,10 @@ public class Playback {
         for(int ms=0;ms<limit;ms+=FRAME_MS){
             clock.tick(ms);
             if(meter==null)log.at(ms);
-            else synchronized(session){log.at(ms);}
+            else synchronized(session){
+                log.at(ms);
+                if(log.observer!=null)log.observer.begin(ms);
+            }
             if(ms%500==0){
                 Runtime jvm=Runtime.getRuntime();
                 long heap=(jvm.totalMemory()-jvm.freeMemory())/1048576;
@@ -163,6 +166,7 @@ public class Playback {
             synchronized(boundary){
                 out.append(y);
                 if(meter!=null)meter.written(y.length);
+                if(log.observer!=null)log.observer.committed(y.length);
                 log.check();
                 if(ended<0 || index+1<clips.size())continue;
                 String cause=null;

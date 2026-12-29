@@ -18,6 +18,11 @@ import {detailTable} from './table.js'
 let insights,source,loading=false,unavailable=''
 let report,filter='all',recognition=new Map(),textOnly=false
 export async function loadReport(id,initial,rev,refresh=false){
+ if(/^mr-[a-f0-9]{32}$/.test(id)){
+  const screen=await import('../../replay/report.js')
+  if(app.revision===rev)await screen.mediaReport(id.slice(3),rev)
+  return
+ }
  const choice=new URLSearchParams(location.hash.split('?')[1]).get('vs')||'B'
  const r=await api('jobs/'+encodeURIComponent(id)+'?candidate='+encodeURIComponent(choice))
  if(app.revision!==rev)return

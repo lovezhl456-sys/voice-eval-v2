@@ -58,7 +58,10 @@ final class StreamSession implements Session {
             while(true){
                 String data=outbound.take();
                 // 空串只唤醒等待者。正常采集的最后一拍也要先交给原写线程。
-                if(!data.isEmpty())write(tx,data);
+                if(!data.isEmpty()){
+                    write(tx,data);
+                    if(log.observer!=null)log.observer.sent();
+                }
                 String end=terminal;
                 if(end!=null&&outbound.isEmpty()){
                     write(tx,end);
@@ -115,7 +118,14 @@ final class StreamSession implements Session {
                 return;
             }
             case "error" -> throw new Problem("被测服务报告错误");
-            default -> replies.accept(event);
+            default -> {
+                if(log.observer==null)replies.accept(event);
+                else{
+                    boolean accepted=false;
+                    try{replies.accept(event);accepted=true;}
+                    finally{log.observer.message(event,1,accepted);}
+                }
+            }
         }
     }
 
@@ -123,6 +133,7 @@ final class StreamSession implements Session {
         log.check();
         String audio=Base64.getEncoder().encodeToString(Audio.raw(Audio.convert(pcm,16000,24000)));
         require(outbound.offer(Json.write(Map.of("type","input.audio","index",index++,"pcm",audio))),"流式上行积压");
+        if(log.observer!=null)log.observer.queued();
         synchronized(this){return replies.frame();}
     }
     @Override public synchronized boolean busy(){return replies.busy();}

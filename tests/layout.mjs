@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 
 const root=resolve('backend/src/main/java/cn/voicelab')
 const graph=new Map()
-const layers={common:0,audio:1,library:2,labeling:3,control:2,systems:3,phone:4,evaluation:5,answers:5,lab:5,jobs:6,migration:3,reports:7,regression:8,web:9}
+const layers={common:0,audio:1,library:2,labeling:3,control:2,systems:3,phone:4,evaluation:5,answers:5,lab:5,replay:5.5,jobs:6,migration:3,reports:7,regression:8,web:9}
 const files=readdirSync(root,{recursive:true}).filter(x=>x.endsWith('.java'))
 for(const file of files){
  const mod=file.split('/')[0]
