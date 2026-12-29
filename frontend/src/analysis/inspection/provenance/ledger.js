@@ -36,7 +36,7 @@ export function exportProof(ctx,range){
   calls:(metric.paired?e.cell.item.cells:[e.cell]).map(c=>record(c,e.turn))}))
  download('本机核对依据-'+metric.key,{scope:scopeFor(ctx),report:facts(ctx.view),baseline:ctx.prior?facts(ctx.prior):null,
   initial:metric.retry?facts(ctx.first):undefined,
-  filters:{state:ctx.filters.state,side:ctx.filters.side,group:ctx.filters.group,localSearch:!!ctx.filters.q},
+  filters:{state:ctx.filters.state,side:ctx.filters.side,group:ctx.filters.group,reason:ctx.filters.reason||undefined,localSearch:!!ctx.filters.q},
   metric:{distinctInputs:metric.distinct,numeratorUnit:metric.distinct!=null?'组':metric.unit,id:metric.key,title:metric.title,unit:metric.unit,numerator:metric.count,denominator:metric.total,
    excluded:metric.entries.length-metric.total,definition:metric.description,display:metric.display},filtered:rows.length,rows})
 }

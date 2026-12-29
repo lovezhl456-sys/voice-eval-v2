@@ -64,3 +64,9 @@ node tests/planning/purpose/browser.cjs
 node tests/planning/purpose/consent.cjs
 node tests/planning/purpose/sources.cjs
 node tests/planning/purpose/comparison.cjs
+node tests/insight/pairs/pairing.cjs
+node tests/insight/pairs/semantic.cjs
+node tests/insight/pairs/conflicts.cjs
+node tests/insight/pairs/variants.cjs
+node tests/insight/pairs/late.cjs
+node tests/insight/pairs/audio.cjs

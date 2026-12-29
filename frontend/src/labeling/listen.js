@@ -1,17 +1,17 @@
-import {main,$,fail} from '../ui.js'
+import {main,fail} from '../ui.js'
 import {bindWave,loadWave} from '../shared/sound.js'
 
 let release=null
 export function releaseListen(){release?.();release=null}
 
 // 按采样位置播放，短词和判停点不依赖间隔不定的 timeupdate 事件。
-export function connect(doc){
+export function connect(doc,root=main){
  releaseListen()
- const audio=main.querySelector('.playbar audio'),select=main.querySelector('.playbar select')
+ const audio=root.querySelector('.playbar audio'),select=root.querySelector('.playbar select')
  audio.preload='metadata'
  const decoded=new Map(),lifetime=new AbortController()
- const lanes=Array.from(main.querySelectorAll('.soundLane'))
- const status=$('#clipStatus')
+ const lanes=Array.from(root.querySelectorAll('.soundLane'))
+ const status=root.querySelector('#clipStatus')
  let context,source,token=0,frame=0,first=0,last=0,at=0,rate=1,selection=''
  const now=()=>source?Math.min(last,Math.round(first+(context.currentTime-at)*1000*rate)):Math.round(audio.currentTime*1000)
  function progress(){
@@ -38,7 +38,7 @@ export function connect(doc){
   }))
   return decoded.get(track)
  }
- bindWave(main,load).catch(fail)
+ bindWave(root,load).catch(fail)
  async function seek(a,b,track=select.value){
   if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||b>doc.durationMs)throw new Error('请先核对复听区间')
   stop();audio.pause()

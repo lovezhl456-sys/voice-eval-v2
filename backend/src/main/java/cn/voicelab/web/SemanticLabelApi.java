@@ -22,6 +22,8 @@ public class SemanticLabelApi {
     @PostMapping("/start") public Object start(@RequestBody SemanticTasks.Start start){return tasks.start(start);}
     @PostMapping("/states") public Object states(@RequestBody List<String> keys){return tasks.states(keys);}
     @PostMapping("/cancel") public Object cancel(@RequestBody SemanticTasks.Cancel cancel){return tasks.cancel(cancel);}
+    @PostMapping("/linked") public Object linked(@RequestBody SemanticLinks.Reference data){return desk.linked(data);}
+    @PostMapping("/confirm") public Object confirm(@RequestBody SemanticDesk.Confirmation data){return desk.confirm(data);}
     @PostMapping("/publish") public Object publish(@RequestBody SemanticDesk.Approval data){return desk.publish(data);}
     @GetMapping("/history/{key}") public Object history(@PathVariable String key){return desk.history(key);}
 }

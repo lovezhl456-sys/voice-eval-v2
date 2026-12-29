@@ -63,6 +63,16 @@ for(const file of ['evaluate','matching','check','readiness','selections']){
  assert.doesNotMatch(source,/\b(document|window|fetch|sessionStorage|localStorage)\b/,file+' 依赖浏览器状态')
  for(const dep of graph.get(path)||[])assert.ok(!['plan.js','ui.js','planning/preflight.js'].includes(dep.slice(ui.length+1)),file+' 依赖页面或授权入口')
 }
+// 双侧统计与来源判断不依赖页面状态。复听页只允许读取证据、保存复核与核准原题。
+const paired=join(ui,'analysis/inspection/pairs')
+for(const name of readdirSync(paired).filter(f=>f.endsWith('.js'))){
+ const source=readFileSync(join(paired,name),'utf8')
+ assert.doesNotMatch(source,/\b(localStorage|sessionStorage|indexedDB|fetch)\b/,name+' 复听不保留私人原文或引入独立请求')
+ if(['eligibility.js','coverage.js'].includes(name))
+  assert.doesNotMatch(source,/\b(document|window|location|history|api)\b/,name+' 统计依赖页面状态')
+ for(const [,action]of source.matchAll(/\bapi\(['"]([^'"]+)['"]/g))
+  assert.ok(['inspections/pairs','inspections/read','inspections/','labels/semantic/linked','labels/semantic/confirm'].includes(action),name+' 超出复核范围')
+}
 // 与处理器之间只走私有套接字，回答复核仅能使用固定回环网关的本地工作流。
 const start=readFileSync('deploy/start.sh','utf8')
 assert.ok(start.includes('"$VOICE_LABEL_SOCKET" "$VOICE_LABEL_CONFIG" "$$"'),'预标进程须跟随 Java 启动器的 PID')

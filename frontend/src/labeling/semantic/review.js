@@ -49,11 +49,11 @@ function field(k,v,reply){
   <label><span>原话依据</span><input maxlength="80" name="q_${k}" value="${esc(v.quotes?.[k])}" placeholder="同一段中的原文"></label>
   <div class="semHits" data-for="${k}"></div></div>`
 }
-function reviewForm(row){
+function reviewForm(row,bound){
  const s=row.source,a=row.task,locked=active(row),signed=row.versions[0]
  const v=signed?.reference.draft||a?.suggestion?.draft||{}
  const note=signed?'核准人 '+esc(signed.reviewer)+' · 判据 v'+signed.revision:
-  a?.suggestion?'Astra 草稿，需核对意图、对象和所有仍有效的条件。':'可按客户原话手工填写，或在左侧勾选后起草。'
+  a?.suggestion?'Astra 草稿，需核对意图、对象和所有仍有效的条件。':bound?'可对照客户原话手工填写。':'可按客户原话手工填写，或在左侧勾选后起草。'
  return `<form id="semReview" autocomplete="off">
   <h2>语义判据　${chip(status(row),signed?'green':'amber')}</h2><p class="small">${note}</p>
   ${a?`<p class="small">${esc(a.model)} · 第 ${a.attempt} 次 · ${active(row)?'等待回执':dollars(a.nanoUsd)}</p>`:''}
@@ -76,19 +76,19 @@ function reviewForm(row){
 }
 
 export function review(host,row,options){
- const {source:s,task}=row
+ const {source:s,task}=row,bound=!!options.confirm
  host.innerHTML=`<div class="spread semTitle"><div><b>${esc(s.name)}</b><small>　片段 ${s.pin.index+1}</small></div>
-  <div class="buttons">${approved(row)?'<button id="semRun" type="button">去新建评测</button>':''}
+  <div class="buttons">${bound?'<button type="button" data-pair="return">返回本题</button>':`${approved(row)?'<button id="semRun" type="button">去新建评测</button>':''}
   ${task||approved(row)?'<button id="semHistory" type="button">版本与回执</button>':''}
-  <button id="semNext" class="secondary" type="button">下一题</button></div></div>
-  <div class="semColumns">${sourcePane(row)}${reviewForm(row)}</div>`
+  <button id="semNext" class="secondary" type="button">下一题</button>`}</div></div>
+  <div class="semColumns">${sourcePane(row)}${reviewForm(row,bound)}</div>`
  const one=q=>host.querySelector(q)
- const listen=connect({track:s.track,durationMs:s.request.toMs})
+ const listen=connect({track:s.track,durationMs:s.request.toMs},host)
  one('#semStop').onclick=listen.stop
  if(one('#semReply'))one('#semReply').onchange=e=>{if(!options.toggle())e.target.checked=s.reply}
  if(one('#semHistory'))one('#semHistory').onclick=e=>busy(e.currentTarget,()=>historyFor(s.pin.key,options.alive))
  if(one('#semRun'))one('#semRun').onclick=()=>preparePlan(s.linked,s.preview.title)
- one('#semNext').onclick=options.next
+ if(!bound)one('#semNext').onclick=options.next
  host.onclick=e=>{
   const control=e.target.closest('[data-cue]')
   if(!control)return
@@ -124,6 +124,7 @@ export function review(host,row,options){
   }
   const data={pin:s.pin,revision:row.versions[0]?.revision||0,rubric:row.active.revision,attempt:task?.attempt??null,
     draft,reviewer:el('reviewer').value.trim(),heard:el('heard').checked,confirmed:el('confirmed').checked,append:!!el('append')?.checked}
+  if(bound)return options.confirm(data,e.submitter)
   busy(e.submitter,async()=>{
    options.saving(true)
    form.inert=true

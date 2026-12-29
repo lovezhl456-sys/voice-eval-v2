@@ -1,3 +1,4 @@
+import {summary} from '../pairs/entry.js'
 import {btn} from '../format.js'
 import {resolve,clear} from './selection.js'
 import {remember} from './route.js'
@@ -38,6 +39,8 @@ export function controls(ctx){
  if(!host)return
  const r=ctx.range
  if(!r||r.error)return
+ const entry=host.querySelector('#ixPairs')
+ if(entry)entry.innerHTML=summary(ctx.view,r,ctx.filters)
  const blocked=!!r.delta||!r.items.length
  host.querySelector('#ixCount').textContent='当前 '+r.items.length+' '+r.metric.unit+' · 去重后 '+r.samples.length+' 题'+
   (r.last>1?' · 第 '+r.page+' / '+r.last+' 页':'')

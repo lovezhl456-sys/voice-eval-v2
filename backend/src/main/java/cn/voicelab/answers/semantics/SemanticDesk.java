@@ -13,12 +13,13 @@ import static cn.voicelab.common.Problem.require;
 @Service
 public final class SemanticDesk {
     private final SemanticInput input;
+    private final SemanticLinks links;
     private final SemanticRecords records;
     private final LabelCases cases;
     private final InspectionReviews reviews;
     private final TransactionTemplate tx;
-    SemanticDesk(SemanticInput input,SemanticRecords records,LabelCases cases,InspectionReviews reviews,TransactionTemplate tx){
-        this.input=input;this.records=records;this.cases=cases;this.reviews=reviews;this.tx=tx;
+    SemanticDesk(SemanticLinks links,SemanticInput input,SemanticRecords records,LabelCases cases,InspectionReviews reviews,TransactionTemplate tx){
+        this.links=links;this.input=input;this.records=records;this.cases=cases;this.reviews=reviews;this.tx=tx;
     }
     record Row(Source source,Source alternative,SemanticRecords.Attempt task,List<SemanticRecords.Edition> versions,InspectionReviews.Active active){}
     public Object read(List<LabelTasks.Entry> entries){
@@ -41,10 +42,24 @@ public final class SemanticDesk {
     public record Approval(Pin pin,int revision,int rubric,Integer attempt,SemanticRules.Draft draft,String reviewer,
                            boolean heard,boolean confirmed,boolean append){}
     public record Published(String sample,boolean reused,int revision,Integer rubric,boolean duplicate){}
-    public synchronized Published publish(Approval a){
+    public Row linked(SemanticLinks.Reference ref){
+        require(ref!=null&&ref.pin()!=null,"请选择原题对应的语义标注");
+        var source=input.verify(List.of(ref.pin())).getFirst();
+        links.check(ref,source);
+        return new Row(source,null,records.latest(List.of(source)).get(ref.pin().key()),
+                records.versions(ref.pin().key()),reviews.active(ref.sample()));
+    }
+    public record Confirmation(SemanticLinks.Reference reference,Approval approval){}
+    public synchronized Published confirm(Confirmation data){
+        require(data!=null&&data.reference()!=null,"请回到当前题目核对语义依据");
+        return publish(data.approval(),data.reference());
+    }
+    public synchronized Published publish(Approval a){return publish(a,null);}
+    private Published publish(Approval a,SemanticLinks.Reference bound){
         require(a!=null&&a.pin()!=null&&a.heard()&&a.confirmed(),"请复听原声并亲自核准本题");
         String who=Problem.label(a.reviewer(),50,"核准人");
         var x=input.verify(List.of(a.pin())).getFirst();
+        if(bound!=null)links.check(bound,x);
         var checked=SemanticRules.inspect(x,a.draft(),true);
         String key=x.pin().key();
         var d=a.draft();
@@ -58,6 +73,8 @@ public final class SemanticDesk {
             require(a.revision()==records.revision(key),"人工版本已变化，请重新打开当前题目");
             var saved=cases.save(a.pin().id(),new LabelCases.Save(x.request(),x.preview().signature()));
             var sample=saved.sample();
+            if(bound!=null)require(saved.existing()&&bound.sample().equals(sample.id())&&sample.fingerprint().equals(bound.fingerprint()),
+                    "选区已变化，本次核准已撤销，未产生新用例");
             require(x.linked().isEmpty()||sample.id().equals(x.linked()),"保存后不是同一用例，已撤销本次转题");
             Integer rubric=null;
             if(x.reply()){

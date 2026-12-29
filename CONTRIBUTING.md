@@ -111,3 +111,9 @@
 - 从[评测前核对](docs/plan-purpose.md)实查普通选题和原错题交接。核对浅深色、键盘鼠标、仅查看的请求数、费用未知、同数换题、前后导航及新发与历史的区别。真实语料不进入测试夹具。
 - `node tests/planning/purpose/matching.mjs` 是 `verify.sh` 的纯计算回归。覆盖跨批与同批分母、缺证、等量替换、两遍、零重合、反转、纯引用和部分新发。
 - `node tests/planning/purpose/comparison.cjs` 仅在全新隔离库执行。使用本地回声与五段合成提示音，创建一份两路三题的历史报告，核对两批只重合一题、原 B 全部引用及进度迟到。检查摘要、展开、刷新和确认，候选不提交。共享的延迟工具在 `tests/planning/desk.cjs`。`restrictions.cjs` 另核对原 C 第 2 遍和三列补失败的界面读数。已登记在 `deploy/integration.sh`。
+
+## V9.21 双侧复听与人工补证
+
+- `sh deploy/verify.sh` 纳入 `node tests/insight/pairs/coverage.mjs`，核对五题集合、修订失效、重复输入、共享投递、多轮缺失、负面结论及播出完整性。
+- 配置只指向全新隔离库的 `TEST_URL` 后运行 `sh deploy/integration.sh`。`tests/insight/pairs/` 下 `fixture.mjs` 生成合成通话，`workspace.cjs` 约束浏览器请求。`pairing.cjs` 读回五题、失败重试与快照，`semantic.cjs` 验证原题核准和并发，`conflicts.cjs` 验证版本漂移，`variants.cjs` 核对多轮、三列、重复遍次与引用，`late.cjs` 控制请求时序，`audio.cjs` 核对无声、长空白、缺轨与恢复。
+- [操作与统计口径](docs/inspection.md#同题双侧复听与人工补证)按原报告、稳定清单、实际投递与需答轮分别核验。写入测试只能使用独立合成数据。重启同一隔离实例后再读版本、两侧进度、快照和名单，检查没有重发写入或发起额外处理。

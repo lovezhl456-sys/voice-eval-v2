@@ -1,4 +1,5 @@
 // 页码仅决定当前可见的行。导出和复测使用同一份按原顺序筛选的明细。
+import {reasons,reason,supports} from '../pairs/eligibility.js'
 export const pageSize=18
 export const clear=()=>({state:'',q:'',group:'',side:'',page:1})
 export const lane=ctx=>ctx.side==='b'&&ctx.view.job.paired?'b':'a'
@@ -68,10 +69,13 @@ export function resolve(ctx){
  if(f.side&&!sides.includes(f.side))return {error:'所选版本不在当前指标范围内，请重新选择。'}
  if(f.group&&!v.rows.some(r=>r.group===f.group))return {error:'原题型已不可用。'+
   (ctx.expected?'原清单 '+ctx.expected.rows.length+' '+metric.unit+'，现无该题型。':'')+'请核对当前批次。'}
- const items=pick(metric,f),last=Math.max(1,Math.ceil(items.length/pageSize))
+ if(f.reason&&(!supports(metric)||!Object.hasOwn(reasons,f.reason)))return {error:'原原因筛选不适用，请重新核对。'}
+ const unfiltered=pick(metric,f)
+ const items=f.reason?unfiltered.filter(e=>reason(e.cell.item)===f.reason):unfiltered
+ const last=Math.max(1,Math.ceil(items.length/pageSize))
  if(f.page>last&&!ctx.expected)return {error:'原第 '+f.page+' 页已不可用，当前只有 '+last+' 页。请核对原筛选。',repage:true}
  const snapshot=identity(ctx,metric,items)
  const delta=difference(ctx.expected,snapshot)
  const page=Math.min(last,f.page)
- return {metric,items,sides,page,last,snapshot,delta,samples:uniqueSamples(items),rows:items.slice((page-1)*pageSize,page*pageSize)}
+ return {metric,items,unfiltered,sides,page,last,snapshot,delta,samples:uniqueSamples(items),rows:items.slice((page-1)*pageSize,page*pageSize)}
 }

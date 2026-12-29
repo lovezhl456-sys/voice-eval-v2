@@ -57,13 +57,13 @@ export async function loadView(ctx,id,vs,chosen){
  if(!ctx.alive())return
  ctx.view=analyze(job,context,app.samples,history)
  let queue=Promise.resolve()
- ctx.reload=(calls,force,canCommit)=>{
+ ctx.reload=(calls,force,canCommit,kind)=>{
   const refresh=async()=>{
    const ids=calls.map(c=>c.run?.id).filter(Boolean)
    const previous=ctx.prior
    const set=new Set(ids)
    // 同题要点的修订同时影响其他遍次和基线。一个底层录音只请求一次。
-   if(force){
+   if(force&&kind!=='opinion'){
     const samples=new Set(calls.map(c=>c.item.row.sample))
     for(const v of [ctx.view,previous])if(v)for(const c of v.calls)
      if(c.done&&samples.has(c.item.row.sample))set.add(c.run.id)

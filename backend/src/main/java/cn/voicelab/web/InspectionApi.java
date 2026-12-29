@@ -11,12 +11,13 @@ import java.util.List;
 public class InspectionApi {
     private final Access access;
     private final InspectionBoard board;
+    private final PairedEvidence pairs;
     private final InspectionTasks tasks;
     private final InspectionReviews reviews;
     private final InspectionHistory history;
     private final Verification verification;
-    public InspectionApi(Access access,InspectionBoard board,InspectionTasks tasks,InspectionReviews reviews,InspectionHistory history,Verification verification){
-        this.history=history;this.verification=verification;
+    public InspectionApi(PairedEvidence pairs,Access access,InspectionBoard board,InspectionTasks tasks,InspectionReviews reviews,InspectionHistory history,Verification verification){
+        this.pairs=pairs;this.history=history;this.verification=verification;
         this.access=access;this.board=board;this.tasks=tasks;this.reviews=reviews;
     }
     @PostMapping("/snapshot/preview") public Object inspect(@RequestBody Verification.Scope scope,HttpServletRequest http){
@@ -39,6 +40,9 @@ public class InspectionApi {
     }
     @GetMapping("/history") public Object history(@RequestParam(defaultValue="") String job,HttpServletRequest http){
         access.requireAdmin(http);return history.history(job);
+    }
+    @PostMapping("/pairs") public Object pairs(@RequestBody List<String> ids,HttpServletRequest http){
+        access.requireAdmin(http);return pairs.summary(ids);
     }
     @PostMapping("/read") public Object read(@RequestBody InspectionBoard.Batch request,HttpServletRequest http){
         access.requireAdmin(http);return board.read(request);

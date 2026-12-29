@@ -2,6 +2,7 @@ package cn.voicelab.labeling;
 
 import cn.voicelab.common.*;
 import cn.voicelab.library.Library;
+import cn.voicelab.library.Sample;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -96,6 +97,25 @@ public class BatchCases {
             }
         }
         return result;
+    }
+
+    // 列表只用已保存的片段及动作还原语义依据。无转题签名，核准前仍须经完整预览复查。
+    public static Choice recorded(String id,int version,int index,int from,int to,Sample sample,JsonNode doc){
+        var item=doc.path("items").path(index);
+        var spec=sample.spec();
+        var event=Json.parse(spec.rule()).path("labelEvent");
+        String action=event.path("action").asText();
+        int start=event.path("start").asInt(-1),end=event.path("end").asInt(-1);
+        require(ReviewScope.has(item,"timing")&&action.equals(item.path("action").asText())
+                &&Set.of("REPLY","WAIT").contains(action)&&start>=0&&end>=start&&from>=0
+                &&start+from==item.path("endMs").asInt(-1)
+                &&end+from==item.path("WAIT".equals(action)?"untilMs":"endMs").asInt(-1)
+                &&to-from==spec.durationMs()&&spec.clips().size()==1,"选区或原动作与实际用例不同");
+        var r=CaseProposal.existing(version,index,"timing",sample,from,to);
+        var p=new LabelCases.Preview(sample.title(),action,start,end,to-from,r.expected(),r.instruction(),
+                spec.clips().getFirst(),"",Objects.toString(r.waitMode(),""),r.resumeEndMs()==null?null:r.resumeEndMs()-from,
+                r.captureReply(),null);
+        return new Choice(id,version,sample.title(),index,"","",sample.id(),r,p,"");
     }
 
     private Choice choice(LabelTasks.Entry ref,JsonNode doc,int i,Query query,Prior linked){

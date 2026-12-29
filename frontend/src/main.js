@@ -76,13 +76,12 @@ async function originalEntry(rev){
  if(app.revision===rev)await archive(location.hash.slice(1),rev)
 }
 async function route(){
- if(!leaveSemantic())return
+ if(!leaveSemantic()||inspection?.leaveInsight()===false)return
  if(!canLeaveGuide()){history.replaceState(history.state,'','#labels/guide');return}
  const rev=++app.revision
  leaveTrace()
  leaveListening()
  leaveValidation()
- inspection?.leaveInsight()
  releaseListen()
  leaveTiming()
  leaveAnswers()

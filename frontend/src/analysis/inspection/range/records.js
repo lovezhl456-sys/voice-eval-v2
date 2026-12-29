@@ -1,3 +1,4 @@
+import {supports,reasons} from '../pairs/eligibility.js'
 import {pairResult} from '../provenance/retry.js'
 import {trace,source} from '../provenance/ledger.js'
 import {esc,chip} from '../../../ui.js'
@@ -43,6 +44,7 @@ export function download(range,ctx){
      original?.item.first.run?.id,original?.item.second?.run?.id,c.run?.slot,
      ...pairedProof(hasPair?row.first:null,turn),...pairedProof(hasPair?row.second:null,turn)]
  }))
+ if(filters.reason)for(const [i,line]of csv.entries())line.push(i?reasons[filters.reason]:'筛选原报告原因')
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob(['\ufeff'+csv.map(row=>row.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
  a.download='评测分析-'+name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
@@ -73,6 +75,7 @@ export function table(range){
     (value!=null?'<small>'+ms(value)+'</small>':'')+'</td><td>'+esc(reason||opinions||c.official?.change||'—')+history+
     '<small>'+esc([opinions&&reason?opinions:'',note.join(' · '),!reason&&c.official?.reason,c.state?.note].filter(Boolean).join(' · '))+'</small>'+
     (metric.key.startsWith('inputs')?'<small>输入组 '+(c.input||'待核')+'</small>':'')+'</td><td>'+
+    (supports(metric)&&!range.delta?btn('pair:'+c.n,'双侧复听','secondary','ear'):'')+
     (before?.run?.result?metric.retry?timeLink(before,null,1,'首轮时间轴'):btn('prior:'+before.n+'-'+before.k+':1','基线复听','text','ear')+timeLink(before,null,1,'基线时间轴'):'')+
     (peer?.run?.result?callBtn(peer,'核对 A',turn||1)+timeLink(peer,peer.turns.find(t=>t.turn===(turn||1))?.voiceMs,turn||1,'A 时间轴'):'')+(c.run?.result?callBtn(c,peer?'核对 '+c.side:'查证',turn||t?.turn||1)+timeLink(c,t?.voiceMs,turn||t?.turn||1,peer?c.side+' 时间轴':'时间轴'):'暂无录音')+'</td></tr>'
   }).join('')+'</tbody></table></div>'+(visible.length?'':info('当前条件没有匹配项。请调整筛选或点击「清空筛选」，空结果不能导出或复测。'))+
@@ -88,11 +91,12 @@ export function ledger(v,range,filters){
  return '<section class="panel ix-box ix-ledger" id="ixLedger">'+summary(metric.title,metric.description,
   (v.history.attempts?.length?btn('attempts','投递与重试','text'):'')+btn('download','导出当前筛选','secondary','upload')+btn('proof','本机核对 JSON','ghost')+btn('draft','用筛选题建复测草稿','secondary','repeat'))+
   info('原指标 '+metric.display+' · 单位 '+metric.unit+' · 纳入 '+metric.total+' · 排除 '+(metric.entries.length-metric.total)+
-   '。下方筛选仅改变导出和草稿范围。核对文件含本机版本、投递标识及题目指纹。')+
+   '。下方筛选作用于当前清单、导出和草稿，不改原指标。核对文件含本机版本、投递标识及题目指纹。')+
   '<div class="ix-under">'+states.map(([k,t])=>btn('filter:'+k,t,k===filters.state?'selected':'ghost')).join('')+'<output id="ixCount" aria-live="polite"></output></div>'+
   '<div class="ix-fields"><input id="ixSearch" type="search" value="'+esc(filters.q)+'" placeholder="题号、题名、通话编号或本机转写" aria-label="查找题目">'+
   (metric.paired?chip(pairName(v)+' · 成对统计','blue'):sides.length<2?chip(sides[0]+' 版'):
    '<select id="ixSide" aria-label="选择版本">'+option('','全部版本',filters.side)+sides.map(k=>option(k,k+' 版',filters.side)).join('')+'</select>')+
   '<select id="ixGroup" aria-label="选择题型">'+option('','全部题型',filters.group)+[...new Set(v.rows.map(r=>r.group))].map(k=>option(k,groups[k],filters.group)).join('')+'</select>'+btn('reset','清空筛选','ghost')+'</div>'+
-  '<div id="ixTable">'+table(range)+'</div></section>'
+  (supports(metric)?'<div id="ixPairs"></div>':'')+
+  '<div id="ixTable"'+(supports(metric)?' class="pr-rows"':'')+'>'+table(range)+'</div></section>'
 }

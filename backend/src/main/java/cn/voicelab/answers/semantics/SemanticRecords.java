@@ -45,6 +45,20 @@ class SemanticRecords {
         for(var t:attempts(rows.stream().map(x->x.pin().key()).toList(),false))map.put(t.key(),t);
         return map;
     }
+    record Approval(String sample,String fingerprint,int revision,Integer rubric){}
+    Map<String,Approval> approved(List<Source> sources){
+        if(sources.isEmpty())return Map.of();
+        var result=new HashMap<String,Approval>();
+        var keys=sources.stream().map(s->s.pin().key()).toList();
+        db.query("""
+           SELECT source_key,sample_id,fingerprint,revision,rubric_revision FROM vl_semantic_case a
+           WHERE source_key IN (%s) AND NOT EXISTS (SELECT 1 FROM vl_semantic_case b
+             WHERE a.source_key=b.source_key AND b.revision>a.revision)
+           """.formatted(String.join(",",Collections.nCopies(keys.size(),"?"))),rs->{
+            result.put(rs.getString(1),new Approval(rs.getString(2),rs.getString(3),rs.getInt(4),rs.getObject(5,Integer.class)));
+        },keys.toArray());
+        return result;
+    }
     List<Edition> versions(String key){
         return db.query("SELECT * FROM vl_semantic_case WHERE source_key=? ORDER BY revision DESC",SemanticRecords::edition,key);
     }

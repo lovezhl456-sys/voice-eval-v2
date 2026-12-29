@@ -1,0 +1,106 @@
+/* 在评测分析的同一份筛选结果上核对原投递。 */
+.pr-start,.pr-bar,.pr-tags,.pr-reasons,.pr-actions,.pr-clips,.pr-audio,.pr-pages,.pr-current label {
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap
+}
+.pr-start,.pr-bar {justify-content:space-between}
+.pr-start {margin:14px 0 6px;padding:13px 16px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.pr-start small,.pr-dialog small,.pr-note,.pr-math {color:var(--sub);font-size:13px}
+.pr-start strong {margin-right:10px}
+.pr-reasons {margin-top:7px}
+.pr-reasons button,.pr-tags button,.pr-clips button {padding:5px 10px;min-height:30px;font-size:13px}
+.pr-tags button b,.pr-reasons button b {font-variant-numeric:tabular-nums;color:var(--accent)}
+.pr-reasons button[aria-pressed=true],.pr-dialog button[aria-pressed=true] {border-color:var(--accent);background:var(--tint);color:var(--accent)}
+dialog.pr-dialog {width:min(1480px,96vw);padding:0 22px 18px;max-height:96dvh;overscroll-behavior:contain;scroll-padding:64px 0 18px}
+.pr-dialog .dhead {padding:9px 0 8px;margin-bottom:12px;z-index:5}
+.pr-dialog h2 {font-size:19px}
+.pr-dialog button {font-size:13px;min-height:31px;padding:6px 11px}
+.pr-dialog h3 {font-size:17px;line-height:1.55;margin:1px 0}
+.pr-dialog #pairNotice {margin:0 0 10px;background:var(--tint);color:var(--accent);padding:9px 12px;border-radius:8px}
+.pr-dialog #pairNotice.pr-alert,.pr-dialog .pr-alert,.pr-warn {padding:8px 11px;color:var(--amber);background:var(--sand);border-radius:7px;font-size:13px;overflow-wrap:anywhere}
+.pr-nav>div:first-child,.pr-bar>* {min-width:0;overflow-wrap:anywhere}
+.pr-nav>div:first-child {flex:1 1 360px}
+.pr-nav h3 {max-width:100%;text-wrap:pretty}
+.pr-current {font-size:13px;margin:6px 0;line-height:1.6}
+.pr-current select {width:auto}
+.pr-totals {display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:14px 0}
+.pr-dialog .pr-totals button {display:grid;justify-content:start;justify-items:start;gap:3px;padding:11px 16px}
+.pr-totals button b {font:650 24px/1.3 system-ui;font-variant-numeric:tabular-nums;color:var(--accent)}
+.pr-tags {margin-top:7px}
+.pr-math {margin:10px 0;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.pr-math p,.pr-local p,.pr-origin p {margin-top:6px;line-height:1.65;overflow-wrap:anywhere}
+.pr-scroll {max-height:min(43dvh,530px);overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px;scroll-padding:42px 0 8px}
+.pr-scroll th {position:sticky;top:0;background:var(--soft)}
+.pr-scroll th,.pr-scroll td {padding:8px 12px;vertical-align:middle}
+.pr-scroll td small {display:block}
+.pr-scroll tr:focus-within {background:var(--tint)}
+.pr-pages {justify-content:flex-end;margin-top:12px}
+.pr-zero {padding:50px 20px;text-align:center}
+.pr-rule {background:var(--soft);padding:9px 14px;border-radius:10px;font-size:13px}
+.pr-rule>.pr-note {display:inline-block;margin-right:12px}
+.pr-rule .ix-details {margin:6px 0 0;padding:0;border:none}
+.pr-rule .ix-rubric {display:flex;align-items:center;gap:5px 22px;flex-wrap:wrap;margin:5px 0;padding:0;overflow-wrap:anywhere}
+.pr-rule .ix-rubric b {color:var(--accent)}
+.pr-rule .ix-rubric p {margin:0}
+.pr-rule #ixRuleForm {display:grid;gap:9px 14px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;margin-top:8px}
+.pr-rule #ixRuleForm label {margin:0}
+.pr-rule summary,.pr-origin summary,.pr-local summary {color:var(--accent);font-weight:570}
+.pr-columns {display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);margin-top:14px;gap:18px}
+.pr-columns>section {min-width:0}
+.pr-switch {display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.pr-dialog .pr-switch button {display:grid;justify-items:start;justify-content:stretch;text-align:left;min-width:0;gap:4px;overflow-wrap:anywhere;padding:10px 13px}
+.pr-switch button b {font-size:16px}
+.pr-switch small {font-weight:450}
+.pr-switch .chip {margin:0 6px}
+.pr-audio {margin:10px 0;align-items:flex-end}
+.pr-audio audio {flex:1;max-width:100%;height:42px}
+.pr-audio label {display:flex;gap:6px;align-items:center;margin:0;flex-direction:row}
+.pr-audio select {width:auto}
+.pr-points {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0 6px}
+.pr-dialog button.pr-pin {display:grid;gap:3px;min-width:0;justify-items:start;justify-content:stretch;font-weight:500;font-variant-numeric:tabular-nums;padding:9px 7px}
+.pr-pin b {font-size:15px}
+.pr-pin.pr-focus:not(:disabled) b {color:var(--accent)}
+.pr-pin:disabled {opacity:1;color:var(--sub);background:var(--soft)}
+.pr-pin small:last-of-type,.pr-pin span,.pr-dialog .pr-note {font-size:12.5px}
+.pr-pin span {color:var(--sub);min-height:1.4em}
+.pr-note {line-height:1.55}
+.pr-clips,.pr-local,.pr-origin,.pr-warn {margin-top:8px}
+.pr-local,.pr-origin {font-size:13px;border-top:1px solid var(--line);padding:9px 0 0}
+.pr-opinion {border-left:1px solid var(--line);padding-left:16px}
+.pr-opinion form {margin:7px 0 0;display:grid;gap:9px}
+.pr-opinion .ix-fields,.pr-opinion .ix-dim {gap:9px}
+.pr-opinion .ix-fields>* {min-width:0}
+.pr-opinion input,.pr-opinion select,.pr-rule input,.pr-audio select,.pr-current select {padding:6px 8px;font-size:13px;min-width:0}
+.pr-opinion label,.pr-audio label,.pr-rule label {font-size:13px;gap:4px;line-height:1.45}
+.pr-opinion label {margin:0;min-width:0}
+.pr-opinion .ix-pick input {min-width:0;flex:1}
+.pr-opinion .ix-pick button {padding:5px 8px;min-width:max-content;font-size:12px}
+.pr-actions {justify-content:flex-end;padding-top:4px}
+.pr-back {padding:10px 0}
+.pr-dialog .semEvidence {max-height:calc(96dvh - 120px)}
+.pr-dialog .pr-semantic {--sp:14px}
+@media(max-width:1190px){
+ .pr-dialog .pr-pin b {font-size:13px}
+ .pr-opinion .ix-dim {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .pr-columns {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+ .pr-dialog .pr-pin small {font-size:12px}
+}
+.pr-dialog .pr-switch button {white-space:normal;grid-template-columns:minmax(0,1fr)}
+.pr-switch small {width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.pr-dialog .pr-tags button {min-height:28px;padding:4px 9px}
+.pr-dialog .pr-current,.pr-dialog .pr-opinion .pr-note {text-wrap:pretty}
+.pr-dialog .pr-columns {padding-bottom:2px}
+@media(max-height:830px){
+ .pr-dialog .pr-bar h3 {font-size:16px}
+ .pr-dialog .pr-opinion form {gap:7px}
+ .pr-dialog .pr-opinion input,.pr-dialog .pr-opinion select {padding-block:5px}
+ .pr-dialog .pr-switch button {padding:8px 10px;gap:3px}
+ .pr-dialog .pr-scroll {max-height:36dvh}
+ .pr-dialog .pr-totals {margin:9px 0}
+ .pr-dialog .pr-totals button {padding-block:7px}
+}
+.ix .pr-rows td:nth-child(2) {min-width:164px}
+.ix .pr-rows td:nth-child(4) {min-width:138px}
+.ix .pr-rows td:last-child {width:244px;min-width:214px;white-space:normal}
+.ix .pr-rows .secondary {padding:5px 9px;min-height:30px;font-size:13px}
+.ix .pr-scroll th {position:sticky;top:0;z-index:1}
+.pr-dialog .pr-switch small {max-width:100%}

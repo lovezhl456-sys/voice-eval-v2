@@ -21,7 +21,7 @@ export function voice(v,m,filter){
  const visible=v.turns.filter(t=>!filter||filter==='cue'&&t.needsAnswer&&t.usefulMs!=null&&!t.h||filter==='missing'&&t.usefulMs==null&&t.needsAnswer||
     filter==='risk'&&t.tailRisk||filter==='review'&&t.needsAnswer&&(!t.h||t.h.outcome==='UNKNOWN')||filter==='failed'&&t.call.risks.has('error'))
  const missing=v.calls.filter(c=>c.done&&!c.quality)
- return '<section class="panel ix-box">'+summary('实播完整性','原声与实收双轨先核对，再逐轮检查有声区间和等待时长。',btn('local','本机分析','primary','wave')+btn('judge','Astra 复核','secondary','check'))+
+ return '<section class="panel ix-box">'+summary('实播完整性','原声与实收双轨先核对，再逐轮检查有声区间和等待时长。',(v.job.paired?btn('behavior','行为待核 · 双侧复听','secondary','ear'):'')+btn('local','本机分析','primary','wave')+btn('judge','Astra 复核','secondary','check'))+
  '<div class="ix-grid">'+metric(m.verifiable,'已核对双轨')+metric(m.tail,'结尾待核','触及上限或末音靠近录音边缘','amber')+metric(m.gap,'播报内长空白')+metric(m.level,'低音量或削波')+'</div>'+
  '<div class="ix-under">'+ratio(m.text,'只有文字 '+m.text.count)+ratio(m.sound,'只有声音 '+m.sound.count)+ratio(m.boundary,'末音待核 '+m.boundary.count)+ratio(m.local,'已做本机分析 '+m.local.display)+'</div>'+
   info('本机分析只读取已存双轨，不重新发起通话。模型复核仅在确认后发送所选轮次及必要上文的转写。未使用的原题参考、其他通话和音频不发送。')+

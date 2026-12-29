@@ -23,8 +23,12 @@ import {showArchive,archiveActions} from './snapshots.js'
 import {loadView} from './load.js'
 
 const tabs={overview:'评测概览',voice:'实播复核',diagnosis:'异常诊断',verify:'回归验证',calibrate:'抽样校准',records:'明细与导出'}
-let timer
-export function leaveInsight(){clearTimeout(timer)}
+let timer,active
+export function leaveInsight(){
+ if(active?.pairs&&!active.pairs.leave())return false
+ clearTimeout(timer);active=null
+ return true
+}
 function shell(ctx){
  const v=ctx.view,{job,history}=v
  const ids=job.plan.targets.map((_,i)=>String.fromCharCode(65+i)).slice(1)
@@ -133,7 +137,24 @@ function bind(ctx){
      if(m[arg]?.lane)setSide(ctx,m[arg].lane)
      break
     case 'attempts':ctx.metric='attempts';ctx.tab='records';resetRange(ctx);break
-    case 'filter':f.state=arg;f.page=1;if(!ctx.range?.delta)resetRange(ctx);break
+    case 'reason':
+     if(ctx.range?.delta)throw Error('请先核对变化的清单')
+     f.reason=arg;refilter(ctx)
+     ctx.root.querySelector('[data-ix="reason:'+arg+'"]')?.focus({preventScroll:true})
+     return
+    case 'behavior':
+     ctx.tab='records'
+     if(ctx.metric!=='unknown'){
+      ctx.metric='unknown';resetRange(ctx);f.page=1;f.state='hit';f.side='';delete f.reason
+     }
+     break
+    case 'pair':{
+     const range=actionable(ctx),ticket=ctx.intent
+     const {open}=await import('./pairs/session.js')
+     if(ctx.alive()&&ticket===ctx.intent&&range===ctx.range)await open(ctx,range,arg,control)
+     return
+    }
+    case 'filter':delete f.reason;f.state=arg;f.page=1;if(!ctx.range?.delta)resetRange(ctx);break
     case 'reset':resetRange(ctx,true);break
     case 'firstPage':f.page=1;break
     case 'rebase':navigate(ctx,current({...ctx,base:'',prior:null,life:'',change:''}));return
@@ -197,15 +218,16 @@ export async function insight(id,section,rev){
   const column=ctx.m[ctx.metric]?.lane||ctx.filters.side
   if(['A',ctx.view.candidate].includes(column))setSide(ctx,column)
  }
- ctx.update=async(calls,force=true)=>{
+ ctx.update=async(calls,force=true,kind='',valid=()=>true)=>{
   const intent=ctx.intent
-  const canCommit=()=>force||!modal.open&&!ctx.pending&&ctx.intent===intent&&
-   !ctx.root.querySelector('input:focus,select:focus,textarea:focus')
-  const changed=await ctx.reload(calls,force,canCommit)
+  const canCommit=()=>valid()&&(force||!modal.open&&!ctx.pending&&ctx.intent===intent&&
+   !ctx.root.querySelector('input:focus,select:focus,textarea:focus'))
+  const changed=await ctx.reload(calls,force,canCommit,kind)
   if(!ctx.alive())return
   if(changed){
    const anchored=ctx.root.querySelector('#ixPane')?.contains(document.activeElement)
    ctx.m=metrics(ctx.view,ctx.prior,ctx.first)
+   if(kind)return true
    ctx.root.querySelector('#ixCards').innerHTML=cards(ctx.view,ctx.m)
    draw(ctx)
    if(anchored&&!modal.open)restoreRow(main,false)
@@ -214,5 +236,12 @@ export async function insight(id,section,rev){
  }
  main.innerHTML='<div id="ixRoot" class="ix">'+shell(ctx)+'</div>'
  ctx.root=main.querySelector('#ixRoot')
+ active=ctx
+ ctx.redraw=()=>{ctx.root.querySelector('#ixCards').innerHTML=cards(ctx.view,ctx.m);draw(ctx);poll(ctx)}
  bind(ctx);draw(ctx);poll(ctx)
+ const resume=history.state?.pairReview
+ if(resume?.open&&resume.path===location.hash&&ctx.tab==='records'&&ctx.range?.items?.length&&(!ctx.range.delta||resume.pending)){
+  const {open}=await import('./pairs/session.js')
+  if(ctx.alive())await open(ctx,ctx.range,'resume',null)
+ }
 }
