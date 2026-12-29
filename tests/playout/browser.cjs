@@ -23,7 +23,14 @@ async function main(){
  const t=job.rows[0].b
  const {id:panel}=await post('blind',{runs:[t.id],name:'隐藏计量 '+seed})
  assert.ok(!('result' in await get('calls/'+t.id+'?panel='+panel)))
- const w=await desktop({keyboard:true,theme:'dark'})
+ let failFirstRead=true
+ const w=await desktop({keyboard:true,theme:'dark',intercept:(route,path)=>{
+  if(failFirstRead&&path==='api/calls/'+t.id){
+   failFirstRead=false
+   return route.fulfill({status:503,json:{message:'合成详情读取失败'}})
+  }
+  return route.continue()
+ }})
  const {p,q,press,ready}=w
  try{
   await w.report(job.id,'C')
@@ -37,7 +44,15 @@ async function main(){
   assert.ok(!JSON.stringify(data).includes(t.id))
   await w.fit()
   const selector='#details .po-jump[href*="'+t.id+'"]'
-  await press(selector);await ready('.po-panel')
+  await press(selector);await ready('main [data-act=retry]')
+  assert.match(await q('main').innerText(),/合成详情读取失败/)
+  assert.equal(await q('#poDownload').count(),0)
+  await press('main [data-act=retry]');await ready('.po-panel')
+  // 只接收上面这一次故意拒绝的读取及浏览器相应的控制台记录。
+  const errors=w.errors.splice(0)
+  assert.equal(errors.filter(e=>e[0]===503&&e[1].endsWith('/api/calls/'+t.id)).length,1)
+  assert.ok(errors.every(e=>e[0]===503||typeof e==='string'&&e.includes('503 (Service Unavailable)')))
+  await q('.traceReturn').waitFor()
   await press('.po-panel summary');await w.fit()
   assert.match(await q('.po-panel').innerText(),/替换/)
   assert.deepEqual((await w.download('#poDownload')).measurement,col.measurement)
@@ -50,7 +65,7 @@ async function main(){
   assert.equal(await q('.po-panel,.po-report,.po-jump').count(),0)
   assert.doesNotMatch(await q('main').innerText(),/截止待播|写入助手轨|采集与播放|累计入队/)
   w.check()
-  console.log('原 C 投递、清除明细、脱敏下载、键盘切侧、返回范围与盲评隔离通过')
+  console.log('原 C 投递、清除明细、脱敏下载、详情失败重试、键盘切侧、返回范围与盲评隔离通过')
  }finally{await w.close()}
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

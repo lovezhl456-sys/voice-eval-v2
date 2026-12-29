@@ -27,7 +27,7 @@ import {listening,leaveListening} from './analysis/listening/index.js'
 import {calls,blind} from './analysis/hearing.js'
 import {compare} from './analysis/comparison.js'
 import {trends} from './trends/index.js'
-import {rememberRow,restoreRow,followReturn} from './shared/position.js'
+import {rememberRow,restoreRow,followReturn,attachOrigin} from './shared/position.js'
 
 import {navigation} from './shared/navigation.js'
 
@@ -78,6 +78,7 @@ async function originalEntry(rev){
 async function route(){
  if(!leaveSemantic()||inspection?.leaveInsight()===false)return
  if(!canLeaveGuide()){history.replaceState(history.state,'','#labels/guide');return}
+ attachOrigin()
  const rev=++app.revision
  leaveTrace()
  leaveListening()

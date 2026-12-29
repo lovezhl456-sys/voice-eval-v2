@@ -35,11 +35,14 @@ export function rememberRow(event){
   offset:control.getBoundingClientRect().top-box.getBoundingClientRect().top,y:window.scrollY}
  history.replaceState({...history.state,voicePosition:mark},'')
 }
-export function returnPoint(){
+// 目的页的历史条目一建立就保存入口。详情请求可能失败，重试按钮会触发下一次点击。
+export function attachOrigin(){
  if(departing?.to===location.hash){
   history.replaceState({...history.state,voiceOrigin:departing},'')
  }
  departing=null
+}
+export function returnPoint(){
  const origin=history.state?.voiceOrigin
  return origin?.to===location.hash&&sourceFor(origin.from)?origin:null
 }
