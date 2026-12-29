@@ -14,23 +14,21 @@ import static cn.voicelab.common.Problem.require;
 // 兼容工作台公开的 voice-eval/1 有界流式协议。连接、发送及接收均有独立失败边界。
 final class StreamSession implements Session {
     private final Socket socket=new Socket();
-    private final Downlink downlink=new Downlink();
     private final ArrayBlockingQueue<String> outbound=new ArrayBlockingQueue<>(50);
     private final Timeline log;
-    private final Set<String> seen=new HashSet<>();
-    private final StringBuilder text=new StringBuilder();
     private final ExecutorService workers=Executors.newFixedThreadPool(2, r->{
         Thread t=new Thread(r,"voice-stream");t.setDaemon(true);return t;
     });
     private volatile boolean closing;
-    private volatile String active="";
+    private volatile String terminal;
+    private volatile boolean sentFinal;
     private int index;
-    private final ResponseTrace trace;
+    private final StreamReplies replies;
     private final StreamEvidence evidence;
 
     StreamSession(Target t,Timeline log,String instruction){
         this.log=log;
-        trace=new ResponseTrace(log.trace,"stream");
+        replies=new StreamReplies(log);
         evidence=new StreamEvidence(log.trace,t);
         try {
             int port=URI.create(t.config().answer()).getPort();
@@ -59,10 +57,16 @@ final class StreamSession implements Session {
         try{
             while(true){
                 String data=outbound.take();
-                write(tx,data);
-                if(closing && outbound.isEmpty())return;
+                // 空串只唤醒等待者。正常采集的最后一拍也要先交给原写线程。
+                if(!data.isEmpty())write(tx,data);
+                String end=terminal;
+                if(end!=null&&outbound.isEmpty()){
+                    write(tx,end);
+                    sentFinal=true;
+                    return;
+                }
             }
-        }catch(Exception ex){if(!closing)log.fail("无法发送流式录音");}
+        }catch(Exception ex){if(!closing&&!captured())log.fail("无法发送流式录音");}
     }
 
     private void receiveAll(InputStream rx){
@@ -70,7 +74,7 @@ final class StreamSession implements Session {
             while(!closing){
                 try{handle(line(rx));}catch(SocketTimeoutException ex){/* 对端静默期间允许继续等候 */}
             }
-        }catch(Exception ex){if(!closing)log.fail("流式服务中断或返回不合规事件");}
+        }catch(Exception ex){if(!closing&&!captured())log.fail("流式服务中断或返回不合规事件");}
     }
 
     private static void write(OutputStream tx,String data)throws IOException{
@@ -92,9 +96,10 @@ final class StreamSession implements Session {
         throw new IOException("流式包过长");
     }
 
-    private void handle(JsonNode event){
+    private boolean captured(){return log.trace.playout()!=null&&log.trace.playout().frozen();}
+    private synchronized void handle(JsonNode event){
+        if(captured())return;
         String type=event.path("type").asText();
-        String id=event.path("id").asText();
         switch(type){
             case "usage" -> {
                 if(event.path("usd").isNumber()&&event.path("usd").asDouble()>=0)log.add("usage","报告增量 $"+event.path("usd").decimalValue().toPlainString());
@@ -110,32 +115,7 @@ final class StreamSession implements Session {
                 return;
             }
             case "error" -> throw new Problem("被测服务报告错误");
-            case "start" -> {
-                require(id.matches("[a-z0-9_-]{1,80}") && active.isEmpty() && seen.add(id) && seen.size()<=64,
-                        "回复编号重复或顺序异常");
-                trace.start(id);
-                active=id;text.setLength(0);return;
-            }
-        }
-        require(!active.isEmpty() && active.equals(id),"回复编号失配");
-        switch(type){
-            case "text.delta" -> {
-                text.append(event.path("text").asText());
-                require(text.length()<=4000,"回复过长");
-                if(event.path("text").isTextual())trace.text(id,event.path("text").textValue());
-            }
-            case "audio.delta" -> downlink.audio(event.path("pcm").asText(),id,trace);
-            case "release" -> {trace.release(id);log.add("play.release","被测端放行播放");}
-            case "cancel","replace" -> {
-                trace.cancel(id);downlink.clear();active="";
-                log.add("play.clear","被测系统撤回未播声音");
-            }
-            case "done" -> {
-                trace.done(id);
-                if(!text.isEmpty())log.add("answer",text.toString());
-                active="";
-            }
-            default -> throw new Problem("无法识别流式事件");
+            default -> replies.accept(event);
         }
     }
 
@@ -143,18 +123,24 @@ final class StreamSession implements Session {
         log.check();
         String audio=Base64.getEncoder().encodeToString(Audio.raw(Audio.convert(pcm,16000,24000)));
         require(outbound.offer(Json.write(Map.of("type","input.audio","index",index++,"pcm",audio))),"流式上行积压");
-        return downlink.frame(log);
+        synchronized(this){return replies.frame();}
     }
-    @Override public boolean busy(){return !active.isEmpty() || downlink.available();}
+    @Override public synchronized boolean busy(){return replies.busy();}
     private void finish(){
         closing=true;workers.shutdownNow();try{socket.close();}catch(IOException ignored){}
     }
     @Override public void close(){
-        outbound.clear();
+        var meter=log.trace.playout();
+        var last=meter==null?null:meter.snapshot();
+        boolean recorded=last!=null&&!"STOPPED".equals(last.cause())&&!"ERROR".equals(last.cause());
+        if(!recorded)outbound.clear();
         closing=true;
-        outbound.offer(Json.write(Map.of("type",busy()?"stop":"close")));
+        terminal=Json.write(Map.of("type",busy()?"stop":"close"));
+        // 满队列意味着写线程已有工作，不为收尾额外阻塞或另送媒体帧。
+        outbound.offer("");
         workers.shutdown();
         try{workers.awaitTermination(150,TimeUnit.MILLISECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}
         finish();
+        if(recorded&&!sentFinal)log.add("stream.release","收尾时未确认本机完成全部上行写入");
     }
 }

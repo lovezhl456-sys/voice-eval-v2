@@ -70,3 +70,5 @@ node tests/insight/pairs/conflicts.cjs
 node tests/insight/pairs/variants.cjs
 node tests/insight/pairs/late.cjs
 node tests/insight/pairs/audio.cjs
+node tests/playout/protocols.mjs
+node tests/playout/browser.cjs

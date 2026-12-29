@@ -1,6 +1,9 @@
 package cn.voicelab.control;
 
+import cn.voicelab.audio.PlayoutMeter;
+import cn.voicelab.common.Json;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -19,9 +22,10 @@ public final class TraceLog {
     public record PhoneLeg(String side,String codec,SignalTimes signal,MediaTimes media,
                            PacketCounts packets,List<String> flags) {}
     public record Snapshot(int version,String observer,int dropped,int legacyDropped,List<Point> points,
-                           @JsonInclude(JsonInclude.Include.NON_EMPTY) List<PhoneLeg> phone) {
+                           @JsonInclude(JsonInclude.Include.NON_EMPTY) List<PhoneLeg> phone,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) JsonNode playout) {
         public Snapshot(int version,String observer,int dropped,int legacyDropped,List<Point> points){
-            this(version,observer,dropped,legacyDropped,points,null);
+            this(version,observer,dropped,legacyDropped,points,null,null);
         }
     }
     public static final class Generation {
@@ -30,6 +34,7 @@ public final class TraceLog {
         private volatile boolean cancelled;
         private boolean voiceResolved;
         private Generation(Integer turn,int number){this.turn=turn;this.number=number;}
+        public int number(){return number;}
         public boolean cancelled(){return cancelled;}
     }
     public record Request(Generation owner,int span,String stage,String source,long started) {}
@@ -41,6 +46,13 @@ public final class TraceLog {
     private volatile int media=-1;
     private volatile Integer turn;
     private String observer;
+    private PlayoutMeter playout;
+
+    // 仅固定回放的直连适配器启用。电话、自然通话及旧报告沿用原观测范围。
+    public PlayoutMeter playout(){return playout;}
+    public void measurePlayout(PlayoutMeter.Transport transport){
+        if("direct".equals(observer))playout=new PlayoutMeter(transport);
+    }
     private int generation,span,dropped,legacyDropped;
     private boolean sealed,partial;
     private int assignedAt=-1;
@@ -86,10 +98,17 @@ public final class TraceLog {
             if(owner.cancelled)return;
             owner.cancelled=true;
         }
-        add(owner,null,"response","cancel",source,"media",media,System.nanoTime(),null,null,"cancelled");
+        int at=media;
+        response(owner,"cancel",at);
+        add(owner,null,"response","cancel",source,"media",at,System.nanoTime(),null,null,"cancelled");
+    }
+    private void response(Generation owner,String event,int at){
+        if(playout!=null)playout.response(owner==null?0:owner.number,owner==null?null:owner.turn,event,at);
     }
     public synchronized void media(Generation owner,String stage,String event,String source){
-        add(owner,null,stage,event,source,"media",media,System.nanoTime(),null,null,
+        int at=media;
+        if("response".equals(stage))response(owner,event,at);
+        add(owner,null,stage,event,source,"media",at,System.nanoTime(),null,null,
                 owner!=null&&owner.cancelled?"late":"observed");
     }
     public void late(Generation owner,String stage,String source){
@@ -140,7 +159,10 @@ public final class TraceLog {
         List<PhoneLeg> phone=null;
         if(caller!=null)phone=callee==null?List.of(caller):List.of(caller,callee);
         else if(callee!=null)phone=List.of(callee);
-        return new Snapshot(1,observer,dropped,legacyDropped,List.copyOf(points),phone);
+        // 通后才编码。读取旧版或未知版本时原样保留，避免将缺失数字反序列化成 0。
+        var state=playout==null?null:playout.snapshot();
+        return new Snapshot(1,observer,dropped,legacyDropped,List.copyOf(points),phone,
+                state==null?null:Json.MAPPER.valueToTree(state));
     }
     private synchronized void add(Generation g,Integer request,String stage,String event,String source,
                                   String clock,int at,long when,Long duration,Integer value,String state){

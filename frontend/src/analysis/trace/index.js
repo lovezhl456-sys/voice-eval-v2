@@ -1,3 +1,4 @@
+import {bindCapture} from '../playout/panel.js'
 import {api,app,main,link,empty} from '../../ui.js'
 import {extract,diagnosis,eventAt,isVoice} from './events.js'
 import {peerTools,texts} from './listening.js'
@@ -124,6 +125,7 @@ export async function trace(id,section,rev){
  const alive=()=>app.revision===rev&&root.isConnected
  const {player,current}=bindEvents(root,c,points,begin,points[info.at]||first,query.get('rate'))
  release=()=>player.destroy()
+ bindCapture(root,c,player)
  bindIssue(root,c,num,player,current)
  attachTelephone(root,c)
  if(answer)texts(c,root,alive,player)

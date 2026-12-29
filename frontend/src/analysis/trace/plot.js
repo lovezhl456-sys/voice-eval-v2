@@ -1,3 +1,4 @@
+import {playout} from '../playout/evidence.js'
 import {esc,player} from '../../ui.js'
 import {loadWave} from '../../shared/sound.js'
 import {laneNames,lanePoints,sec} from './events.js'
@@ -43,11 +44,21 @@ export function bindPlot(root,call,events,choose,onTime){
  const time=root.querySelector('#traceTime'),buffers=new Map(),reader=new AbortController()
  let length=call.result?.durationMs||Math.max(1,...events.map(e=>e.ms||0)),left=0,right=length,at=0,selected=-1,frame=0
  const pins=new Map()
+ const end=playout(call.result).endMs
+ const cutoff=document.createElement('div')
+ if(end!=null&&end<=length){
+  cutoff.className='po-limit'
+  root.querySelector('.traceOverlay').append(cutoff)
+ }
  let lastPosition,lastLabel,lastTime
  const clamp=x=>Math.min(length,Math.max(0,x))
  const sync=()=>{
   const width=length/Number(zoom.value)
   left=Math.max(0,Math.min(length-width,at-width/2));right=left+width
+  if(cutoff.isConnected){
+   cutoff.hidden=end<left||end>right
+   cutoff.style.right=(100-ratio(end-left,width))+'%'
+  }
   axis.querySelector('.traceTicks').innerHTML=Array.from({length:6},(_,i)=>'<small>'+((left+width*i/5)/1000).toFixed(2)+'s</small>').join('')
   const visible=lanePoints(events,length).filter(e=>e.ms>=left&&e.ms<=right)
   pins.clear()

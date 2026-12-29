@@ -1,3 +1,4 @@
+import {switchTrace} from '../../shared/position.js'
 import {api,esc,outcomes,millis,toast} from '../../ui.js'
 import {group,merge,recognizer} from '../answers/data.js'
 import {continuation} from '../continuation.js'
@@ -24,7 +25,8 @@ export async function peerTools(c,page,alive,player){
  const root=page.querySelector('#tracePeer')
  if(!root||!c.job)return
  try{
-  const slot=/^[B-E]$/.test(c.slot)?c.slot:'B'
+  const requested=new URLSearchParams(location.hash.split('?')[1]).get('vs')
+  const slot=/^[B-E]$/.test(c.slot)?c.slot:/^[B-E]$/.test(requested)?requested:'B'
   const query=new URLSearchParams({candidate:slot,sample:c.sample,round:c.roundNo})
   const rows=await api('jobs/'+encodeURIComponent(c.job)+'/peer?'+query)
   if(!alive())return
@@ -40,9 +42,9 @@ export async function peerTools(c,page,alive,player){
   root.querySelector('button').onclick=()=>{
    const target=player.position(),within=target<other.result.durationMs
    if(!aligned||!within)toast('两侧没有可用的相同听点，按各自记录查看。')
-   const opts=new URLSearchParams({rate:String(page.querySelector('#traceRate').value)})
+   const opts=new URLSearchParams({vs:slot,rate:String(page.querySelector('#traceRate').value)})
    if(aligned&&within)opts.set('ms',String(target))
-   location.hash='trace/'+other.id+'/1?'+opts
+   switchTrace('trace/'+other.id+'/1?'+opts)
   }
  }catch{
   if(alive())root.textContent='对照版本暂不可用，可从原报告核对。'

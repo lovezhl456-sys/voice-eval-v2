@@ -1,3 +1,4 @@
+import {audioLink} from '../playout/report.js'
 import {button,chip,empty,esc,link,rows,state} from '../../ui.js'
 import {changeReason,deskRoute,sourceLabel} from '../insights/panel.js'
 import {changes,labels,outcome,change,side,fmt} from './format.js'
@@ -18,8 +19,8 @@ function behavior(row,item){
 }
 
 function results(report,row,recognition,source){
- if(!report.paired)return '<td>'+outcome(row.a)+'</td><td>'+fmt(row.a,recognition)+'</td>'
- const cell=key=>'<td>'+outcome(row[key])+'<small>'+fmt(row[key],recognition)+'</small>'+sourceLabel(row.d,key)+'</td>'
+ if(!report.paired)return '<td>'+outcome(row.a)+audioLink(report,row.a)+'</td><td>'+fmt(row.a,recognition)+'</td>'
+ const cell=key=>'<td>'+outcome(row[key])+'<small>'+fmt(row[key],recognition)+'</small>'+sourceLabel(row.d,key)+audioLink(report,row[key])+'</td>'
  const original=report.scopeAnalysis?.columns[1]?.items[row.i]
  const delta=row.d?.fixed?chip('时序修复','green'):change(row.change)
  return cell('a')+cell('b')+'<td>'+delta+changeReason(row.d,source)+behavior(row,original)+'</td>'

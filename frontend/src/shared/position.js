@@ -43,6 +43,14 @@ export function returnPoint(){
  const origin=history.state?.voiceOrigin
  return origin?.to===location.hash&&sourceFor(origin.from)?origin:null
 }
+// 同题切侧沿用进入时的列表及锚点，后退仍可逐步查看前一侧。
+export function switchTrace(route){
+ const previous=returnPoint()
+ const to='#'+route
+ if(previous&&location.hash.startsWith('#trace/')&&location.hash!==to)
+  departing={...previous,to,steps:previous.steps+1}
+ location.hash=route
+}
 export function followReturn(event){
  const anchor=event.target.closest('a.voiceReturn')
  if(!anchor||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return false

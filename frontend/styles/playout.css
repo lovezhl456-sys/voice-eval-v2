@@ -1,0 +1,40 @@
+.po-panel,.po-report {font-variant-numeric:tabular-nums}
+.po-panel {padding:13px 19px 10px}
+.po-summary {display:grid;grid-template-columns:1.55fr 1.5fr 1fr .8fr .85fr;gap:14px}
+.po-stat {display:grid;align-content:start;gap:3px}
+.po-stat b {font-size:15px}
+.po-stat:last-child {border-left:3px solid var(--line);padding-left:12px}
+.po-stat.po-warn {border-left-color:var(--amber)}
+.po-warn,.po-gap {color:var(--amber)}
+.po-ops,.po-report {display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap}
+.po-ops {font-size:13px;margin-top:6px;min-height:30px}
+.po-ops .small {margin-right:auto}
+.po-gap,.po-complete {font-weight:600}
+.po-complete {color:var(--accent)}
+.po-panel details {font-size:14px}
+.po-panel summary {cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);width:fit-content}
+.po-panel table {min-width:0;width:100%}
+.po-panel caption {text-align:left;font-weight:600;margin:5px 0}
+.po-panel td,.po-panel th {padding:7px 10px;text-align:right}
+.po-panel :is(td,th):is(:first-child,:nth-child(2)) {text-align:left}
+.po-panel tbody tr:first-child {font-weight:600;background:var(--soft)}
+.po-panel p {margin:10px 0;color:var(--sub)}
+.po-clears {max-height:150px;overflow:auto;margin:8px 0}
+.po-report {justify-content:space-between;background:var(--soft);padding:9px 14px;border-radius:10px;margin:10px 0}
+.po-report strong {font-size:14px;margin-right:6px}
+.po-report button {font-size:13px;padding:5px 10px;min-height:30px}
+.po-report .selected {border-color:var(--accent);background:var(--tint);color:var(--accent)}
+.po-cell .po-jump {font-size:13px;min-height:24px;padding:2px 0;line-height:1.35}
+.po-cell .po-jump.po-warn {color:var(--amber)}
+.po-panel .text {white-space:normal}
+.po-limit {position:absolute;right:0;top:0;bottom:0;border-right:2px dashed var(--amber);pointer-events:none}
+.po-cell span {display:block;white-space:nowrap}
+.po-scale,.po-key {display:flex;align-items:center}
+.po-scale {border-radius:5px;height:8px;overflow:hidden;background:var(--soft)}
+.po-scale i {height:100%}
+.po-written {background:var(--mint)}
+.po-cleared {background:var(--sky)}
+.po-pending {background:var(--amber)}
+.po-inFlight {background:var(--red)}
+.po-key {gap:20px;font-size:13px;margin:6px 0 12px;color:var(--sub)}
+.po-key i {display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}

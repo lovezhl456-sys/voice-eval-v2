@@ -1,6 +1,7 @@
 package cn.voicelab.systems;
 
 import cn.voicelab.audio.Audio;
+import cn.voicelab.audio.PlayoutMeter;
 import cn.voicelab.control.Timeline;
 import cn.voicelab.control.TraceLog;
 import java.util.*;
@@ -10,19 +11,36 @@ import static cn.voicelab.common.Problem.require;
 final class Downlink {
     private record Chunk(String reply,short[] samples,TraceLog.Generation owner) {}
     private final ArrayDeque<Chunk> frames=new ArrayDeque<>();
+    private final PlayoutMeter meter;
+    Downlink(){this(null);}
+    Downlink(PlayoutMeter meter){this.meter=meter;}
+    private static int number(TraceLog.Generation g){return g==null?0:g.number();}
     private String playing="";
     private int offset,size;
     void audio(String base64,String reply){audio(base64,reply,null);}
     synchronized void audio(String base64,String reply,ResponseTrace trace) {
-        short[] samples=Audio.convert(Audio.unpack(Base64.getDecoder().decode(base64)),24000,16000);
-        require(size+samples.length<=16000*36,"实时下行积压超过限制");
+        short[] source;
+        try{
+            source=Audio.unpack(Base64.getDecoder().decode(base64));
+        }catch(RuntimeException error){
+            if(meter!=null)meter.invalid();
+            throw error;
+        }
+        short[] samples=Audio.convert(source,24000,16000);
+        boolean fits=size+samples.length<=16000*36;
+        var owner=trace==null||!fits||samples.length==0?null:trace.audio(reply);
+        if(meter!=null)meter.decoded(source.length,samples.length,fits,number(owner));
+        require(fits,"实时下行积压超过限制");
         if(samples.length>0){
-            var owner=trace==null?null:trace.audio(reply);
             frames.add(new Chunk(reply,samples,owner));
             size+=samples.length;
         }
     }
-    synchronized void clear(){frames.clear();offset=0;size=0;}
+    void clear(){clear(PlayoutMeter.Removal.CANCEL,null,-1);}
+    synchronized void clear(PlayoutMeter.Removal cause,TraceLog.Generation generation,int at){
+        if(meter!=null)meter.clear(cause,number(generation),at);
+        frames.clear();offset=0;size=0;
+    }
     synchronized boolean available(){return size>0;}
     synchronized short[] frame(Timeline log){
         short[] y=new short[Audio.SAMPLES];
@@ -43,6 +61,7 @@ final class Downlink {
             var chunk=head.samples();
             int n=Math.min(y.length-i,chunk.length-offset);
             System.arraycopy(chunk,offset,y,i,n);
+            if(meter!=null)meter.take(number(owner),n);
             size-=n; i+=n; offset+=n;
             if(offset==chunk.length){frames.remove();offset=0;}
         }

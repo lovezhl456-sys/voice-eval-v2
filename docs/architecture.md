@@ -214,3 +214,7 @@ flowchart LR
 - `GET api/labels/inbox` 复用标注管理员授权，只返回 `total` 与 `pending` 两个录音数。最新版本只要有任一段未处理就计入待处理，未分段的录音不计入。与标注列表共用已处理状态。
 - `GET api/materials` 的 `facets` 按套件、分组、语种、来源版本和录制方式分组。客户端汇总 `n`、`audio`、`clips` 和 `review`，分别表示题目、含原声题目、音频段和待复核题目。前端[公开来源](../frontend/src/catalog/benchmark-sources.js)提供介绍和外链，[分组译名](../frontend/src/catalog/benchmark-groups.js)只影响显示，筛选仍传原始代码。
 - `bootstrap.targets[].voiceRoute` 来自已有的适配器识别逻辑，取值为 `JAVA_ATD` 或 `GPT_LIVE`，其他系统省略。两个配置页使用[同一目录](../frontend/src/shared/voice-routes.js)，不删减全局版本表，报告仍可显示停用版本。访客拿不到连接配置。
+
+## 固定直连回放的采集证据
+
+STREAM 和 FISH 各自解析回调，经公共下行队列把转换后的样点交给录音器。计量独立于判分，只有助手轨追加成功才确认写入。原结束条件触发时先封存，再关闭连接。通后随原通话追踪保存，报告和时间轴用相同规则检查与脱敏。详见[样点口径、同步和版本边界](playout.md)。

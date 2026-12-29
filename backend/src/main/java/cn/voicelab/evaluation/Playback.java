@@ -1,6 +1,7 @@
 package cn.voicelab.evaluation;
 
 import cn.voicelab.audio.Audio;
+import cn.voicelab.audio.PlayoutMeter;
 import cn.voicelab.common.*;
 import static cn.voicelab.common.Problem.require;
 import cn.voicelab.control.*;
@@ -82,11 +83,22 @@ public class Playback {
             }
             var clips=library.recordings(sample);
             boolean direct=mode.equals("DIRECT");
+            if(direct&&("STREAM".equals(target.kind())||"FISH".equals(target.kind())))
+                log.trace.measurePlayout(PlayoutMeter.Transport.valueOf(target.kind()));
             boolean pcma=mode.equals("PCMA") || (mode.equals("PHONE") && sample.spec().wire().equals("pcma"));
             String instruction=sample.spec().instruction();
             try(Session session=direct ? connections.open(target,log,instruction,stopped) :
                     phones.dial(target,log,stopped,instruction,pcma);Clock clock=new Clock()){
-                lag=drive(clock,session,sample,clips,in,out,m,log,stopped,Set.of("FISH","SIP","STREAM").contains(target.kind()));
+                try{
+                    lag=drive(clock,session,sample,clips,in,out,m,log,stopped,Set.of("FISH","SIP","STREAM").contains(target.kind()));
+                }catch(Exception failure){
+                    // 中途失败也要在关闭连接前固定最后已写位置。任务取消仍由原调度器处理。
+                    var meter=log.trace.playout();
+                    if(meter!=null)synchronized(session){
+                        meter.seal(out.millis(),failure instanceof CancellationException?"STOPPED":"ERROR",session.busy());
+                    }
+                    throw failure;
+                }
             }
             log.check();
         } catch(CancellationException e){throw e;}
@@ -108,6 +120,9 @@ public class Playback {
 
     private int drive(Clock clock,Session session,Sample sample,List<short[]> clips,Track in,Track out,
                       Measurements metric,Timeline log,BooleanSupplier stopped,boolean remote) throws java.io.IOException {
+        var meter=log.trace.playout();
+        // 只对计量的会话与其协议回调共用监视器。其他接入不持有对端锁。
+        Object boundary=meter==null?out:session;
         long peak=0;
         int index=0,offset=0,ended=-1,lastEnd=-1,clipStart=0;
         boolean hold=sample.mode().equals("HOLD");
@@ -115,7 +130,8 @@ public class Playback {
         int limit=sample.source().equals("BENCH")?Math.min(1000000,Math.max(200000,sample.spec().durationMs()+180000)):200000;
         for(int ms=0;ms<limit;ms+=FRAME_MS){
             clock.tick(ms);
-            log.at(ms);
+            if(meter==null)log.at(ms);
+            else synchronized(session){log.at(ms);}
             if(ms%500==0){
                 Runtime jvm=Runtime.getRuntime();
                 long heap=(jvm.totalMemory()-jvm.freeMemory())/1048576;
@@ -144,19 +160,26 @@ public class Playback {
             short[] y=session.tick(x);
             if(ended==ms+FRAME_MS && index+1==clips.size())session.endOfInput();
             metric.output(y,ms);
-            out.append(y);
-            log.check();
-            if(ended<0 || index+1<clips.size())continue;
-            if(metric.observationEnd()>0){
-                if(metric.finishCapture(ms,session::busy))return clock.lag();
-                continue;
+            synchronized(boundary){
+                out.append(y);
+                if(meter!=null)meter.written(y.length);
+                log.check();
+                if(ended<0 || index+1<clips.size())continue;
+                String cause=null;
+                if(metric.observationEnd()>0){
+                    if(metric.finishCapture(ms,session::busy))cause=metric.captureReason();
+                }else if(hold && ms-lastEnd>=3200)cause="HOLD";
+                else if(!session.busy()){
+                    int since=ms-Math.max(lastEnd,metric.last);
+                    if(metric.last>=clipStart && since>=(remote?1200:540) && (!interrupt || metric.after>=0 ||
+                            sample.mode().equals("BACKCHANNEL") || ms-lastEnd>4000))cause="QUIET";
+                    else if(ms-lastEnd>=(remote?12000:5500) && metric.last<clipStart)cause="NO_VOICE";
+                }
+                if(cause!=null){
+                    if(meter!=null)meter.seal(out.millis(),cause,session.busy());
+                    return clock.lag();
+                }
             }
-            if(hold && ms-lastEnd>=3200) return clock.lag();
-            if(session.busy())continue;
-            int since=ms-Math.max(lastEnd,metric.last);
-            if(metric.last>=clipStart && since>=(remote?1200:540) && (!interrupt || metric.after>=0 ||
-                    sample.mode().equals("BACKCHANNEL") || ms-lastEnd>4000))return clock.lag();
-            if(ms-lastEnd>=(remote?12000:5500) && metric.last<clipStart)return clock.lag();
         }
         if(ended<0 || index+1>=clips.size())throw new Problem("单通超时，已保留部分声音");
         log.add("input.skipped","未出现下一段录音所需的发声条件");

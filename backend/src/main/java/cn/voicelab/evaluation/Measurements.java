@@ -18,6 +18,8 @@ final class Measurements {
     private int index;
     int first=-1, last=-1, second=-1, oldEnd=-1, after=-1;
     private boolean overlap,waitingForAudio;
+    private String captureReason="WINDOW";
+    String captureReason(){return captureReason;}
 
     Measurements(Sample sample,Timeline log){
         this(sample,log,TurnTiming.LEGACY);
@@ -59,6 +61,7 @@ final class Measurements {
         }
         var end=ReplyCapture.end(at,sample.spec().durationMs(),last,active,pending);
         if(end==null)return false;
+        captureReason=end.name();
         if(end==ReplyCapture.End.LIMIT)log.trace.truncate(at+FRAME_MS);
         log.record(new Timeline.Event(at+FRAME_MS,"label.capture."+end.name(),end.note));
         return true;

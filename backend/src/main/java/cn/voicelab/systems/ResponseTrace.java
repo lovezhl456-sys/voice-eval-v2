@@ -58,9 +58,10 @@ final class ResponseTrace {
         var reply=lookup(id,false);
         if(!late(reply,"playback"))log.media(reply.owner,"playback","release",source);
     }
-    void cancel(String id){
+    TraceLog.Generation cancel(String id){
         var reply=lookup(id,false);
         log.cancel(reply.owner,source);
+        return reply.owner;
     }
     void done(String id){
         var reply=lookup(id,false);

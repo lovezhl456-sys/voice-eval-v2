@@ -40,6 +40,10 @@ for(const name of modules){
  }
 }
 visit(join(ui,'main.js'))
+const meter=readFileSync(join(root,'audio/PlayoutMeter.java'),'utf8')
+assert.doesNotMatch(meter,/cn\.voicelab\.(?!audio)|System\.|java\.(io|net|sql)|logger|org\.springframework/,'样点计量只接受本地数值')
+const projection=readFileSync(join(ui,'analysis/playout/evidence.js'),'utf8')
+assert.doesNotMatch(projection,/\b(document|window|fetch|sessionStorage|localStorage|api)\b/,'采集统计须可独立验证')
 const reviewPage=readFileSync('frontend/label-review.html','utf8')
 assert.ok(reviewPage.includes('./src/quality/desk.js')&&!reviewPage.includes('./src/main.js'))
 const blind=join(ui,'quality/desk.js')
@@ -49,7 +53,7 @@ assert.ok(!graph.has(join(ui,'quality/choice.js')),'独立盲审不能读取工�
 assert.doesNotMatch(readFileSync(blind,'utf8'),/bootstrap|api\/audio|prelabel|vl_annotation/)
 for(const f of modules)assert.ok(seen.has(join(ui,f)),'前端入口未引用 '+f)
 // 报告入口组装内容、时间轴和判定模块。复用计算不能反向加载报告路由或弹窗。
-for(const folder of ['analysis/insights','analysis/inspection','analysis/trace','analysis/endpoint','analysis/decision','trends/issues']){
+for(const folder of ['analysis/insights','analysis/inspection','analysis/trace','analysis/playout','analysis/endpoint','analysis/decision','trends/issues']){
  const prefix=join(ui,folder)+'/'
  for(const [from,deps] of graph){
   if(!from.startsWith(prefix))continue

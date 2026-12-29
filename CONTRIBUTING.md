@@ -117,3 +117,9 @@
 - `sh deploy/verify.sh` 纳入 `node tests/insight/pairs/coverage.mjs`，核对五题集合、修订失效、重复输入、共享投递、多轮缺失、负面结论及播出完整性。
 - 配置只指向全新隔离库的 `TEST_URL` 后运行 `sh deploy/integration.sh`。`tests/insight/pairs/` 下 `fixture.mjs` 生成合成通话，`workspace.cjs` 约束浏览器请求。`pairing.cjs` 读回五题、失败重试与快照，`semantic.cjs` 验证原题核准和并发，`conflicts.cjs` 验证版本漂移，`variants.cjs` 核对多轮、三列、重复遍次与引用，`late.cjs` 控制请求时序，`audio.cjs` 核对无声、长空白、缺轨与恢复。
 - [操作与统计口径](docs/inspection.md#同题双侧复听与人工补证)按原报告、稳定清单、实际投递与需答轮分别核验。写入测试只能使用独立合成数据。重启同一隔离实例后再读版本、两侧进度、快照和名单，检查没有重发写入或发起额外处理。
+
+## V9.22 采集与播放
+
+1. `./deploy/verify.sh` 执行 Maven、`tests/playout/evidence.mjs`、模块检查和资源核对。以 `CaptureVectorsTest` 验四组虚拟帧，以 `DownlinkBalanceTest`、`ReplyProtocolTest`、`PlayoutCutoffTest`、`StreamDeliveryTest` 验证队列、协议、并发与最后一拍。`SyntheticDownlink` 只组织注入，不提供预期值。
+2. 按本文开头启动空白隔离库和合成实例，配置 `TEST_URL`，再执行 `sh deploy/integration.sh`。`tests/playout/protocols.mjs` 走回环 TCP、WebSocket、真实提交、异常、非对齐分包与 WAV 读回。`tests/playout/browser.cjs` 核对报告、时间轴、实际下载、原列、暗色键盘返回和盲评。协议源只监听本机随机端口，独立于外部模型。
+3. 另做真实时钟对照。使用同机、同源、同样点和同规则，核对发送时刻、相邻间隔、源端接收、录音哈希、事件覆盖、开销及结果体积。再用重启过的隔离应用与数据库读回原投递。虚拟帧不能证明实时调度性能。参见[采集与播放](docs/playout.md)。

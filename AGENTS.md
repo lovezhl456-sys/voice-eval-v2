@@ -143,3 +143,9 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 
 - `reports/inspection/PairedEvidence` 读原投递、独立输入和话轮。`labeling/semantic/SourceLinks` 解析转题关系，`answers/semantics/SemanticLinks` 给出草稿状态和核准前的原用例校验。列表只查状态，展开才读原文。只允许在原用例核准，逐侧保存沿用 `InspectionReviews`，禁止自动补测、替换用例或写成正式判据。
 - `analysis/inspection/pairs` 的 `eligibility`、`coverage` 纯算题次和集合。清单读取、连续处理、复听、意见与版本各自维护，复用 `feedback` 表单、播放器和语义标注组件。输入只在当前窗口内存，浏览器历史仅用于位置、版本和范围恢复。`tests/layout.mjs` 和[验证入口](CONTRIBUTING.md#v921-双侧复听与人工补证)检查模块及无外发边界。
+
+## V9.22 采集与播放
+
+- `systems/StreamReplies` 和 `RealtimeReplies` 处理各自的消息、撤回和活动状态，`Downlink` 处理媒体，`audio/PlayoutMeter` 只计整数。保持入队、取帧、实际写轨和最终封存之间的边界。禁止逐帧记录、请求、同步写库或无限累积。
+- 仅固定直连回放启用。新版本沿用 `TraceLog` 的可选摘要，保留原投递、原轨、局部代次和证据缺口。旧报告不回填，盲评不返回。报告和时间轴只依赖 `analysis/playout` 的只读投影，导出按白名单构造。
+- 维护[计量口径](docs/playout.md)和[自动验证](CONTRIBUTING.md#v922-采集与播放)。更改截止判断或接入同步时，核对 A 至 D 的样点、边界并发及实际源端收帧。

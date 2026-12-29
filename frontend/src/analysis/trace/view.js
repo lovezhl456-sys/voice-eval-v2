@@ -1,3 +1,4 @@
+import {capturePanel} from '../playout/panel.js'
 import {chip,link,esc,title,options,outcomes,millis} from '../../ui.js'
 import {sec,sides,stages,setupValue,omissionNotice} from './events.js'
 import {mediaView} from './plot.js'
@@ -27,6 +28,7 @@ export function traceView(c,{num,segment,points,info,first,answer}){
  <div class="traceHint ${info.tone?'isWarn':''}"><strong>${esc(info.label)}</strong><small>${esc(info.text)}</small></div>
  ${hear('原判',outcomes[r.verdict]||'无结论')}${hear('准备耗时',millis(summary))}${hear('录音起声',sec(first?.ms))}${hear('句末至首声',millis(segment?.waitMs??(num===1?r.firstMs:null)))}
  </div>
+ ${capturePanel(c)}
  <div class="traceMain">
  <section class="panel tracePlot"><div class="spread"><h2>双轨与事件</h2><div id="tracePeer"></div></div>
  ${mediaView(c)}

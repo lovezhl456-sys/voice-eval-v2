@@ -1,3 +1,4 @@
+import {audioRows,evidenceBar,exportPlayout} from '../playout/report.js'
 import {reportProof} from '../inspection/provenance/exports.js'
 import {sourceParams} from '../inspection/provenance/navigation.js'
 import {guardList} from '../../shared/list-visit.js'
@@ -81,6 +82,8 @@ function unavailableReason(){
 function view(){
  if(unavailableReason())return []
  const all=report.rows.map((r,i)=>({...r,i,d:insights?.[source]?.entries[i]}))
+ const audio=audioRows(all,filter)
+ if(audio)return audio
  if(matchesFilter(filter,null)!==null){
   return all.filter(x=>matchesFilter(filter,x.d)).sort((a,b)=>riskOrder(a.d)-riskOrder(b.d))
  }
@@ -108,14 +111,14 @@ function draw(){
  const list=view()
  const reason=unavailableReason()
  const summary=insights?.[source]&&activeTag(filter,list.length,source)
- $('#reportScope').innerHTML=summary||(filter!=='all'&&!reason?'<div class="ivaActive">当前筛选 '+list.length+' 题次'+button('filter:all','清除','close','text')+'</div>':'')
+ $('#reportScope').innerHTML=evidenceBar(r,list,filter)+(summary||(filter!=='all'&&!reason?'<div class="ivaActive">当前筛选 '+list.length+' 题次'+button('filter:all','清除','close','text')+'</div>':''))
  const controls=[]
- for(const key of ['repeat','compare','exportInsights','reportProof']){
+ for(const key of ['repeat','compare','exportInsights','reportProof','exportPlayout']){
   const el=main.querySelector('[data-act="'+key+'"]')
   if(!el)continue
   el.disabled=!list.length||!!reason
   controls.push(el)
-  if(key==='exportInsights'||key==='reportProof')continue
+  if(key==='exportInsights'||key==='reportProof'||key==='exportPlayout')continue
   const multiple=r.plan.targets.length>2
   const repeat=multiple?'整批复测 · '+r.plan.targets.length+' 个版本':'再次评测'
   const again=multiple?'复测 A 对 '+r.candidate:'复测筛选结果'
@@ -141,12 +144,13 @@ actions.gradeSource=k=>{
  source=k;unavailable='';syncFilter()
  document.querySelector('[data-act="gradeSource:'+k+'"]')?.focus({preventScroll:true})
 }
+actions.exportPlayout=()=>exportPlayout(report,view())
 actions.reportProof=()=>reportProof(report,view(),filter,source)
 actions.exportInsights=()=>exportSummary(view(),source,filter,insights[source].stats)
 actions.filter=(k,el)=>{
  const fromBoard=el?.closest('#reportBoard')
  filter=k;syncFilter()
- const selected=fromBoard?document.querySelector('#reportBoard [data-act="filter:'+k+'"]'):$('#filters .selected,#asrStats .selected')
+ const selected=fromBoard?document.querySelector('#reportBoard [data-act="filter:'+k+'"]'):$('#reportScope .po-report .selected,#filters .selected,#asrStats .selected')
  selected?.focus({preventScroll:true})
  if(Object.hasOwn(recognitionFilters,k))$('#asrStats')?.scrollIntoView({block:'start'})
 }

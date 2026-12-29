@@ -16,15 +16,12 @@ import static cn.voicelab.common.Problem.require;
 final class Realtime implements Session,WebSocket.Listener {
     private final Timeline log;
     private final RealtimeEvidence evidence;
-    private final ResponseTrace trace;
+    private final RealtimeReplies replies;
     private final String strategy;
     private final CompletableFuture<Void> created=new CompletableFuture<>(), ready=new CompletableFuture<>();
     private final CompletableFuture<Void> ended=new CompletableFuture<>();
     private final StringBuilder incoming = new StringBuilder();
-    private final Downlink downlink=new Downlink();
-    private final Set<String> cancelled=new HashSet<>();
     private volatile boolean closed;
-    private boolean answering;
     private WebSocket socket;
     private final AtomicInteger pending=new AtomicInteger();
     private CompletableFuture<WebSocket> chain;
@@ -33,7 +30,7 @@ final class Realtime implements Session,WebSocket.Listener {
         strategy=target.config().model();
         this.log=log;
         evidence=new RealtimeEvidence(log);
-        trace=new ResponseTrace(log.trace,"gateway");
+        replies=new RealtimeReplies(log,evidence);
         try {
             URI uri=URI.create(target.config().answer().replaceFirst("^http","ws")+"/v1/realtime");
             socket=RealtimeStatus.await(HttpSpeech.CLIENT.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(4))
@@ -70,8 +67,9 @@ final class Realtime implements Session,WebSocket.Listener {
         });
     }
 
+    private boolean captured(){return log.trace.playout()!=null&&log.trace.playout().frozen();}
     @Override public synchronized CompletionStage<?> onText(WebSocket ws,CharSequence data,boolean last) {
-        if(closed){ws.request(1);return null;}
+        if(closed||captured()){ws.request(1);return null;}
         try {
             require(incoming.length()+data.length()<=1024*1024,"实时消息过大");
             incoming.append(data);
@@ -84,45 +82,23 @@ final class Realtime implements Session,WebSocket.Listener {
     private void handle(String data) {
         var e=Json.parse(data);
         evidence.note(e);
-        String id=e.path("response_id").asText(e.path("response").path("id").asText(""));
         switch(e.path("type").asText()){
             case "session.created" -> created.complete(null);
             case "session.updated" -> {
                 if(RealtimeStatus.confirmsPolicy(strategy,e.path("session"),true)) ready.complete(null);
                 else ready.completeExceptionally(new Problem("实时服务策略不一致"));
             }
-            case "response.created" -> {trace.start(id);answering=true;}
-            case "response.text.delta","response.output_text.delta" -> {
-                if(e.path("delta").isTextual())trace.text(id,e.path("delta").textValue());
-            }
-            case "response.output_audio.delta","response.audio.delta" -> {
-                if(cancelled.contains(id)){trace.audio(id);return;}
-                downlink.audio(e.path("delta").asText(),id,trace);
-                if(downlink.available())evidence.received();
-                answering=true;
-            }
-            case "response.output_audio_transcript.done","response.audio_transcript.done" -> log.add("answer",e.path("transcript").asText());
-            case "response.done" -> {
-                answering=false;
-                if("cancelled".equals(e.path("response").path("status").asText())) clear(id);
-                else trace.done(id);
-            }
-            case "output_audio_buffer.cleared","response.cancelled" -> clear(id);
             case "error" -> fail(evidence.modelFailure(e));
+            default -> replies.accept(e);
         }
-    }
-    private void clear(String id) {
-        if(!id.isBlank() && !cancelled.add(id))return;
-        trace.cancel(id);
-        downlink.clear(); answering=false; log.add("play.clear","实时端要求停播");
     }
     @Override public synchronized short[] tick(short[] pcm) {
         log.check();
         send(Map.of("type","input_audio_buffer.append","audio",Base64.getEncoder().encodeToString(
                 Audio.raw(Audio.convert(pcm,16000,24000)))));
-        return downlink.frame(log);
+        return replies.frame();
     }
-    @Override public synchronized boolean busy(){return answering || downlink.available();}
+    @Override public synchronized boolean busy(){return replies.busy();}
     private void fail(String notice){
         evidence.failOnce(notice);
         var p=new Problem(notice);
@@ -159,13 +135,13 @@ final class Realtime implements Session,WebSocket.Listener {
         }
     }
     @Override public synchronized CompletionStage<?> onClose(WebSocket s,int code,String reason) {
-        if(!closed)fail("实时连接意外断开");
+        if(!closed&&!captured())fail("实时连接意外断开");
         if(code==WebSocket.NORMAL_CLOSURE)ended.complete(null);
         else ended.completeExceptionally(new Problem("实时连接非正常关闭"));
         return null;
     }
     @Override public void onError(WebSocket s,Throwable e){
-        if(!closed)fail("实时通道错误");
+        if(!closed&&!captured())fail("实时通道错误");
         ended.completeExceptionally(e);
     }
 }
