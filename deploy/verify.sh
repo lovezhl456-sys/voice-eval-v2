@@ -28,6 +28,7 @@ node tests/planning/purpose/validation.mjs
 node tests/coverage.mjs
 node tests/trace.mjs
 node tests/playout/evidence.mjs
+node tests/playout/damaged.mjs
 node tests/listening.mjs
 node tests/endpoint.mjs
 node tests/telephony.mjs

@@ -123,3 +123,6 @@
 1. `./deploy/verify.sh` 执行 Maven、`tests/playout/evidence.mjs`、模块检查和资源核对。以 `CaptureVectorsTest` 验四组虚拟帧，以 `DownlinkBalanceTest`、`ReplyProtocolTest`、`PlayoutCutoffTest`、`StreamDeliveryTest` 验证队列、协议、并发与最后一拍。`SyntheticDownlink` 只组织注入，不提供预期值。
 2. 按本文开头启动空白隔离库和合成实例，配置 `TEST_URL`，再执行 `sh deploy/integration.sh`。`tests/playout/protocols.mjs` 走回环 TCP、WebSocket、真实提交、异常、非对齐分包与 WAV 读回。`tests/playout/browser.cjs` 核对报告、时间轴、实际下载、原列、暗色键盘返回和盲评。协议源只监听本机随机端口，独立于外部模型。
 3. 另做真实时钟对照。使用同机、同源、同样点和同规则，核对发送时刻、相邻间隔、源端接收、录音哈希、事件覆盖、开销及结果体积。再用重启过的隔离应用与数据库读回原投递。虚拟帧不能证明实时调度性能。参见[采集与播放](docs/playout.md)。
+
+### V9.22.1 损坏摘要
+`node tests/playout/damaged.mjs` 在 `deploy/verify.sh` 执行。逐项核对清除触发者、受影响回答、真实零帧、异常中断前缀与非整帧截止。浏览器回归须在隔离实例分别改变报告或单通的响应副本，核对有效字段、定位按钮、原轨与实际下载，最后撤去模拟再读。

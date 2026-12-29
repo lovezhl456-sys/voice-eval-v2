@@ -33,9 +33,10 @@ export function audioLink(r,t){
  const hint=e.cause==='LIMIT'?'达到上限':e.response==='CANCELLED'?'回答取消':''
  const detail=hint?(hint+(e.response==='UNSEEN'?' · 未见结束':e.response==='ENDED'?' · 已结束':'')):''
  const query=new URLSearchParams({vs:r.candidate||'B'})
- if(e.endMs!=null)query.set('ms',String(Math.max(0,e.endMs-1200)))
- return '<small class="po-cell" title="'+esc(causeText(e)+' · '+replyText(e))+'">'+
-  (detail?'<span>'+detail+'</span>':'')+link('trace/'+t.id+'/1?'+query,text,null,'text po-jump'+(pending?' po-warn':''))+'</small>'
+ if(e.endMs>0)query.set('ms',String(Math.max(0,e.endMs-1200)))
+ const gap=e.version&&e.gaps.length?' · 证据有缺口':''
+ return '<small class="po-cell" title="'+esc([causeText(e),replyText(e),...e.gaps].join(' · '))+'">'+
+  (detail?'<span>'+detail+'</span>':'')+link('trace/'+t.id+'/1?'+query,text+gap,null,'text po-jump'+(pending?' po-warn':''))+'</small>'
 }
 export function exportPlayout(report,list){
  const identity=new Map()

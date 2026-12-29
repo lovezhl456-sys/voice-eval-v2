@@ -40,7 +40,7 @@ export function capturePanel(c){
  const e=playout(c.result),t=e.total
  const gap=e.gaps.join('、')
  const detail=e.version===1?breakdown(e):''
- const label=e.endMs==null?causeText(e):time(e.endMs)+' · '+causeText(e)
+ const label=time(e.endMs)+' · '+causeText(e)
  const tail=e.endMs&&c.assistant?seek(Math.max(0,e.endMs-2000),'复听末段'):''
  const limit=e.endMs&&c.assistant?'<button type="button" class="text" id="poCutoff">定位截止帧</button>':''
  const boundary=t?.pending?'还有 '+duration(t.pending)+' 未写入助手轨。':''

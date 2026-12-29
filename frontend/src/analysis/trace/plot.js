@@ -46,7 +46,7 @@ export function bindPlot(root,call,events,choose,onTime){
  const pins=new Map()
  const end=playout(call.result).endMs
  const cutoff=document.createElement('div')
- if(end!=null&&end<=length){
+ if(end>0&&end<=length){
   cutoff.className='po-limit'
   root.querySelector('.traceOverlay').append(cutoff)
  }

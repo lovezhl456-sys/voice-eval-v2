@@ -5,6 +5,7 @@ export const clearNames={CANCEL:'取消',REPLACE:'替换',BUFFER_CLEAR:'清空�
 const count=x=>Number.isSafeInteger(x)&&x>=0?x:null
 const tag=x=>Number.isInteger(x)&&x>0&&x<=128?x:null
 const moment=(x,end)=>count(x)!=null&&end!=null&&x<=end?x:null
+const boundary=x=>count(x)!=null&&x%20===0?x:null
 const codes=['enqueued','written','cleared','pending','inFlight']
 function balance(raw){
  if(!raw||codes.some(k=>count(raw[k])==null))return null
@@ -21,9 +22,38 @@ function legacy(result,missing){
  const cancelled=trace?.points?.some(p=>p.stage==='response'&&p.event==='cancel'&&p.status==='cancelled')
  const gap=missing||(result?.verdict==='ERROR'?'执行失败，未取得队列计量':
   trace?.observer&&trace.observer!=='direct'?'当前来源未测量本机播放队列':'原记录缺少队列计量')
- return {version:null,transport:null,endMs:count(signal?.ms),cause,total:null,
+ const end=boundary(signal?.ms)
+ return {version:null,transport:null,endMs:end>0&&end===result?.durationMs?end:null,cause,total:null,
   response:ends.length===1&&!cancelled?'OBSERVED':ends.length||cancelled?'PARTIAL':'UNKNOWN',
   responseMs:ends.length===1&&!cancelled?count(ends[0].ms):null,gaps:[gap]}
+}
+
+// 异常可能发生在客户帧写入之后、助手帧写入之前。只允许有样点支持的已写前缀。
+function cutoff(raw,cause,track,total,padding,gaps){
+ const end=boundary(raw.endMs)
+ const partial=cause==='ERROR'||cause==='STOPPED'
+ if(!cause)gaps.push('采集原因未知')
+ if(end==null)gaps.push('截止时间缺失或不在整帧边界')
+ else if(track==null||end>track||!partial&&(end===0||end!==track))
+  gaps.push('截止与录音时长不符')
+ else if(partial&&(!total||padding==null||total.written+padding!==end*16))
+  gaps.push('中断前的写轨量无法核对截止位置')
+ else return end
+ return null
+}
+
+// 触发者须有本通对应的撤回事件。受影响的样点仍按各自的入队代次统计。
+function removals(raw,list,until,gaps){
+ if(!Array.isArray(raw.removals))return []
+ const known=new Map(list.map(item=>[item.generation,item]))
+ return raw.removals.slice(0,64).map(c=>{
+  const ms=moment(c?.ms,until),trigger=known.get(tag(c?.generation))
+  const confirmed=trigger?.cancelled&&ms!=null&&trigger.cancelMs===ms&&
+   (trigger.startMs==null||trigger.startMs<=ms)
+  if(!confirmed)gaps.push(c?.generation==null?'清除触发代次缺失':'清除触发代次与本通撤回记录不符')
+  return {ms,cause:Object.hasOwn(clearNames,c?.cause)?c.cause:null,
+   generation:confirmed?trigger.generation:null,samples:count(c?.samples)}
+ })
 }
 
 function replies(raw,endMs,total,gaps){
@@ -62,15 +92,16 @@ export function playout(result){
  if(trace.observer!=='direct'||!['STREAM','FISH'].includes(raw.transport)||
     raw.rate!==16000||raw.frameSamples!==320||raw.sourceRate!==24000)return legacy(result,'来源或采样率无法核对')
  const gaps=[]
- const endMs=count(raw.endMs),cause=Object.hasOwn(causes,raw.cause)?raw.cause:null
+ const cause=Object.hasOwn(causes,raw.cause)?raw.cause:null
  const padding=count(raw.padding),sourceSamples=count(raw.sourceSamples)
  const packets=count(raw.packets),rejectedSamples=count(raw.rejectedSamples)
  const invalidPackets=count(raw.invalidPackets),filteredPackets=count(raw.filteredPackets)
  let total=balance(raw.total)
- if(!cause||endMs==null||endMs%20!==0)gaps.push('截止依据不全')
+ const track=boundary(result.durationMs)
+ const endMs=cutoff(raw,cause,track,total,padding,gaps)
+ const until=endMs??track
  if(!total)gaps.push('队列计量缺失或样点不守恒')
- if(total&&(endMs==null||padding==null||total.written+padding!==endMs*16||
-    cause!=='ERROR'&&cause!=='STOPPED'&&endMs!==result.durationMs)){
+ if(total&&(endMs==null||padding==null||total.written+padding!==endMs*16)){
   gaps.push('样点与助手轨长度无法核对')
   total=null
  }
@@ -87,12 +118,9 @@ export function playout(result){
  if(cause==='ERROR'||cause==='STOPPED')gaps.push('仅计至最后已写帧')
  if(result.events?.some(e=>e.type==='stream.release'))gaps.push('上行收尾写入未确认')
  if(trace.dropped||trace.legacyDropped)gaps.push('部分追踪缺失或无法归属')
- const list=replies(raw,endMs,total,gaps)
+ const list=replies(raw,until,total,gaps)
  const omittedRemovals=count(raw.omittedRemovals)
- const cleared=Array.isArray(raw.removals)?raw.removals.slice(0,64).map(c=>({
-  ms:moment(c?.ms,endMs),cause:Object.hasOwn(clearNames,c?.cause)?c.cause:null,
-  generation:tag(c?.generation),samples:count(c?.samples)
- })):[]
+ const cleared=removals(raw,list,until,gaps)
  if(omittedRemovals!==0||!Array.isArray(raw.removals)||raw.removals.length>64||
     cleared.some(c=>!c.cause||c.samples==null||c.ms==null)||total&&cleared.reduce((n,c)=>n+c.samples,0)!==total.cleared)
   gaps.push('清除明细不完整')
@@ -100,7 +128,7 @@ export function playout(result){
  const response=only?(only.cancelled?'CANCELLED':only.ended?'ENDED':'UNSEEN'):
   list.length>1?'MULTIPLE':raw.anonymousEvents?'PARTIAL':raw.replies?.length===0?'UNSEEN':'UNKNOWN'
  return {version:1,transport:raw.transport,sourceRate:24000,rate:16000,frameSamples:320,startMs:0,endMs,cause,
-  response,responseMs:only?.cancelled?only.cancelMs:only?.endMs??null,anonymousEndMs:moment(raw.anonymousEndMs,endMs),
+  response,responseMs:only?.cancelled?only.cancelMs:only?.endMs??null,anonymousEndMs:moment(raw.anonymousEndMs,until),
   sourceSamples,packets,rejectedSamples,invalidPackets,filteredPackets,padding,total,replies:list,
   unassigned:balance(raw.unassigned),removals:cleared,omittedRemovals,gaps:[...new Set(gaps)]}
 }
