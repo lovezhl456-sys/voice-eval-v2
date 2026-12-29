@@ -47,9 +47,9 @@ const calc=(state,g=goal)=>evaluate(state.facts,state.reference,g)
 {
  const x=example()
  x.facts.columns[1].inputs=['different','different','audio-case-3','audio-case-2']
- assert.equal(calc(x).intersection,2)
+ assert.equal(calc(x).within.intersection,2)
  assert.deepEqual(calc(x).plan.columns[1].duplicates,[{input:'different',indices:[0,1]}])
- assert.equal(calc(x).paired,0)
+ assert.equal(calc(x).within.paired,0)
  assert.equal(calc(x).whole,false)
  x.facts.rules='other'
  assert.equal(calc(x).lanes[0].ceiling,null)

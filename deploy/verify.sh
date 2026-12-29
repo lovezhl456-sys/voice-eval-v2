@@ -22,6 +22,7 @@ node tests/insight/scope/selection.mjs
 node tests/insight/scope/evidence.mjs
 node tests/planning/state.mjs
 node tests/planning/purpose/coverage.mjs
+node tests/planning/purpose/matching.mjs
 node tests/planning/purpose/validation.mjs
 node tests/coverage.mjs
 node tests/trace.mjs

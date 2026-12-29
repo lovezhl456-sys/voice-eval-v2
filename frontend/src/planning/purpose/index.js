@@ -24,6 +24,8 @@ export function mount(host,panel,replan,onFacts){
  const controls=q('[data-controls]'),output=q('[data-answers]')
  const read=reader()
  let goal=identity(plans.info.purpose||plans.info.referenceHint||initial(draft)),seq=0,key='',wanted=null,data,variants,catalog,pending,gateDirty=false
+ // 观察窗口只参与来源进度的先后判断，不改变计划修订或提交授权。
+ let windowRevision=0
  const number=()=>numberOf(data,wanted)
  const current=()=>alive()&&key===currentKey(draft,goal)
  const guard=()=>{const id=seq;return ()=>id===seq&&current()}
@@ -151,15 +153,18 @@ export function mount(host,panel,replan,onFacts){
   if(!current()||!data)return
   const valid=guard()
   if(name==='progress'){
-   const area=q('#sourceProgress')
+   const area=q('#sourceProgress'),request=++windowRevision
+   const latest=()=>request===windowRevision&&valid()&&area.isConnected
    try{
     const progress=await api('plan/progress?job='+encodeURIComponent(goal.anchor))
-    if(!valid()||!area.isConnected||progress.job!==goal.anchor)return
+    if(!latest())return
+    if(progress.job!==goal.anchor||!Number.isSafeInteger(progress.finished)||progress.finished<0||progress.finished>progress.total)
+     throw Error('未取得本次来源的有效进度。')
     changeWindow(progress.finished)
     area.textContent='来源任务 '+short(progress.job)+' 已新发 '+progress.finished+'/'+progress.total+' 通。'+
       (progress.finished>number()?'当前方案只显示前 '+number()+' 通。':'')+
       '有实付记录 '+progress.priced+' 通，已知合计 '+money(progress.known)+'，另有 '+(progress.finished-progress.priced)+' 通费用未知。'
-   }catch(e){if(valid())area.textContent=e.message+' 可重新代入。'}
+   }catch(e){if(latest())area.textContent=e.message+' 可重新代入。'}
   }
   if(name==='alternatives'){
    const box=q('#purposeChoices')
@@ -181,7 +186,7 @@ export function mount(host,panel,replan,onFacts){
   const {kind,goal:op,trial,cut}=el.dataset
   if(kind&&(kind!==goal.kind||!plans.info.purpose))choose({kind})
   if(op)busy(el,()=>action(op))
-  if(cut!=null)changeWindow(Number(cut))
+  if(cut!=null){windowRevision++;changeWindow(Number(cut))}
   if(trial&&variants&&current()){
    const item=variants.find(x=>x.key===trial)
    if(item)stageTrial(data,item,guard(),verify,replan)
@@ -200,6 +205,7 @@ export function mount(host,panel,replan,onFacts){
  panel.oninput=e=>{
   const t=e.target
   if(t.id==='planCutoff'||t.id==='planSlider'){
+   windowRevision++
    if(t.validity.valid)changeWindow(t.valueAsNumber,t)
   }else if(t.form?.id==='gateTrial'){
    gateDirty=true

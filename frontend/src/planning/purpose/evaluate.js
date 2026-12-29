@@ -1,6 +1,7 @@
 import {knownVerdict} from '../../analysis/inspection/data.js'
 import {sameOrder} from '../draft-store.js'
 import {focusSets,plannedControls} from './selections.js'
+import {withinBatch,acrossBatches,deliveries} from './matching.js'
 
 const stamp=(sample,round)=>JSON.stringify([sample,round])
 const unique=list=>[...new Set(list)]
@@ -38,8 +39,9 @@ export function arrangement(facts){
  // 以实际送入系统的条件分组。重复遍次只占一个用例位置。
  for(const c of columns){
   const groups=new Map()
+  c.missingInput=false
   for(const call of c.calls){
-   if(!call.input)continue
+   if(!call.input){c.missingInput=true;continue}
    if(!groups.has(call.input))groups.set(call.input,new Set())
    groups.get(call.input).add(call.sampleIndex)
   }
@@ -51,7 +53,7 @@ export function arrangement(facts){
 
 function lane(column,ref,k,plan,compatible){
  const base={slot:column?.slot,target:column?.target,calls:column?.calls||[],fresh:column?.fresh||[],
-  distinct:column?.distinct.size??null,k,original:k==='a'?'A':ref?.candidate||'B'}
+  delivery:deliveries(column),distinct:column&&!column.missingInput?column.distinct.size:null,k,original:k==='a'?'A':ref?.candidate||'B'}
  if(!ref||k==='b'&&!ref.paired)return {...base,issues:null,rows:[],positions:[],ceiling:null,gaps:[]}
  const rows=ref.rows.map((r,i)=>{
   const old=r[k],entry=column?.byKey.get(stamp(r.sample,r.round)),reasons=[]
@@ -73,33 +75,20 @@ function lane(column,ref,k,plan,compatible){
  const issues=rows.filter(r=>r.old?.verdict==='EARLY')
  const positions=issues.map(x=>x.position).filter(Boolean).sort((a,b)=>a-b)
  const targets=unique(rows.map(r=>r.old?.target).filter(Boolean))
- const historical=targets.length===1?targets[0]:null
+ const historical=targets.length===1&&rows.every(r=>r.old?.target)?targets[0]:null
  const gaps=rows.filter(x=>x.reasons.length)
  const uncertain=!column||!compatible||!historical||rows.some(r=>r.incomplete)
  return {...base,rows,issues,positions,historical,gaps,ceiling:uncertain?null:rows.length-gaps.length,
   changed:historical&&column?historical!==column.target:null}
 }
 
-function pairing(first,second){
- const present=[],different=[]
- let intersection=null
- if(first&&second){
-  intersection=[...first.distinct].filter(x=>second.distinct.has(x)).length
-  for(const [key,a] of first.byKey){
-   const b=second.byKey.get(key)
-   if(b&&a.input&&a.input===b.input)present.push(a)
-   else different.push(a)
-  }
-  for(const [key,b] of second.byKey)if(!first.byKey.has(key))different.push(b)
- }
- return {intersection,paired:present.length,different}
-}
-
 export function evaluate(facts,reference,goal){
  const plan=arrangement(facts)
  const a=plan.bySlot.get('A'),b=plan.bySlot.get(goal.versus||'B')
- const compatible=!!(reference?.rules&&reference.routeHash&&reference.rules===facts.rules&&
-   reference.routeHash===facts.routeHash&&reference.mode===facts.mode)
+ const sameRules=reference?.rules&&facts.rules?reference.rules===facts.rules:null
+ const sameRoute=reference?.routeHash&&facts.routeHash&&reference.mode&&facts.mode?
+  reference.routeHash===facts.routeHash&&reference.mode===facts.mode:null
+ const compatible=sameRules===true&&sameRoute===true
  const lanes=[lane(goal.reverse?b:a,reference,'a',plan,compatible),lane(goal.reverse?a:b,reference,'b',plan,compatible)]
  const other=goal.side==='b'?0:1,checked=lanes[1-other],peer=lanes[other]
  const changed=checked.changed,controlled=peer.changed===false||!reference?.paired&&!b
@@ -122,7 +111,7 @@ export function evaluate(facts,reference,goal){
   if(reference.basis||facts.basis)blocks.push('包含执行基线引用')
   if(!whole)blocks.push('限逐题专项观察')
   if(facts.targets.length>2||reference.targets.length>2)blocks.push('多版本仅核对所选两列')
-  if(changed===false)blocks.push('受检侧同版重试')
+  if(changed===false)blocks.push('受检版本未变化')
   if(changed===null)blocks.push('受检版本待核')
   if(!controlled)blocks.push(peer.changed?'对照版本也已改变':'缺少同版对照')
   if(!checked.issues?.length)blocks.push('无可核对的原抢答')
@@ -135,7 +124,8 @@ export function evaluate(facts,reference,goal){
  }
  const sets=reference?focusSets(reference.rows,goal.side,reference.paired):null
  return {facts,reference,goal,plan,lanes,checked,peer,whole,changed,controlled,bothChanged,compatible,blocks,sets,
-  behavior,pending,...pairing(a,b),...plannedControls(sets,lanes)}
+  behavior,pending,sameRoute,sameRules,within:withinBatch(a,b),
+  across:reference?acrossBatches(checked,plan.bySlot.get(checked.slot)):null,...plannedControls(sets,lanes)}
 }
 
 export function windowAt(view,n){

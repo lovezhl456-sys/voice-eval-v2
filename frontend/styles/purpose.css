@@ -70,3 +70,7 @@
 .purpose-panel .purpose-limit{margin:0}
 .purpose-window p:empty,.purpose-window p:empty+small:empty{display:none}
 .purpose-details .purpose-id{overflow-wrap:anywhere;font-size:13px;color:var(--sub)}
+.purpose-controls{display:grid;gap:4px}
+.purpose-controls span:first-child,.purpose-scroll tr[data-status=matched] b{color:var(--accent);font-weight:640}
+.purpose-scroll tr[data-status=unknown] b{color:var(--amber)}
+.purpose-scroll tr[data-status=current] b{color:var(--blue)}

@@ -49,4 +49,21 @@ async function desk(){
  }
  return {p,q,act,errors,previews,sent,ready,nav,draft,reload,side,target,preview,submit,close:()=>browser.close()}
 }
-module.exports={desk}
+
+// 暂缓真实响应，放行后等浏览器刷新显示再核对。
+async function hold(page,pattern){
+ let resume,arrived,finished
+ const received=new Promise(resolve=>{arrived=resolve})
+ const release=new Promise(resolve=>{resume=resolve})
+ const done=new Promise(resolve=>{finished=resolve})
+ await page.route(pattern,async route=>{
+  const result=await route.fetch()
+  arrived()
+  await release
+  await route.fulfill({response:result})
+  finished()
+ },{times:1})
+ return {received,finish:async()=>{resume();await done;await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(1)))))}}
+}
+
+module.exports={desk,hold}

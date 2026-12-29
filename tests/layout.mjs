@@ -57,7 +57,7 @@ for(const folder of ['analysis/insights','analysis/inspection','analysis/trace',
  }
 }
 // 目的计算不可读取页面或发请求。跨页面只共享纯判定与表单字段。
-for(const file of ['evaluate','check','readiness','selections']){
+for(const file of ['evaluate','matching','check','readiness','selections']){
  const path=join(ui,'planning/purpose',file+'.js')
  const source=readFileSync(path,'utf8')
  assert.doesNotMatch(source,/\b(document|window|fetch|sessionStorage|localStorage)\b/,file+' 依赖浏览器状态')

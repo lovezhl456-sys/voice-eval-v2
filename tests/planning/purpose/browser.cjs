@@ -1,22 +1,7 @@
 // 只在隔离实例验证回声、迟到响应、意见变化和留出失效。日常服务不接收测试请求。
 const assert=require('node:assert/strict')
-const {desk}=require('../desk.cjs')
+const {desk,hold}=require('../desk.cjs')
 const tone=require('../../support/tone.cjs')
-
-async function hold(page,pattern){
- let resume,arrived,finished
- const received=new Promise(resolve=>{arrived=resolve})
- const release=new Promise(resolve=>{resume=resolve})
- const done=new Promise(resolve=>{finished=resolve})
- await page.route(pattern,async route=>{
-  const result=await route.fetch()
-  arrived()
-  await release
-  await route.fulfill({response:result})
-  finished()
- },{times:1})
- return {received,finish:async()=>{resume();await done;await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(1)))))}}
-}
 
 async function run(){
  const {sample,register,seed,get,post,packet,complete}=await import('../../support/instance.mjs')
@@ -61,6 +46,15 @@ async function run(){
   await q('#purpose-versus').selectOption('C')
   await done()
   assert.match(await heading(),/同版复跑/)
+  assert.match(await heading(),/原 A → 本次 A · 匹配 2 题次/)
+  assert.match(await heading(),/本次 A 对 C · 可配对 2\/2/)
+  await q('#purpose-side').selectOption('b');await done()
+  assert.match(await heading(),/原 C → 本次 C · 匹配 2 题次/)
+  await q('#purpose-reverse').selectOption('1');await done()
+  assert.match(await heading(),/原 C → 本次 A · 匹配 2 题次/)
+  await q('#purpose-side').selectOption('a');await done()
+  assert.match(await heading(),/原 A → 本次 C · 匹配 2 题次/)
+  await q('#purpose-reverse').selectOption('0');await done()
   assert.match(await body(),/原 C · .*计划 C/)
   assert.match(await body(),/原 A · .*计划 A/)
   assert.equal(await q('#purpose-side').inputValue(),'a')

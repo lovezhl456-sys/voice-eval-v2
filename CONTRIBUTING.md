@@ -109,3 +109,5 @@
 - `sh deploy/verify.sh` 运行 `PlanFactsTest`、`tests/planning/purpose/coverage.mjs` 和 `validation.mjs`。验证先后序位、原始指纹、独立输入、旧时序上限、同类对照缺口、门槛与旧确认失效。`tests/layout.mjs` 校验模块方向及入口，`tests/package.mjs` 核对静态资源。
 - `TEST_URL` 仅指向新的独立合成实例。`node tests/planning/purpose/browser.cjs` 检查三列、延迟返回、失败重试、意见修订及并发占用留出组。`node tests/planning/restrictions.cjs` 逐步比对原 C 第 2 遍、仅补失败、执行与引用。`node tests/planning/purpose/consent.cjs` 在全拦截页面检查最后一次核对期间撤回授权、下调预算、修改首测保护。`node tests/planning/purpose/sources.cjs` 检查再次评测和来源明确的回归集。四项加入 `deploy/integration.sh`。仅使用本机回声与零预留合成回环。
 - 从[评测前核对](docs/plan-purpose.md)实查普通选题和原错题交接。核对浅深色、键盘鼠标、仅查看的请求数、费用未知、同数换题、前后导航及新发与历史的区别。真实语料不进入测试夹具。
+- `node tests/planning/purpose/matching.mjs` 是 `verify.sh` 的纯计算回归。覆盖跨批与同批分母、缺证、等量替换、两遍、零重合、反转、纯引用和部分新发。
+- `node tests/planning/purpose/comparison.cjs` 仅在全新隔离库执行。使用本地回声与五段合成提示音，创建一份两路三题的历史报告，核对两批只重合一题、原 B 全部引用及进度迟到。检查摘要、展开、刷新和确认，候选不提交。共享的延迟工具在 `tests/planning/desk.cjs`。`restrictions.cjs` 另核对原 C 第 2 遍和三列补失败的界面读数。已登记在 `deploy/integration.sh`。

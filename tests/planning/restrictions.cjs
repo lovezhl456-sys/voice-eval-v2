@@ -14,11 +14,11 @@ async function exercise(){
  })
  await new Promise(done=>loop.listen(0,'127.0.0.1',done))
  const {p,q,act,draft,ready,nav,reload,side,target,preview,submit,errors,previews,sent,close}=await desk()
- const projections=[]
+ const projections=[],presentation=[]
  p.on('response',async r=>{
   if(r.url().endsWith('/api/plan/steps')&&r.ok())projections.push(await r.json())
  })
- async function readScope(){
+ async function readScope(linked){
   await ready('#purpose[data-status=ready]')
   await q('#purpose [data-toggle]').click()
   await q('[data-detail=steps] summary').click()
@@ -30,7 +30,12 @@ async function exercise(){
   assert.equal(facts.estimate,0)
   assert.equal(new Set(facts.columns.flatMap(c=>c.inputs)).size,1)
   assert.deepEqual(facts.columns.map(c=>new Set(c.inputs).size),facts.columns.map(()=>1))
+  const expanded=await q('#goalSummary').innerText()
+  const rows=await q('[data-lazy=steps] tbody tr').evaluateAll(items=>items.map(el=>[el.cells[0].innerText,
+   el.cells[1].innerText.split('\n')[0],el.cells[2].innerText[0],el.cells[3].querySelector('small')?.innerText]))
   await q('[data-goal=collapse]').click()
+  const compact=await q('#purpose [data-mini]').innerText()
+  presentation.push({linked,compact,expanded,rows})
   return facts
  }
  async function protect(original,checkbox){
@@ -93,7 +98,7 @@ async function exercise(){
   await protect(selected,other)
   assert.equal(previews.length,0)
   await target(targets[1]).check()
-  const fixedScope=await readScope()
+  const fixedScope=await readScope(true)
   assert.equal(fixedScope.basisRuns.length,1)
   assert.equal(fixedScope.basisRuns[0].slot,'C')
   assert.equal(fixedScope.basisRuns[0].run,failed.id)
@@ -101,7 +106,16 @@ async function exercise(){
   assert.equal(hits,2)
   const plan=await preview()
   assert.deepEqual(plan.steps,fixedScope.steps)
-  assert.match(await q('#purposeConfirmed').innerText(),/引用 1 通/)
+  const fixedView=presentation[0]
+  fixedView.confirm=await q('#purposeConfirmed').innerText()
+  for(const text of [fixedView.expanded,fixedView.compact,fixedView.confirm]){
+   assert.match(text,/原 C → 本次 A/)
+   assert.match(text,/本次 A 引用 1 通，新发 0 通/)
+   assert.match(text,/本次 B 新发 1 通/)
+   assert.doesNotMatch(text,/同版复跑|同版重试/)
+  }
+  assert.equal(fixedView.rows.length,2)
+  assert.ok(fixedView.rows.every(t=>t[1].includes('第 2 遍')&&t[3]===failed.id))
   assert.equal(plan.total,1);assert.equal(plan.estimate,0)
   assert.equal(plan.basisSlot,'C')
   assert.equal(plan.steps[0].source,failed.id)
@@ -122,13 +136,26 @@ async function exercise(){
   assert.equal(retry.repeats,2)
   await protect(retry,other)
   assert.equal(await q('#systemChoice input:checked:disabled').count(),3)
-  const retryScope=await readScope()
+  const retryScope=await readScope(false)
   assert.equal(retryScope.basisRuns.length,0)
   assert.equal(retryScope.origins.length,6)
   assert.equal(hits,2)
   const retryPlan=await preview()
   assert.deepEqual(retryPlan.steps,retryScope.steps)
-  assert.match(await q('#purposeConfirmed').innerText(),/引用 5 通/)
+  const retryView=presentation[1]
+  retryView.confirm=await q('#purposeConfirmed').innerText()
+  assert.match(retryView.confirm,/引用 5 通/)
+  for(const text of [retryView.expanded,retryView.compact,retryView.confirm]){
+   assert.match(text,/原 C → 本次 C/)
+   assert.match(text,/本次 C 引用 1 通，新发 1 通/)
+   assert.match(text,/本次 A 引用 2 通，新发 0 通/)
+   assert.match(text,/部分新发/)
+   assert.doesNotMatch(text,/同版复跑|同版重试/)
+  }
+  assert.equal(retryView.rows.length,6)
+  assert.equal(retryView.rows.filter(t=>t[0]==='引用').length,5)
+  const single=retryView.rows.find(t=>t[0]!=='引用')
+  assert.ok(single[1].includes('第 2 遍')&&single[2]==='C'&&single[3]===failed.id)
   assert.equal(retryPlan.total,1);assert.equal(retryPlan.estimate,0)
   assert.equal(retryPlan.steps.filter(r=>r.reuse).length,5)
   const [only]=retryPlan.steps.filter(r=>!r.reuse)
@@ -140,7 +167,7 @@ async function exercise(){
   assert.equal(hits,3)
   assert.deepEqual(sent[1].input,retry)
   assert.deepEqual((await get('jobs/'+jobId+'?candidate=C')).missing,source.missing)
-  console.log(JSON.stringify({test:'protectedPlan',source:jobId,sourceTargets:targets,sourceRound:source.rows[1].round,
+  console.log(JSON.stringify({test:'protectedPlan',presentation,source:jobId,sourceTargets:targets,sourceRound:source.rows[1].round,
    failed:failed.id,selected:previews[0].selection,sourceSlot:previews[0].basisSlot,child,restoredBaseline:actual.rows[0].a.id,
    newRounds:actual.rows.map(r=>r.round),projectedOrigin:fixedScope.basisRuns[0],
    projectedChild:fixedScope.steps,projectedRetry:retryScope.steps,expandedRetry:retryPlan.steps,preflightChild:plan.steps,retry:previews[1].selection,originalSlot:only.slot,originalRound:only.round,

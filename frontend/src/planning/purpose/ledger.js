@@ -2,7 +2,7 @@ import {sampleIndex} from '../catalog.js'
 import {esc,link,outcomes,statuses} from '../../ui.js'
 import {groups} from '../../analysis/inspection/data.js'
 import {stateNames,windowAt} from './evaluate.js'
-import {money,short,version,upper,range,ratio,ledgerText} from './summary.js'
+import {money,short,version,upper,range,ratio,ledgerText,deliveryText,crossBatchText,sameBatchText} from './summary.js'
 
 const trace=c=>c?.audio&&c.run?link('trace/'+c.run+'/1','听原声','ear','text'):'无可听原声'
 const origin=c=>c?.run?`<small>原 ${esc(c.slot)} · 批次 ${esc(short(c.source))} · 投递 ${esc(short(c.run))}</small>`:''
@@ -69,23 +69,52 @@ export function historical(v){
  const behavior=r.paired?summary('behavior','历史行为共同可判 '+v.behavior.length+'/'+r.rows.length+' · 查看 '+v.pending.length+' 个待核题次',
   '<p>共同可判题号　'+(v.behavior.map(x=>x.number).join('、')||'无')+'。这是原报告的两路行为判定，不能预测新回答是否正确。先复听原声，补核判据、有效内容和实播结尾。</p><div data-lazy="behavior"></div>'):''
  return `<section class="purpose-evidence"><h3>历史证据与限制</h3>
-  <p>当前安排了 ${v.controls.length} 道同类正常对照。抢答专项可选 ${sets.controls.length} 道${line.length?'。缺少不同对照的原题为 '+esc(line.join('、')):''}。按原题顺序一对一分配，正常只指时序，回答内容需另核。</p>
+  ${l.issues.length?`<p class="purpose-controls"><span>当前已安排 ${v.controls.length} 道同类正常对照${v.controlGaps.length?`，还缺 ${v.controlGaps.length} 道`:'，已配齐'}。</span>
+   <span>原参照可选 ${sets.controls.length} 道${sets.missing.length?`，全部选入后仍缺 ${sets.missing.length} 道`:'，可配齐'}。${line.length?'缺口在'+esc(line.join('、'))+'。':''}</span></p>
+   <small>按原问题顺序一对一分配。正常只指时序，回答内容需另核。</small>`:''}
   ${issues}${gaps}${behavior}
   <p class="small">整体修复率　—　${esc(v.blocks.join('。')||'新采结果尚未产生，执行后按原报告核对')}。</p>
   </section>`
 }
 
+function matchTable(v){
+ const x=v.across
+ const row=(state,label,r,call)=>{
+  const old=r?oldNumber(r)+origin(r.old):'—'
+  const current=call?'第 '+(call.sampleIndex+1)+' 题 · 第 '+call.round+' 遍<small>'+
+   (call.reuse?'引用原投递':'计划新发 · 第 '+call.position+' 通')+'</small>':'—'
+  const reason=state==='matched'?'同题、同遍、指纹与输入一致':
+   state==='current'?'原批没有可对应的题次':r?.reasons[0]||'缺少核对依据'
+  return `<tr data-status="${state}"><td>${old}</td><td>${current}</td>
+   <td><b>${label}</b><small>${esc(reason)}</small></td>
+   <td>${esc(short(r?.old?.input||call?.input))}</td><td>${r?trace(r.old):'—'}</td></tr>`
+ }
+ const rows=[
+  ...x.matches.map(r=>row('matched','已匹配',r,r.entry)),
+  ...x.pending.map(r=>row('unknown','待核对',r,r.entry)),
+  ...x.unverified.map(c=>row('unknown','待核对',null,c)),
+  ...x.removed.map(r=>row('prior','仅原批',r,null)),
+  ...x.added.map(c=>row('current','仅本次',null,c))]
+ return table(['原 '+v.checked.original+' 报告题次','本次 '+(v.checked.slot||'待选')+' 题次','跨批匹配','输入摘要末 6 位','核对'],rows)
+}
 export function pairSummary(v){
- const {lanes,goal:g,reference:r}=v
- const labels=lanes.map(l=>{
-  const old=r&&l.historical?'原 '+l.original+' · '+version(l.historical)+' → ':''
+ const labels=v.lanes.map(l=>{
+  const old=l.historical?'原 '+l.original+' · '+version(l.historical)+' → ':''
+  const inputs=l.distinct==null?'独立输入待核对':l.distinct+' 个独立输入'
+  const details=l.delivery?inputs+' · '+l.calls.length+' 题次 · '+deliveryText(l.delivery):'未选对应版本'
   return `<div><b class="purpose-role">${esc(old+(l.slot||'待选')+' · '+version(l.target))}</b>
-   <small>${l.distinct==null?'缺少版本':l.distinct+' 个独立输入 · '+l.calls.length+' 题次 · 新发 '+l.fresh.length+' 通'}${l.changed==null?'':l.changed?' · 版本已换':' · 同版'}</small></div>`
+   <small>${esc(details)}${l.changed==null?'':l.changed?' · 版本已换':' · 同版'}</small></div>`
  }).join('')
- return `<div class="purpose-pair">${labels}</div>
- <p>${r?'跨批核对原 '+(g.side==='a'?'A':g.candidate)+' 版。同批':'同批'} A 对 ${esc(g.versus)}，${v.intersection==null?'需选两列后核对。':
-  '实际独立输入交集 '+v.intersection+' 个，同题同遍可配对 '+v.paired+'/'+v.plan.order.length+' 题次。'}</p>
- ${v.different.length?summary('different','查看 '+v.different.length+' 个未配对题次','<div data-lazy="different"></div>'):''}`
+ const across=v.across?summary('matches','核对'+crossBatchText(v),
+  '<p>按用例、指纹、原遍次和实际输入匹配。引用可以匹配，但不算新采。独立输入分别去重后取交集，时序与回答另核。</p>'+
+  '<div class="buttons">'+(v.across.matched==null?pill('身份待核对',v.across.pending.length+v.across.unverified.length):
+    pill('匹配',v.across.matched)+pill('仅原批',v.across.priorOnly)+
+    pill('仅本次',v.across.currentOnly))+
+  '</div><div data-lazy="matches"></div>'):''
+ const different=v.within.different
+ const within=different.length?summary('different',sameBatchText(v)+' · 查看 '+different.length+' 个未配对题次',
+   '<div data-lazy="different"></div>'):''
+ return `<div class="purpose-pair">${labels}</div>${across}${within}`
 }
 
 export function duplicates(v){
@@ -107,7 +136,7 @@ function duplicateTable(v){
 export function delivery(v){
  const p=v.facts
  return summary('steps',ledgerText(v),
-  `<p>${v.plan.columns.map(c=>c.slot+' 版新发 '+c.fresh.length+' 通'+(c.fresh.length?' × '+money(c.unit):'，仅引用')).join('。')}。实付待回执。重复和补跑不增加独立输入。</p>
+  `<p>${v.plan.columns.map(c=>c.slot+' 版引用 '+(c.calls.length-c.fresh.length)+' 通，新发 '+c.fresh.length+' 通'+(c.fresh.length?' × '+money(c.unit):'')).join('。')}。实付待回执。重复和补跑不增加独立输入。</p>
    ${v.lanes.map(l=>[l.historical&&'原 '+l.original+' · '+version(l.historical,true)+' · '+l.historical,
     l.target&&'本次 '+l.slot+' · '+version(l.target,true)+' · '+l.target].filter(Boolean).map(t=>'<div class="purpose-id">'+esc(t)+'</div>').join('')).join('')}
    <p class="small">${esc(p.mode)} · ${esc(p.rules)} · 线路摘要 ${esc(short(p.routeHash))}。题号按当前题单，序位只计新发。</p>
@@ -126,8 +155,8 @@ function stepTable(v){
 }
 export function loadTable(node,v){
  if(node.childElementCount)return
- const build={duplicates:()=>duplicateTable(v),steps:()=>stepTable(v),issues:()=>evidenceTable(v.checked.issues),gaps:()=>evidenceTable(v.checked.gaps),
-  behavior:()=>behaviorTable(v.pending),different:()=>table(['当前题次','缺口'],v.different.map(x=>
+ const build={matches:()=>matchTable(v),duplicates:()=>duplicateTable(v),steps:()=>stepTable(v),issues:()=>evidenceTable(v.checked.issues),gaps:()=>evidenceTable(v.checked.gaps),
+  behavior:()=>behaviorTable(v.pending),different:()=>table(['当前题次','缺口'],v.within.different.map(x=>
    `<tr><td>第 ${x.sampleIndex+1} 题 · 第 ${x.round} 遍</td><td>另一列缺少此题次或实际指令、编码不同</td></tr>`))}
  node.innerHTML=build[node.dataset.lazy]()
 }

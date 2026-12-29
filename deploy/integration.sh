@@ -63,3 +63,4 @@ node tests/planning/submit.cjs
 node tests/planning/purpose/browser.cjs
 node tests/planning/purpose/consent.cjs
 node tests/planning/purpose/sources.cjs
+node tests/planning/purpose/comparison.cjs

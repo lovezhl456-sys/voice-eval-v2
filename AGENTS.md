@@ -137,3 +137,4 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 
 - `jobs/Planner.fixed` 只读展开固定回放，`PlanOrigins` 解析原始投递，`PlanFacts` 只返回计划依据，禁止探测目标、生成授权或创建来电用例。`reports/inspection/PlanReference` 组合原报告判定、父链和已存意见，沿用管理权限。`answers/inspection/PlanningEvidence` 不扫描声音或调用处理器。任务层禁止依赖报告层。
 - `planning/purpose` 分开处理范围校验、投递顺序、历史配对、同类题、正式条件和页面交互。`shared/gates.js` 为原验收及计划页共用表单。分析来源仅放标签页元信息，不能与 `Plan.Input`、授权、费用确认及留出凭据混用。测试入口见[开发验证](CONTRIBUTING.md#v920-评测目的与可判范围)。
+- `planning/purpose/matching.js` 只用实际计划列和已映射的历史题次分别计算 `within`、`across` 与各列新发、引用。摘要、明细和确认页共享上述数据，禁止换标题后复用另一范围的分母。改变前 N 通仅影响观察窗口，不变更计划修订和执行授权。用例及分层检查见[开发验证](CONTRIBUTING.md#v920-评测目的与可判范围)。
