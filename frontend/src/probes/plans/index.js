@@ -13,7 +13,7 @@ function configure(ctx,row,action,refresh){
  const enable=action==='enable',terminate=action==='terminate'
  const heading=enable?'确认启用定期拨测':terminate?'终止计划':'暂停计划'
  dialog(heading,'<h3>'+esc(name)+' · v'+p.revision+'</h3><p>'+code(b.route.target.uri)+' · '+esc(b.route.target.codec)+' · '+esc(b.route.line.name)+'</p>'+
-  '<dl class="p-facts">'+pair('锁定流程',b.title+' v'+choice.flowRevision)+pair('每通主叫',b.frames*20+' ms')+
+  '<dl class="p-facts">'+pair('锁定流程',b.title+' v'+choice.flowRevision)+pair('每通主叫',b.frames*20+' ms')+pair('迟到保护',ms(b.route.line.guardMs)+' · 达到上限即停止')+
   pair('许可范围',r.startDate+' 至 '+r.endDate)+pair('频率',frequency(r))+pair('星期',r.days.map(n=>'一二三四五六日'[n-1]).join('、'))+
   pair('每日至多',l.daily+' 通')+pair('累计至多',l.total+' 通')+pair('总预留上限',prettyAmount(l.budgetMicros))+
   pair('每通预留',prettyAmount(choice.reserveMicros))+pair('录音用途',choice.purpose)+pair('授权截止',stamp(l.expiresMs,r.zone))+pair('线路修订',idText(choice.lineRevision))+'</dl>'+

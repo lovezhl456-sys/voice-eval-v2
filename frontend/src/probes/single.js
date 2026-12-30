@@ -24,7 +24,8 @@ export function routeInfo(f,targets,flows,lines){
   '<dl class="p-facts">'+pair('链路',line?'电话 · '+line.name:'原线路不可用')+pair('线路修订',idText(revision))+pair('编码',t?.codec||'—')+
   pair('媒体 IP',t?.mediaIp||'—')+pair('主叫身份',line?.caller)+pair('应答期限',sec(line?.timeoutMs))+
   pair('锁定版本',v?v.title+' v'+v.revision:'待选')+pair('主叫时长',v?sec(v.frames*20):'—')+
-  pair('主叫帧数',v?.frames||'—')+pair('音轨摘要',idText(v?.pcmHash))+'</dl>'
+  pair('主叫帧数',v?.frames||'—')+pair('音轨摘要',idText(v?.pcmHash))+
+  pair('迟到保护',line?ms(line.guardMs)+' · 达到上限即停止，不补发':'—')+'</dl>'
 }
 export async function dial(ctx){
  const {body,data}=ctx
@@ -86,7 +87,7 @@ export async function dial(ctx){
    const bind=preview.binding
    const approval=body.querySelector('[data-approval]')
    approval.innerHTML=note(bind.route.target.uri+' · '+bind.route.line.name+' · 主叫 '+bind.route.line.caller+' · '+bind.route.target.codec+' · '+bind.title+' v'+bind.choice.flowRevision+
-    ' · '+sec(bind.frames*20)+' · '+(order.dueMs?stamp(order.dueMs,order.zone)+' '+order.zone:'立即')+' · 预留 '+prettyAmount(bind.choice.reserveMicros),'blue')+
+    ' · '+sec(bind.frames*20)+' · 迟到保护 '+ms(bind.route.line.guardMs)+' · '+(order.dueMs?stamp(order.dueMs,order.zone)+' '+order.zone:'立即')+' · 预留 '+prettyAmount(bind.choice.reserveMicros),'blue')+
     preview.changes.map(x=>note(x,'amber')).join('')+check('confirmed','我已核对目的地、版本、费用，有权发送该音频并保存双轨录音')+
     '<div class="buttons end"><small>确认有效至 '+stamp(preview.expiresMs).slice(11)+'</small>'+btn('submit',f.kind==='AT'?'确认定点一次':'确认拨出一通','primary','phone')+'</div>'
    approval.scrollIntoView({block:'nearest'})

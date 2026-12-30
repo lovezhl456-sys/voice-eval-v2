@@ -7,13 +7,14 @@ const button=(p,a)=>ui(p,'[data-p="'+a+'"]')
 const input=(p,k)=>ui(p,'[name="'+k+'"]')
 const ready=async(p,page)=>p.locator('main[data-route="'+page+'"][aria-busy=false]').waitFor()
 const snapshot=async(p,key)=>{
- const result=await p.evaluate(()=>({w:innerWidth,doc:document.documentElement.scrollWidth,
+ const result=await p.evaluate(()=>({w:innerWidth,h:innerHeight,y:Math.round(window.scrollY),doc:document.documentElement.scrollWidth,
   main:document.querySelector('main').dataset.route,theme:document.documentElement.dataset.theme,
   overflow:[...document.querySelectorAll('.probes .panel,.p-row,.p-attach,.p-audio,#workTabs')].filter(x=>x.clientWidth&&x.scrollWidth>x.clientWidth+2).map(x=>x.className)}))
  console.log(key,JSON.stringify(result))
  assert.ok(result.doc<=result.w+1)
  assert.deepEqual(result.overflow,[])
- if(shots)await p.screenshot({path:shots+'/'+key+'.png',fullPage:true})
+ // 固定导航和吸顶页签按实际视口留证，避免长图拼接把它们画进页面中部。
+ if(shots)await p.screenshot({path:shots+'/'+key+'.png'})
 }
 const saved=async(p,selector,match)=>{
  const done=p.waitForResponse(r=>r.url().endsWith(match)&&r.request().method()==='POST')

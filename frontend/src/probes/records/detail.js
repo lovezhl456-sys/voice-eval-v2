@@ -5,7 +5,12 @@ import {openTab} from '../../workspace/index.js'
 
 function summary({call:c,report:r}){
  const measure=r?.checks
- const rows=[c.notice?note(c.notice,'amber'):'']
+ const rows=[]
+ if(c.delivery==='LATE'&&r?.timing){
+  const t=r.timing
+  const cause=t.overGuard?'实发帧最大滞后 '+(t.maxLagUs/1000).toFixed(3)+' ms':c.notice
+  rows.push(note(cause+'。迟到保护 '+ms(t.guardMs)+'，已发 '+c.sent+' 帧，未发 '+(c.total-c.sent)+' 帧。未发部分不计为丢包。','amber'))
+ }else if(c.notice)rows.push(note(c.notice,'amber'))
  if(c.result==='UNKNOWN')rows.push(note('出站意图已登记，发出事实待核。后台不会自行重拨。','amber'))
  if(c.recording!=='READY')rows.push(note('录音 · '+label(c.recording)+(c.recording==='PARTIAL'?'。仅可回听有证据的范围。':''),'amber'))
  if(measure?.overlapMs>0)rows.push(note('片段相交 '+ms(measure.overlapMs)+'，双方同时有声 '+ms(measure.bothMs)+'。需听原声判断是否抢答。','amber'))
@@ -48,6 +53,7 @@ function measurements(r){
  return '<dl class="p-facts">'+pair('首个 RTP',ms(rx.firstPacketMs))+pair('首次解码',ms(rx.firstDecodedMs))+
  pair('首次有效声',ms(rx.firstVoiceMs))+pair('早期包',rx.early)+pair('实收 / 解码',rx.packets+' / '+rx.decoded)+pair('来源不符 / 无效',rx.untrusted+' / '+rx.invalid)+
  pair('序号缺口 / 回补',rx.gaps+' / '+rx.recovered)+pair('最终序号缺失',rx.missing)+
+ pair('迟到保护',ms(t.guardMs))+pair('实发越限帧',t.sentUs.length?t.overGuard:'无帧')+
  pair('实发 P95 / 最大滞后',t.sentUs.length?t.p95LagUs+' / '+t.maxLagUs+' μs':'无帧')+pair('请求挂断',t.hangupUs==null?'—':(t.hangupUs/1000).toFixed(2)+' ms')+'</dl>'+
  '<p>'+esc(r.checks.rule)+'</p>'+r.checks.steps.map(s=>'<div class="p-line">'+code(sec(s.from*20))+'<span>'+({PLAY:'播放 '+s.index,SILENCE:'静默',LISTEN:'尾部留听',HANGUP:'计划挂断'}[s.type])+' · '+s.sent+' 帧 · '+label(s.evidence)+
   (s.actualUs!=null?' · 首帧 '+(s.actualUs/1000).toFixed(2)+' ms · 末帧 '+(s.lastUs/1000).toFixed(2)+' ms':'')+

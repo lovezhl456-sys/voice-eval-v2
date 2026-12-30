@@ -76,6 +76,8 @@ async function exercise(browser,peer){
   assert.equal(await input(p,'target').inputValue(),t.id+'/1')
   await button(p,'preflight').click()
   await input(p,'confirmed').check()
+  assert.match(await p.locator('main [data-approval]').innerText(),/迟到保护 \d+ ms/)
+  assert.match(await p.locator('main [data-route]').innerText(),/达到上限即停止，不补发/)
   await snapshot(p,'单通确认')
   // 已经受理后丢弃返回，浏览器按原请求号核对。绝不能改键重发。
   let lost

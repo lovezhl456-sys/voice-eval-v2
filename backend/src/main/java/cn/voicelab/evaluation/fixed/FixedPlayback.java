@@ -136,9 +136,9 @@ public final class FixedPlayback implements FixedDial.Observer {
     private String play(FixedDial channel)throws IOException{
         var segments=flow.version().manifest().segments();
         int segment=0;
-        try(var clock=new Clock()){
-            clock.tick(0);
+        try(var clock=Clock.forFixedFrames()){
             origin=System.nanoTime();originMs=System.currentTimeMillis();
+            clock.tick(0);
             signal("MEDIA","协商完成并已 ACK");
             boolean gotRtp=false,decoded=false,voiced=false,both=false;
             while(sent<=sentUs.length){
@@ -151,12 +151,13 @@ public final class FixedPlayback implements FixedDial.Observer {
                 if(!both&&observed.firstBothMs()!=null){both=true;signal("BOTH_VOICE",observed.firstBothMs()+" ms");}
                 if(channel.remoteEnded())return "REMOTE_ENDED";
                 if(stop())return "STOPPED";
-                if(sent==sentUs.length)return "COMPLETED";
                 long us=(System.nanoTime()-origin)/1000;
                 if(overLimit(us,sent,route.line().guardMs())){
-                    notice="送帧落后 "+(us-sent*20000L)+" 微秒，已停止，未补发";
+                    long lag=us-sent*20000L;
+                    notice=sent==sentUs.length?"主叫帧已送完，计划挂断落后 "+lag+" 微秒":"送帧落后 "+lag+" 微秒，已停止，未补发";
                     signal("LATE",notice);return "LATE";
                 }
+                if(sent==sentUs.length)return "COMPLETED";
                 channel.send(sent);
                 sentUs[sent]=(System.nanoTime()-origin)/1000;
                 sent++;

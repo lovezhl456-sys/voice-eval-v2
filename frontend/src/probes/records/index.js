@@ -20,7 +20,7 @@ export async function records(ctx){
  body.innerHTML=title('通话记录','按拨出时点倒序。点击记录同屏复听，新页打开可逐通对照。',btn('export','脱敏下载','secondary')+btn('refresh','刷新','secondary','repeat'))+
  '<div data-totals></div><div class="p-split"><section class="panel"><form class="p-filter">'+
  '<div class="p-row"><input aria-label="搜索通话" name="q" type="search" placeholder="通话号、系统、IP、分机、流程" value="'+esc(filters.q)+'">'+
- choose('result','',choices('呼叫结果','COMPLETED BUSY REJECTED AUTH_REQUIRED TIMEOUT NEGOTIATION_FAILED STOPPED REMOTE_ENDED MEDIA_ERROR INTERRUPTED UNKNOWN MEDIA'),filters.result)+
+ choose('result','',choices('呼叫结果','COMPLETED BUSY REJECTED AUTH_REQUIRED TIMEOUT NEGOTIATION_FAILED CANCELLED STOPPED REMOTE_ENDED MEDIA_ERROR LATE INTERRUPTED UNKNOWN DIALING RINGING ANSWERED MEDIA CLOSING'),filters.result)+
  '<button type="submit" class="primary">查询</button>'+btn('filters','筛选','secondary')+'</div>'+
  '<div data-more class="p-three" '+(data.more?'':'hidden')+'>'+
  choose('targetId','系统',Object.fromEntries([['','全部系统'],...targets.map(({target:t})=>[t.id,t.name+' · '+idText(t.id)])]),filters.targetId)+
