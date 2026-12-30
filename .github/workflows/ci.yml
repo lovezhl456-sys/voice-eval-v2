@@ -26,6 +26,11 @@ jobs:
       VOICE_DB_NAME: voice9_test
       VOICE_DB_PASSWORD: ${{ github.run_id }}-ci
       VOICE_PORT: 18769
+      PROBE_TESTS: '1'
+      VOICE_PROBE_MANUAL: 'true'
+      VOICE_PROBE_SCHEDULE: 'true'
+      VOICE_PROBE_ALLOW: '127.0.0.1'
+      VOICE_PROBE_TIMEOUT_MS: '8500'
       TEST_URL: http://127.0.0.1:18769/voice-eval/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

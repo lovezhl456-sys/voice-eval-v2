@@ -127,3 +127,9 @@ export SPRING_FLYWAY_LOCATIONS=filesystem:/absolute/path/to/new-directory
 - 需要回退时，停止新服务，使用与先前数据库版本匹配的发布包。代码回退不能回滚 MySQL 结构。旧站点可以继续使用原 V8 数据，V9 后续写入不会反向同步给 V8。
 
 安装机制可对照 [Spring Boot SQL 数据访问](https://docs.spring.io/spring-boot/3.5/reference/data/sql.html)、[数据库初始化](https://docs.spring.io/spring-boot/3.5/how-to/data-initialization.html)及 [Docker Compose 就绪顺序](https://docs.docker.com/compose/how-tos/startup-order/)。
+
+## V9.24 多页签与固定拨测
+
+Flyway [V23](../backend/src/main/resources/db/migration/V23__fixed_probes.sql) 追加 16 张 `vl_probe_*` 表。旧电话目的、旧回归许可与历史用例不自动转入。迁移前保留已验证的配套冷备、程序、启动配置和处理器。先在隔离库验证旧库升级与整套回退，再部署。新单通、周期和目标许可的初始配置均为关闭或空，操作与环境项见[固定流程拨测](fixed-probes.md#部署与线路)。
+
+回退前停止新增请求，暂停计划，确认在途和待核结果、媒体所有权、未完成的归档及新增数据。保护升级期的完整数据和原始轨。另用旧备份和匹配旧包验证原有记录、许可及队列，再切换配套程序和数据库。旧版不可直接指向已升版的库。重新开放时使用匹配版本读取新时期数据，核对待核意图，禁止集中追补。关闭拨测能力无需删表。

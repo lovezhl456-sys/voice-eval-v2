@@ -141,7 +141,7 @@ actions.listen=idx=>{
  openReview(focus,{report,recognition,visible:view(),study:insights?.[source]?.entries[focus],source,draw})
 }
 function syncFilter(){
- history.replaceState(null,'',reportPath(report.candidate))
+ history.replaceState({workTab:app.workTab.id},'',reportPath(report.candidate))
  draw()
 }
 actions.gradeSource=k=>{

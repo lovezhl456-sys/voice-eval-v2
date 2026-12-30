@@ -62,6 +62,7 @@ public class Labels {
     public List<Map<String,Object>> list(){
         return summaryRows(null);
     }
+    // 普通单轮用例可以没有 JSON 规则。查询计划可先计算 JSON_EXTRACT，再按标注关系连接。
     List<Map<String,Object>> summaryRows(List<String> ids){
         if(ids!=null&&ids.isEmpty())return List.of();
         String filter=ids==null?"":" AND id IN ("+String.join(",",Collections.nCopies(ids.size(),"?"))+")";
@@ -75,8 +76,8 @@ public class Labels {
              stats.candidates,stats.timed,stats.worded,stats.toConvert,
              (SELECT COUNT(*) FROM vl_label_case lc JOIN vl_sample sc ON sc.id=lc.sample_id
                 WHERE lc.annotation_id=a.id AND lc.version=a.version
-                AND (JSON_UNQUOTE(JSON_EXTRACT(sc.spec->>'$.rule','$.labelEvent.action'))='REPLY'
-                  OR JSON_UNQUOTE(JSON_EXTRACT(sc.spec->>'$.rule','$.labelEvent.requireReply'))='true')
+                AND (JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(sc.spec->>'$.rule'),sc.spec->>'$.rule',NULL),'$.labelEvent.action'))='REPLY'
+                  OR JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(sc.spec->>'$.rule'),sc.spec->>'$.rule',NULL),'$.labelEvent.requireReply'))='true')
                 AND NOT EXISTS(SELECT 1 FROM vl_semantic_case ok WHERE ok.sample_id=lc.sample_id
                   AND ok.annotation_id=lc.annotation_id AND ok.version=lc.version AND ok.position_no=lc.position_no
                   AND ok.rubric_revision IS NOT NULL)) contentTodo,
@@ -96,7 +97,7 @@ public class Labels {
                 COUNT(IF(%3$s AND NOT EXISTS(
                   SELECT 1 FROM vl_label_case c JOIN vl_sample s ON s.id=c.sample_id
                   WHERE c.annotation_id=a.id AND c.version=a.version AND c.position_no=e.idx-1
-                    AND JSON_UNQUOTE(JSON_EXTRACT(s.spec->>'$.rule','$.labelEvent.action'))=act
+                    AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(s.spec->>'$.rule'),s.spec->>'$.rule',NULL),'$.labelEvent.action'))=act
                 ),1,NULL)) toConvert,
                 COUNT(IF(st='approved' OR completed=1,1,NULL)) complete,
                 COUNT(IF(st NOT IN %2$s AND risk=1,1,NULL)) suspect,

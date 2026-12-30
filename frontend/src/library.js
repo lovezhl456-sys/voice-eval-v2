@@ -67,7 +67,7 @@ function reveal(control){
  const bounds=control.getBoundingClientRect()
  const last=$('#selection').getBoundingClientRect().top-12
  if(bounds.bottom>last)window.scrollBy(0,bounds.bottom-last)
- else if(bounds.top<8)window.scrollBy(0,bounds.top-8)
+ else if(bounds.top<$('#workTabs').offsetHeight+8)window.scrollBy(0,bounds.top-$('#workTabs').offsetHeight-8)
 }
 function focus(control){
  if(!control)return

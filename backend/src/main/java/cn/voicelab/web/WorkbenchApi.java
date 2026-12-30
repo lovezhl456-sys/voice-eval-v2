@@ -84,7 +84,7 @@ public class WorkbenchApi {
         var list=library.all(bench);
         Map<String,Object> data=new LinkedHashMap<>();
         data.put("trends",trends);data.put("regressionEnabled",regression);
-        data.put("csrf",access.token()); data.put("admin",admin);
+        data.put("csrf",access.token()); data.put("admin",admin);data.put("probe",feed.probePulse(admin));
         data.put("samples",compact?list.stream().map(SampleRef::new).toList():list);
         data.put("sets",suites.all(list,bench));
         data.put("targets",targets.list().stream().map(t->targets.view(t,admin)).toList());

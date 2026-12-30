@@ -222,3 +222,27 @@ STREAM 和 FISH 各自解析回调，经公共下行队列把转换后的样点�
 ## 受控媒体事件重放
 
 [媒体重放与自动回归](media-replay.md)在原媒体路径上增加可选观察器。协议与发送时钟保持原职责，合成场景和真实本机回环只依赖媒体及接入模块。实验任务与原任务共享互斥调度，使用专用表维护输入修订、原投递、证据、已保存对照及领取状态。正式通话不采集全量协议包。按媒体动作检查点恢复与合成变体独立执行，不更新原始验收结论。
+
+## 固定流程拨测与工作页签
+
+[操作、规则和部署边界](fixed-probes.md)适用于 V9.24。后端沿用一个进程和现有数据源。调度按当前数据库的命名锁与原评测、监听和媒体重放互斥。旧投递与评分表不承载新拨测。
+
+| 模块 | 责任和依赖 |
+| --- | --- |
+| `systems/probe` | 规范地址、部署线路、准入与可选的文字设计服务。只有设计入口调用起草和合成 |
+| `library/probe` | 素材和来源、草稿冲突、不可变版本、编译后的 PCM 与检查窗。只依赖库、通用校验和音频层 |
+| `phone/FixedDial`、`FixedMedia` | 使用逐通路由。只向指定下一跳发送信令，协商只接受登记媒体 IP。收发缓冲和传输标识按通隔离 |
+| `evaluation/fixed` | 单调时钟驱动固定帧表，按已送帧和有效接收计算检查点。上报有界事件与只读进度，媒体循环不查库、不调用模型 |
+| `jobs/probe` | 绑定、短时确认、幂等受理、逐通预留、最终核对、归档与恢复。经原 Dispatcher 入场，分轨提交后再生成派生材料 |
+| `regression/probe` | 计划修订、独立许可、日历预览与到期扫描。水位和唯一时点在同一事务提交。经任务层交付，不能直接拨号 |
+| `reports/probe` | 查询条件、双向游标、同范围统计、脱敏导出、逐通证据投影 |
+| `web/probe` | 地址、设计、拨测、排期接口共用管理权限和严格输入校验。新素材不通过原通用音频摘要接口寻址 |
+
+所有新业务接口位于 `/api/probes`。读取采用 GET，命令及带内容的预览采用 POST。写请求沿用原来源、会话令牌与管理权限。控制器按能力分组，字段以各自请求记录为准。
+
+- 地址、线路及流程使用 `targets`、`targets/parse`、`targets/{id}/revisions`、`lines`、`clips`、`clips/import`、`flows`、`flows/drafts`、`flows/preview`、`flows/listen`、`flows/publish` 与 `flows/{id}/revisions/{rev}`。设计服务在 `flows/studio`、`flows/draft` 和 `flows/synthesize`。
+- 单通用 `preflight` 取得短时确认依据，`requests` 受理，按键查询或按请求号访问 `requests/{id}` 和 `requests/{id}/stop`。任务状态独立于通话结果。进入可能发包窗口前将发送意图和通话号一并提交。所有权中断时仅退回确定尚未进入该窗口的预留。
+- 排期用 `plans/instant` 校验本地时刻，`plans/preview` 计算上界和时点，`plans` 保存，`plans/{id}/enable`、`pause`、`terminate` 变更许可，`plans/{id}/triggers` 查询运行日志。
+- 列表、增量和导出用 `calls`、`calls/upper`、`calls/export`。详情、事件、声道和重建用 `calls/{id}`、`calls/{id}/events?after=N`、`calls/{id}/tracks/{role}` 与 `calls/{id}/rebuild`。增量按同通事件序号衔接，重开时可从零读回。
+
+前端 `workspace` 维护页签 ID、对象键、来源、最近访问顺序、草稿命名空间与离开清理。原 `main.js` 保持一个活动内容区。按修订守卫旧请求，挂起时中止读请求、计时器和试听，提交在后端独立结算。工作台汇总通过原 bootstrap 和 activity 的权限内投影取得。固定流程页面按需加载 `probes`，流程、计划及记录各自维护交互。浏览器每次进入原始报告、标注、时间轴和任务页，继续走原路由及原业务确认。

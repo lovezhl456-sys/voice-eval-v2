@@ -77,3 +77,15 @@ node tests/media/jobs.mjs
 node tests/media/editor.cjs
 node tests/media/desktop.cjs
 node tests/media/late.cjs
+
+# 回环拨测另外显式开启，原有仅运行旧评测的隔离库仍可沿用原入口。
+if [ "${PROBE_TESTS:-0}" = 1 ]; then
+node tests/probes/single.mjs
+node tests/probes/contracts.mjs
+node tests/probes/schedule.mjs
+node tests/probes/signalling.mjs
+node tests/probes/browser.cjs
+node tests/probes/legacy.cjs
+node tests/probes/exclusive.cjs
+node tests/probes/retention.cjs
+fi

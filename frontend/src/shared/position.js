@@ -22,12 +22,12 @@ function rememberSource(anchor){
  if(!media&&from.startsWith('#trace/'))return
  const name=sourceFor(from)
  if(name){
-  departing={from,to,name,steps:1,queue:history.state?.callQueue}
+  departing={from,to,name,steps:1,queue:history.state?.callQueue,workTab:history.state?.workTab}
   return
  }
  const previous=history.state?.voiceOrigin
  if(previous?.to===from&&from.startsWith('#calls/')&&to.startsWith('#calls/')){
-  departing={...previous,to,steps:previous.steps+1}
+  departing={...previous,to,steps:previous.steps+1,workResumed:previous.workResumed||!!history.state?.workResumed}
  }
 }
 export function rememberRow(event){
@@ -56,14 +56,19 @@ export function switchTrace(route){
  const previous=returnPoint()
  const to='#'+route
  if(previous&&location.hash.startsWith('#trace/')&&location.hash!==to)
-  departing={...previous,to,steps:previous.steps+1}
+  departing={...previous,to,steps:previous.steps+1,workResumed:previous.workResumed||!!history.state?.workResumed}
  location.hash=route
 }
-export function followReturn(event){
+export function followReturn(event,jumpToOrigin){
  const anchor=event.target.closest('a.voiceReturn')
  if(!anchor||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return false
  const point=returnPoint()
  if(!point||point.from!==anchor.getAttribute('href'))return false
+ if((history.state.workResumed||point.workResumed)&&point.workTab){
+  if(!jumpToOrigin?.(point.workTab,point.from))return false
+  event.preventDefault()
+  return true
+ }
  event.preventDefault()
  history.go(-point.steps)
  return true

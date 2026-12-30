@@ -154,3 +154,9 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 
 - [媒体事件重放](docs/media-replay.md)用 `replay/model` 定义信号和变换，`replay/engine` 驱动公共媒体路径，`replay/loop` 管本机协议源，`replay/compare` 管核对，`replay/store` 管不可变修订和任务。调度从 jobs 调入，正式原投递的读取限 web 层。不能让媒体或适配层读取报告、写数据库或引用工作台组件。
 - 复用 [验证入口](CONTRIBUTING.md#媒体重放与回归) 和独立参考轨。检查未编号、混帧、同帧取消、队列取整、封存前后、跨时钟和未完成分母。仅在隔离合成实例做异常及恢复测试。
+
+## V9.24 固定流程与工作页签
+
+- 见[架构边界](docs/architecture.md#固定流程拨测与工作页签)、[操作约定](docs/fixed-probes.md)和[验证入口](CONTRIBUTING.md#v924-固定流程拨测与工作页签)。`evaluation/fixed` 只接受冻结路由和编译音轨。设计适配器只能由设计控制器调用。`regression/probe` 写入时点，`jobs/probe` 最后核验和调度，保持单实例媒体互斥。原 SIP 和原回归许可单独处理。
+- 逐通保留目标、线路、流程、观察规则、请求、意图、事件和轨道证据。已发送待核不能自动重试。原件缺失不得以计划轨补全。页面状态按工作页签分开，切换不重放命令、不恢复授权、不占用第二个播放器。
+- 前端业务放在 `frontend/src/probes`，公共生命周期在 `frontend/src/workspace`。测试工具与测试入口分别维护，更新 `tests/probes/boundaries.mjs`、模块检查、打包与集成登记。默认不开启任何拨测，测试仅用合成材料和明确的回环端。

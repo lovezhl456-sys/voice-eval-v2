@@ -133,3 +133,10 @@
 - `./deploy/verify.sh` 运行 [Java 确定性、协议、边界与恢复用例](backend/src/test/java/cn/voicelab/replay)，并用 [模块检查](tests/media/modules.mjs) 验证 ES 模块解析和异常菜单覆盖。重复执行保留在 `backend/target/media-repeat.jsonl`，过程依据在 `backend/target/replay-evidence`。
 - `sh deploy/integration.sh` 在已有隔离实例验证[工作台和命令](tests/media)的任务、首差、重试与桌面操作。使用 TEST_URL 指定隔离实例，NODE_PATH 指向已安装 Playwright 的依赖位置。自定义浏览器使用 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH。可指定 MEDIA_OUTPUT 留存本地测试材料。不要把测试连接指向日常服务。
 - 按[命令说明](docs/media-replay.md#回归入口)运行已有集合。程序键、规则、输入应分别核对。负对照通过复制源码在隔离区构建，禁止提交故障分支到产品代码。
+
+## V9.24 固定流程拨测与工作页签
+
+- `./deploy/verify.sh` 包含固定帧表、地址许可、分离媒体、越限、观察窗、工作日、跨日、夏令时及本机设计适配器测试。另核对模块依赖、入口、V23 迁移、权限继承、测试发现、CI 和 JAR。Python 设计适配器独立部署，不打入 JAR。
+- 仅在空白隔离库、独立端口、无真实线路和外部模型配置的进程上运行集成。应用环境使用 `VOICE_PROBE_MANUAL=true`、`VOICE_PROBE_SCHEDULE=true`、`VOICE_PROBE_ALLOW=127.0.0.1` 和 `VOICE_PROBE_TIMEOUT_MS=8500`。保持 `VOICE_PROBE_STUDIO` 及原电话外拨地址为空。客户端设置指向隔离实例的 TEST_URL 和 `PROBE_TESTS=1`，再执行 `sh deploy/integration.sh`。这会创建合成素材、许可和回环会话，禁止指向日常实例。可用 PROBE_SHOTS 指定已创建的截图目录。
+- [拨测集成脚本](tests/probes)将回环对端、请求、日历输入和桌面操作独立为夹具。single 与 signalling 验证音频、幂等和 SIP 竞争，contracts 与 schedule 核对地址、发布、历史查询和授权，browser、legacy、exclusive、retention 验证双窗口、慢响应、播放权、原报告、麦克风、监听与标注。新增脚本同步登记到集成入口。
+- 受控故障、重启、跨进程互斥和性能测量需另设隔离库。比较相同输入、编码、启停点与查询负载，保留原始时刻、传输摘要和分母。回环结果不能证明现场互通或模型回答质量。

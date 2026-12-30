@@ -10,6 +10,12 @@ const files=readdirSync(root,{recursive:true}).filter(x=>x.endsWith('.java'))
 for(const file of files){
  const mod=file.split('/')[0]
  const code=readFileSync(join(root,file),'utf8')
+ if(/^(evaluation\/fixed\/|phone\/Fixed|jobs\/probe\/|regression\/probe\/)/.test(file))
+  assert.doesNotMatch(code,/ProbeStudio|ModelRoles|RealtimeReplies|SpeechClient|\.draftSuggestion\(/,file+' 不能调用起草或合成模型')
+ if(file.startsWith('evaluation/fixed/'))
+  assert.doesNotMatch(code,/JdbcTemplate|DataSource|org\.springframework|\.playback\(/,'媒体循环只消费冻结帧表')
+ if(file.startsWith('regression/probe/'))
+  assert.doesNotMatch(code,/cn\.voicelab\.phone|\.FixedPlayback|ProbeWorker/,'日历模块只可登记时点')
  assert.ok(!/sqlite|ProcessBuilder|Runtime\.getRuntime\(\)\.exec|mjsip-media-gateway/.test(code),file+' 违反独立后端边界')
  for(const [,dep] of code.matchAll(/cn\.voicelab\.(\w+)\./g)){
   if(dep===mod)continue

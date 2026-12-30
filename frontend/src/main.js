@@ -1,3 +1,6 @@
+import * as work from './workspace/index.js'
+import {isProbe} from './workspace/routes.js'
+import {showPulse} from './workspace/status.js'
 import {validation,leaveValidation} from './lab/validation/index.js'
 import {issues} from './trends/issues/index.js'
 import {trace,leaveTrace} from './analysis/trace/index.js'
@@ -13,7 +16,7 @@ import {replay} from './analysis/replay.js'
 import {roles} from './lab/roles.js'
 import {study} from './lab/study.js'
 import {experiment} from './lab/experiment.js'
-import {detach,leaveMonitor} from './lab/monitor.js'
+import {detach,leaveMonitor,canLeaveMonitor} from './lab/monitor.js'
 import {home} from './home.js'
 import {overview,dashboard,historyPage} from './regression/dashboard.js'
 import {editor} from './regression/editor.js'
@@ -32,16 +35,16 @@ import {rememberRow,restoreRow,followReturn,attachOrigin} from './shared/positio
 import {navigation} from './shared/navigation.js'
 
 const theme=$('#theme')
-theme.value=localStorage.getItem('voice-appearance')||'system'
+try{theme.value=localStorage.getItem('voice-appearance')||'system'}catch{theme.value='system'}
 const pref=matchMedia('(prefers-color-scheme: dark)')
-function appearance(){document.documentElement.dataset.theme=theme.value==='system'?(pref.matches?'dark':'light'):theme.value;localStorage.setItem('voice-appearance',theme.value)}
+function appearance(){document.documentElement.dataset.theme=theme.value==='system'?(pref.matches?'dark':'light'):theme.value;try{localStorage.setItem('voice-appearance',theme.value)}catch{}}
 theme.onchange=appearance;pref.addEventListener('change',appearance);appearance()
 function activity(count=Number(app.jobs[0]?.activeCount||0)){
  app.running=count
  $('#active').textContent=count?count+' 个任务进行中':''
  $('#active').hidden=!count
 }
-let poll,inspection
+let poll,inspection,signingOut=false
 function schedule(current,id,rev,prior=null){
  clearTimeout(poll)
  poll=setTimeout(async()=>{
@@ -51,7 +54,8 @@ function schedule(current,id,rev,prior=null){
    const pulse=await api('activity'+(current==='report'?'?job='+encodeURIComponent(id):''))
    if(rev!==app.revision||modal.open)return
    const previous=prior
-   activity(+pulse.active)
+   if(app.admin&&pulse.admin===false){work.revoke();return route()}
+   activity(+pulse.active);showPulse(pulse.probe)
    if(current==='home'&&(!previous||!app.running||pulse.revision!==previous.revision))await overview(rev)
    if(rev!==app.revision||pulse.revision===previous?.revision)return
    if(current==='report'){
@@ -69,15 +73,16 @@ function schedule(current,id,rev,prior=null){
    prior=pulse
   }catch{if(rev===app.revision){$('#active').hidden=false;$('#active').textContent='重新连接中'}}
   finally{if(rev===app.revision)schedule(current,id,rev,prior)}
- },app.running?950:5500)
+ },app.running||app.probing?950:5500)
 }
 async function originalEntry(rev){
  const {archive}=await import('./archive.js')
  if(app.revision===rev)await archive(location.hash.slice(1),rev)
 }
 async function route(){
- if(!leaveSemantic()||inspection?.leaveInsight()===false)return
- if(!canLeaveGuide()){history.replaceState(history.state,'','#labels/guide');return}
+ if(!canLeaveMonitor(location.hash)||!leaveSemantic()||inspection?.leaveInsight()===false||!canLeaveGuide()){signingOut=false;work.denied();return}
+ if(signingOut){signingOut=false;work.revoke()}
+ work.leaving()
  attachOrigin()
  const rev=++app.revision
  leaveTrace()
@@ -96,14 +101,21 @@ async function route(){
  if(/^#(?:archive|overview)(?:\/|$)/.test(location.hash))history.replaceState(null,'','#home')
  if(location.hash==='#cases')history.replaceState(null,'','#library')
  if(location.hash==='#trends/archive')history.replaceState(null,'','#trends')
- const hash=location.hash.slice(1)
+ const hash=location.hash.slice(1)||'home'
  const [key,id,section]=(/^(calls|compare)(?:[/?]|$)/.test(hash)?hash.split('?')[0]:hash).split('/')
  const path=key||'home'
  try{
   const data=await api('bootstrap?unified=true&compact=true')
   if(app.revision!==rev)return
-  Object.assign(app,data);navigation(path);activity()
-  switch(path){
+  Object.assign(app,data)
+  const tab=work.enter(hash,app.admin)
+  navigation(tab.path.split('/')[0].split('?')[0]);activity();showPulse(data.probe)
+  if(isProbe(path)&&app.admin){
+   const {probePage}=await import('./probes/index.js')
+   if(app.revision===rev)await probePage(tab,rev)
+  }
+  else if(isProbe(path)){toast('固定流程拨测需要管理授权，请先验证当前实例的访问权限。');await home(rev)}
+  else switch(path){
    case 'home':await home(rev);break
    case 'new':if(!app.samples.length)clearLibrary();plan();break
    case 'models':await roles(rev,id);break
@@ -150,7 +162,9 @@ async function route(){
    default:main.innerHTML=empty('页面不存在','请从左侧菜单选择功能。',link('home','回到工作台'))
   }
   if(app.revision!==rev)return
-  main.dataset.route=path;main.inert=false;restoreRow(main)
+  main.dataset.route=tab.key==='home'?'home':path;main.inert=false
+  const located=restoreRow(main)
+  work.mounted(located)
   if(path==='new'&&app.focusPlan){
    app.focusPlan=false
    const control=$('main a[href="#library"]')||$('#selectionTitle')||$('[data-act=retry]')
@@ -163,11 +177,15 @@ async function route(){
 }
 actions.retry=route
 actions.close=()=>modal.close()
-$('#unlock').onclick=()=>actions.unlock()
+$('#unlock').onclick=()=>{
+ if(!app.admin)return actions.unlock()
+ if(!work.canSignOut())return
+ signingOut=true;go('home')
+}
 document.addEventListener('click',rememberRow,true)
 document.addEventListener('focusin',rememberRow)
 document.addEventListener('click',event=>{
- if(followReturn(event))return
+ if(followReturn(event,work.jumpToOrigin))return
  if(event.target.closest('.skip')){event.preventDefault();main.focus();return}
  if(event.target.closest('[data-import]')){event.preventDefault();go('library/import');return}
  const control=event.target.closest('[data-act]')

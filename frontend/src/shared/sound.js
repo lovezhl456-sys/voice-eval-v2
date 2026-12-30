@@ -42,7 +42,7 @@ export async function bindWave(root,load=loadWave){
  selector.onchange=()=>{
   const time=audio.currentTime,play=!audio.paused,rate=audio.playbackRate
   audio.src='./api/audio/'+selector.value
-  audio.onloadedmetadata=()=>{audio.currentTime=Math.min(time,audio.duration);audio.playbackRate=rate;if(play)audio.play().catch(()=>{})}
+  audio.onloadedmetadata=()=>{audio.currentTime=Math.min(time,audio.duration);audio.playbackRate=rate;if(play&&audio.isConnected)audio.play().catch(()=>{})}
  }
  function seek(seconds){audio.currentTime=Math.max(0,seconds);audio.play().catch(()=>{})}
  audio.ontimeupdate=()=>lanes.forEach(l=>l.style.setProperty('--progress',Math.min(1,audio.currentTime/(audio.duration||1))))

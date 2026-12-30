@@ -1,3 +1,4 @@
+import {planStorage} from './workspace/storage.js'
 import {createDraftStore} from './planning/draft-store.js'
 const icons={
  annotate:'M3 7v10 M7 4v16 M11 9v6 M15 6v6 M19 3v6 M13 21l1-3 6-6 2 2-6 6z',
@@ -83,11 +84,16 @@ export function busy(control,task){
 }
 export const go=path=>{if(location.hash==='#'+path)window.dispatchEvent(new Event('hashchange'));else location.hash=path}
 export const app={jobs:[],samples:[],targets:[],sets:[],revision:0}
-export const plans=createDraftStore(sessionStorage)
-export const draft=plans.draft
-export const save=plans.save
+let planId='primary'
+export let plans=createDraftStore(planStorage(planId)),draft=plans.draft,save=plans.save
+export function selectPlan(id){
+ if(id===planId)return
+ planId=id
+ plans=createDraftStore(planStorage(id));draft=plans.draft;save=plans.save
+}
 let admin=''
 export function access(value){admin=value}
+export const manualAccess=()=>!!admin
 export async function exampleAudio(hash,signal){
  if(!/^[0-9a-f]{64}$/.test(hash))throw new Error('实录声道无效')
  const response=await fetch('./api/answers/examples/audio/'+hash,{signal,cache:'no-store',headers:admin?{'X-Voice-Admin':admin}:{}})
@@ -109,10 +115,10 @@ export async function apiFile(path,name){
  a.href=URL.createObjectURL(await response.blob());a.download=name;a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-export async function api(url,data){
+export async function api(url,data,{signal,blob=false}={}){
  const headers={}
  if(admin)headers['X-Voice-Admin']=admin
- const opts={headers,cache:'no-store'}
+ const opts={headers,cache:'no-store',signal}
  if(data!==undefined){
   opts.method='POST';headers['X-Voice-Token']=app.csrf
   if(data instanceof FormData)opts.body=data
@@ -121,6 +127,7 @@ export async function api(url,data){
  let response
  try{response=await fetch('./api/'+url,opts)}
  catch{throw Object.assign(new Error('连接中断，请检查本机服务后重试。'),{offline:true})}
+ if(blob&&response.ok)return response.blob()
  const json=await response.json().catch(()=>({}))
  if(!response.ok)throw Object.assign(new Error(json.message||'请求未完成，请刷新后再试（HTTP '+response.status+'）'),{status:response.status})
  return json

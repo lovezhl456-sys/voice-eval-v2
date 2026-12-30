@@ -1,0 +1,47 @@
+package cn.voicelab.phone;
+
+import cn.voicelab.common.*;
+import cn.voicelab.systems.probe.OutboundRoute;
+import java.net.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FixedMediaTest {
+    @Test void registeredSeparateMediaIpAndOnlyWrittenFrames()throws Exception{
+        // 信令地址只用于核对冻结修订，实际 RTP 在 127.0.0.1 上收发，不需要系统新增回环别名。
+        var fields=new OutboundRoute.Fields("分离端","隔离","127.0.0.2",65000,"11","SIP_UDP","PCMA","127.0.0.1",true,null,0,null);
+        var target=OutboundRoute.normalize("split",1,fields,null);
+        short[] samples=new short[640];Arrays.fill(samples,(short)2048);
+        try(var receiver=new DatagramSocket(new InetSocketAddress(target.mediaIp(),0));
+            var transport=new FixedMedia(target.mediaIp(),0,8,samples)){
+            receiver.setSoTimeout(2000);
+            String sdp=Sip.sdp(target.mediaIp(),receiver.getLocalPort(),8);
+            assertThrows(Problem.class,()->Sip.media(sdp,target.ip()));
+            var media=Sip.media(sdp,target.mediaIp());
+            assertNotEquals(target.ip(),media.address());
+            transport.connect(media);
+            assertEquals(0,transport.capture().caller().length);
+            var start=System.nanoTime();
+            transport.send(0);
+            var packet=new DatagramPacket(new byte[200],200);
+            receiver.receive(packet);
+            assertEquals(172,packet.getLength());
+            receiver.send(packet);
+            for(int i=0;i<200&&transport.status().decoded()==0;i++){
+                transport.receive(start,1);
+                Thread.sleep(1);
+            }
+            assertThrows(IllegalStateException.class,()->transport.send(0));
+            Arrays.fill(samples,(short)0);
+            var actual=transport.capture();
+            assertEquals(320,actual.caller().length);
+            assertEquals(2048,actual.caller()[319]);
+            assertEquals(320,actual.remote().length);
+            assertEquals(1,actual.rx().decoded());
+            assertEquals(Json.hash(Arrays.copyOfRange(packet.getData(),12,172)),actual.payloadHash());
+            System.out.printf("独立地址核对 SIP %s，SDP+RTP %s:%d，接收 %d 包，实发留存 %d 点，载荷 %s%n",
+                target.uri(),media.address(),media.port(),actual.rx().decoded(),actual.caller().length,actual.payloadHash());
+        }
+    }
+}

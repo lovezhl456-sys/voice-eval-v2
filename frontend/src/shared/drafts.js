@@ -1,19 +1,31 @@
-import {esc,link} from '../ui.js'
+import {app,esc,link} from '../ui.js'
+import {read as loadDraft,store,remove} from '../workspace/storage.js'
+import {mark} from '../workspace/index.js'
 
 // 只在当前标签页暂存明确列出的字段。凭据、文件和授权选项不进入草稿。
 export function bindDraft(form,key,names,{version='',refresh=()=>{}}={}){
- const storageKey='voice-edit:'+location.pathname+':'+JSON.stringify(key)
+ const tab=app.workTab
+ const storageKey='voice-edit:'+location.pathname+':'+(tab?.id||'')+JSON.stringify(key)
+ function pending(added){
+  if(!tab)return
+  const keys=new Set(tab.data.localDrafts)
+  if(added)keys.add(storageKey)
+  else keys.delete(storageKey)
+  tab.data.localDrafts=[...keys]
+  mark(keys.size>0,tab)
+ }
  const fields=names.map(name=>form.elements.namedItem(name)).filter(Boolean)
  const read=()=>Object.fromEntries(fields.map(el=>[el.name,el.type==='checkbox'?el.checked:el.value]))
  const original=read()
  let previous=null
- try{previous=JSON.parse(sessionStorage.getItem(storageKey))}catch{}
+ try{previous=JSON.parse(loadDraft(storageKey))}catch{}
+ if(previous)pending(true)
  const hint=document.createElement('div')
  hint.className='draftHint'
  hint.hidden=true
  form.prepend(hint)
  const clear=()=>{
-  sessionStorage.removeItem(storageKey)
+  remove(storageKey);pending(false)
   hint.hidden=true
   previous=null
  }
@@ -37,7 +49,8 @@ export function bindDraft(form,key,names,{version='',refresh=()=>{}}={}){
   const values=read()
   if(JSON.stringify(values)===JSON.stringify(original)){clear();return}
   try{
-   sessionStorage.setItem(storageKey,JSON.stringify({values,version}))
+   pending(true)
+   if(!store(storageKey,JSON.stringify({values,version})))throw Error()
    if(hint.hidden)status('未提交 · 已暂存在本标签页')
   }catch{status('无法暂存，请先保存再离开')}
  }

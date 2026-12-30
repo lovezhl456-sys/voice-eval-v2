@@ -67,6 +67,17 @@ public class TaskFeed {
                 scope.equals("ACTIVE")?"ALL":scope,scope,scope,state,state,state,limit,offset);
     }
 
+    // 只把进行中的请求标识和状态送到工作台页头，避免旧页面反复读取整份拨测历史。
+    public Map<String,Object> probePulse(boolean admin){
+        if(!admin)return Map.of();
+        var rows=db.queryForList("""
+            SELECT id,state,COUNT(*) OVER() AS pending FROM vl_probe_trigger
+            WHERE state IN ('QUEUED','RESERVED','SENDING','RUNNING','ARCHIVING')
+            ORDER BY (state='QUEUED'),due_ms,id LIMIT 1
+            """);
+        return rows.isEmpty()?Map.of():rows.getFirst();
+    }
+
     // 高频轮询只发汇总变化和当前任务的进度，避免重复读取历史计划和通话事件。
     public Map<String,Object> activity(boolean admin,String job){
         var state=db.queryForMap("""
@@ -92,6 +103,6 @@ public class TaskFeed {
             """,job);
         Object current=progress.stream().filter(row->row.get("id").equals(job)).findFirst().orElse(Map.of());
         return Map.of("active",state.get("active"),"paused",state.get("paused"),
-                "revision",Json.digest(List.of(state,progress)),"current",current);
+                "revision",Json.digest(List.of(state,progress)),"current",current,"admin",admin,"probe",probePulse(admin));
     }
 }

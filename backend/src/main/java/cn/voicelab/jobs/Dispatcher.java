@@ -4,6 +4,7 @@ import cn.voicelab.answers.AnswerTasks;
 import cn.voicelab.answers.inspection.InspectionTasks;
 import cn.voicelab.audio.*;
 import cn.voicelab.lab.LabQueue;
+import cn.voicelab.jobs.probe.ProbeWorker;
 import cn.voicelab.replay.store.MediaWorker;
 import cn.voicelab.labeling.LabelRunner;
 import cn.voicelab.common.*;
@@ -40,10 +41,12 @@ public class Dispatcher {
     private final AnswerTasks answers;
     private final InspectionTasks inspections;
     private final MediaWorker media;
+    private final ProbeWorker probes;
     private volatile boolean closing;
 
     public Dispatcher(JdbcTemplate db,TransactionTemplate tx,Library library,Targets targets,AudioStore audio,
-                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission,LabelRunner labeling,AnswerTasks answers,InspectionTasks inspections,MediaWorker media){
+                      BatchControl batches,Playback playback,LabQueue lab,RunPermission permission,LabelRunner labeling,AnswerTasks answers,InspectionTasks inspections,MediaWorker media,ProbeWorker probes){
+        this.probes=probes;
         this.media=media;
         this.inspections=inspections;
         this.answers=answers;
@@ -73,6 +76,10 @@ public class Dispatcher {
             labeling.recover();
             answers.recover();
             inspections.recover();
+            if(!closing&&probes.dispatch(()->{
+                if(closing)return true;
+                try{return !c.isValid(1);}catch(SQLException ex){return true;}
+            }))return true;
             if(lab.dispatch(new BooleanSupplier(){
                 long check;
                 public boolean getAsBoolean(){

@@ -3,6 +3,11 @@ import {app,$,actions,api,esc,go,fail,toast,button} from '../ui.js'
 let context,input,node,permissionFor='',playingAt=0,serial=0,sequence=0,timer,task='',opened=false
 let queue=[],levels=[[],[]]
 const signal=(id,data)=>api('lab/jobs/'+id+'/signal',data)
+export function canLeaveMonitor(path){
+ if(!task||path==='#study/'+task)return true
+ if(input||permissionFor===task)return window.confirm('离开将停止本页麦克风采集。确认离开吗？')
+ return !opened||window.confirm('离开将停止本页监听，后台任务仍会继续。确认离开吗？')
+}
 export function leaveMonitor(path){
  if(task&&path!=='#study/'+task)detach()
 }
@@ -106,7 +111,11 @@ export function attach(id,kind,rev){
  }
  tick()
 }
-actions.listenLive=async()=>{await unlock();opened=!opened;toast(opened?'开始监听':'停止监听')}
+actions.listenLive=async()=>{
+ const identity=serial
+ await unlock()
+ if(identity===serial&&task){opened=!opened;toast(opened?'开始监听':'停止监听')}
+}
 actions.intervene=async()=>{
  const text=window.prompt('调整客户下一轮意图。操作会记录在本次报告中。')
  if(text)await signal(task,{action:'prompt',text})

@@ -1,0 +1,25 @@
+#workTabs{display:flex;align-items:center;gap:5px;min-width:0;padding:5px clamp(21px,2.7vw,46px);background:var(--rail);border-bottom:1px solid var(--line)}
+#workTabs [role=tablist]{display:flex;align-items:center;overflow-x:auto;position:relative;scrollbar-width:thin;gap:5px;flex:1;min-width:0}
+#workTabs button{border:0;min-height:31px;font-size:13px;line-height:1.3;padding:6px 9px}
+#workTabs [data-add]{font-size:19px;padding:4px 9px}
+.workTab{display:flex;align-items:center;flex:none;border-radius:8px;border:1px solid transparent;min-width:68px;overflow:hidden;color:var(--sub)}
+.workTab:has([aria-selected=true]){background:var(--panel);border-color:var(--line);color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.workTab button{flex:1;color:inherit;background:none;border-radius:5px}
+.workTab button:hover{background:var(--soft)}
+.workTab button:focus-visible{outline-offset:-3px}
+.workTab [role=tab] span{display:block;overflow:hidden;text-overflow:ellipsis;max-width:176px}
+.workTab [data-x]{flex:none;padding-inline:6px!important}
+.workTab.isDirty [role=tab]::after{content:"●";color:var(--amber);font-size:10px}
+.workList{display:grid;gap:4px}
+.workList button{justify-content:flex-start;white-space:normal;text-align:left;overflow-wrap:anywhere}
+#tabStorage{background:var(--sand);color:var(--amber);padding:7px 3vw}
+#probeStart{font-size:13px;padding:6px 12px;min-height:33px}
+#probeStatus{color:var(--accent);font-size:13px}
+main:has(.probes){max-width:1750px;padding:15px clamp(21px,2.7vw,46px) 64px}
+@media(max-width:1250px){#workTabs button{padding-inline:7px}.tools{gap:6px}header{padding:0 21px;height:57px}}
+/* 独立滚动的旧页面也要扣除页签条，避免底部动作覆盖列表。 */
+#workTabs{position:sticky;top:0;z-index:16}
+html:has(#workTabs:not([hidden])){scroll-padding-top:var(--work-strip,45px)}
+.page:has(#workTabs:not([hidden])) main:is([data-route=library]:has(.pick-panel),:has(.annotationDesk),:has(.guideDesk)){
+ height:calc(100dvh - var(--work-head,66px) - var(--work-strip,45px))
+}

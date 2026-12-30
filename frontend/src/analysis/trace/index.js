@@ -129,8 +129,21 @@ export async function trace(id,section,rev){
  main.innerHTML=traceView(c,{num,segment,points,info,first,answer})
  const root=main.querySelector('.tracePage')
  const alive=()=>app.revision===rev&&root.isConnected
- const {player,current}=bindEvents(root,c,points,begin,points[info.at]||first,query.get('rate'))
- release=()=>player.destroy()
+ const saved=app.workTab.data.trace
+ const {player,current}=bindEvents(root,c,points,saved?.position??begin,points[info.at]||first,saved?.rate??query.get('rate'))
+ const selectors=['traceStage','traceTurn','traceGen','traceZoom','traceChannel','traceRate']
+ const view=app.workTab.data
+ function remember(){
+  view.trace={position:player.position(),rate:root.querySelector('#traceRate').value,
+    filters:Object.fromEntries(selectors.map(id=>[id,root.querySelector('#'+id).value]))}
+ }
+ if(saved?.filters)for(const key of selectors){
+  const el=root.querySelector('#'+key),value=saved.filters[key]
+  if(el.value!==value&&Array.from(el.options).some(x=>x.value===value)){el.value=value;el.onchange?.()}
+ }
+ root.addEventListener('change',remember)
+ root.addEventListener('timeupdate',remember,true)
+ release=()=>{remember();player.destroy()}
  bindCapture(root,c,player)
  bindIssue(root,c,num,player,current)
  if(app.admin&&!['DEMO','LIVE'].includes(c.source)){

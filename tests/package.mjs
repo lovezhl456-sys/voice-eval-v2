@@ -17,6 +17,12 @@ for(const file of files){
  assert.ok(entries.has('BOOT-INF/classes/static/'+relative),'运行包缺少前端资源 '+relative)
 }
 assert.ok(entries.has('BOOT-INF/classes/presets/sample.json'),'运行包缺少固定样本清单')
+for(const item of ['db/migration/V23__fixed_probes.sql','cn/voicelab/phone/FixedDial.class',
+ 'cn/voicelab/jobs/probe/ProbeWorker.class','cn/voicelab/regression/probe/ProbeScheduler.class',
+ 'cn/voicelab/web/probe/ProbeSetupApi.class','cn/voicelab/web/probe/ProbePlanApi.class',
+ 'cn/voicelab/web/probe/ProbeStudioApi.class','cn/voicelab/web/probe/ProbeCallApi.class']){
+ assert.ok(entries.has('BOOT-INF/classes/'+item),'缺少拨测入口 '+item)
+}
 for(const file of entries){
  assert.doesNotMatch(file,/legacy\/|\.py$|\.sqlite|\.wav$|\.env$/,'运行包不应包含历史或本地文件 '+file)
 }
