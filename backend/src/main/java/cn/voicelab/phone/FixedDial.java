@@ -139,10 +139,12 @@ public final class FixedDial implements AutoCloseable {
     }
     public boolean remoteEnded(){return remoteBye.get();}
     public boolean released(){return confirmed;}
-    public void send(int frame)throws IOException{
+    public void prepare(int frame){media.prepare(frame);}
+    public boolean send(int frame,long latestNanos)throws IOException{
         if(lost)throw new IOException("SIP");
-        media.send(frame);
+        return media.send(frame,latestNanos);
     }
+    public long handedOff(){return media.handedOff();}
     public void receive(long origin,int sent)throws IOException{media.receive(origin,sent);}
     public Reception status(){return media.status();}
     public Capture capture(){return media.capture();}

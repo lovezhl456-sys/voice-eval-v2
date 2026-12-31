@@ -67,28 +67,17 @@ public class MediaWorker {
                 outcomes.stream().anyMatch(MediaJobs.FAILURES::contains)?"PARTIAL":"COMPLETED";
         db.update("UPDATE vl_media_job SET state=? WHERE id=?",next,id);
     }
-    // 其他进程发来的停止和锁连接失效在独立线程观察。媒体回调只读取本机信号。
-    private void watch(String id,BooleanSupplier disconnected,AtomicBoolean abort){
-        try{
-            while(!Thread.currentThread().isInterrupted()){
-                Thread.sleep(180);
-                if(disconnected.getAsBoolean()||!"RUNNING".equals(db.queryForObject(
-                        "SELECT state FROM vl_media_job WHERE id=?",String.class,id))){
-                    abort.set(true);return;
-                }
-            }
-        }catch(InterruptedException done){Thread.currentThread().interrupt();}
-        catch(RuntimeException failure){abort.set(true);}
-    }
     public boolean dispatch(BooleanSupplier closing,BooleanSupplier disconnected){
         Work work=tx.execute(s->claim());
         if(work==null)return false;
         String id=work.batch().id();
         var abort=new AtomicBoolean();
         BooleanSupplier stop=()->abort.get()||closing.getAsBoolean()||jobs.cancelled(id);
-        Thread watch=Thread.startVirtualThread(()->watch(id,disconnected,abort));
+        BooleanSupplier remoteStop=()->disconnected.getAsBoolean()||!"RUNNING".equals(db.queryForObject(
+                "SELECT state FROM vl_media_job WHERE id=?",String.class,id));
         Trial result=null;
-        try{
+        // 归还互斥锁连接前等最后一次观察结束，不中断正在进行的 JDBC 读操作。
+        try(var watch=new ReplayWatch(remoteStop,abort)){
             if(stop.getAsBoolean())throw new CancellationException();
             var scene=revisions.scene(work.entry().scene());
             int limit=work.batch().capacity();
@@ -102,9 +91,6 @@ public class MediaWorker {
             LOG.warn("合成实验异常，阶段 {}，类型 {}",result==null?"执行":"归档",failure.getClass().getSimpleName());
             if(!stop.getAsBoolean())degrade(work,result);
         }finally{
-            watch.interrupt();
-            // 归还同一锁连接前先结束观察。
-            try{watch.join();}catch(InterruptedException done){Thread.currentThread().interrupt();abort.set(true);}
             tx.executeWithoutResult(s->complete(id,stop.getAsBoolean()));
         }
         return true;

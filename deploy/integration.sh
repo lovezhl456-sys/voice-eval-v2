@@ -88,4 +88,6 @@ node tests/probes/browser.cjs
 node tests/probes/legacy.cjs
 node tests/probes/exclusive.cjs
 node tests/probes/retention.cjs
+node tests/probes/records.cjs
+node tests/probes/return.cjs
 fi

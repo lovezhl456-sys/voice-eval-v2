@@ -29,9 +29,16 @@ public class ProbeCallApi extends ProbeEndpoint {
     @GetMapping("/requests/{id}") public Object ticket(@PathVariable String id){return requests.get(id);}
     @PostMapping("/requests/{id}/stop") public Object stop(@PathVariable String id){return requests.stop(id);}
     @GetMapping("/calls") public Object calls(@RequestParam Map<String,String> input){return records.search(input);}
+    @GetMapping("/calls/window") public Object window(@RequestParam Map<String,String> input){return records.window(input);}
     @GetMapping("/calls/upper") public Object upper(){return Map.of("upper",records.upper());}
     @GetMapping("/calls/export") public Object export(@RequestParam Map<String,String> input){return records.download(input);}
-    @GetMapping("/calls/{id}") public Object call(@PathVariable String id){return records.detail(id);}
+    @GetMapping("/calls/{id}") public Object call(@PathVariable String id){
+        tracks.checkOnOpen(id);
+        return records.detail(id);
+    }
+    @GetMapping("/calls/{id}/stamp") public Object stamp(@PathVariable String id){
+        return Map.of("updatedMs",records.stamp(id));
+    }
     @GetMapping("/calls/{id}/events") public Object events(@PathVariable String id,@RequestParam(defaultValue="0") int after){
         return records.events(id,after);
     }

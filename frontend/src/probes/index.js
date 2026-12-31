@@ -41,7 +41,8 @@ export async function probePage(tab,rev){
   if(action==='call')return openTab('probeCall/'+arg)
   if(action==='log')return openTab('probeLog/'+arg)
   if(action==='dial')return openTab('probeDial',{fresh:true,data:{preset:ctx.preset?.(arg)||{}}})
-  if(ctx.action)ctx.run(()=>ctx.action(action,arg,b,extra),b)
+  // 选行和面板切换由视图代次保护，不应因禁用焦点按钮而打断键盘顺序。
+  if(ctx.action)ctx.run(()=>ctx.action(action,arg,b,extra),['pick','panel','seek'].includes(action)?null:b)
  })
  if(pages[key])await pages[key](ctx)
  else if(alive())ctx.notify('找不到此拨测页面')

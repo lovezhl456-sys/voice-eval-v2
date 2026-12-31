@@ -99,6 +99,7 @@ public class ProbeQueue {
         require(System.currentTimeMillis()<w.latest(),"最终检查超过启动期限");
         db.update("UPDATE vl_probe_trigger SET state='SENDING' WHERE id=?",w.requestId());
         db.update("UPDATE vl_probe_intent SET state='SENDING',sending_ms=? WHERE id=?",now,w.intentId());
+        if(w.planId()!=null)db.update("UPDATE vl_probe_plan SET quota_pending=TRUE WHERE id=?",w.planId());
         var a=b.route().target();var c=b.choice();
         db.update("""
           INSERT INTO vl_probe_call(id,request_id,intent_id,plan_id,source_id,kind,target_id,target_rev,target_name,
@@ -106,6 +107,7 @@ public class ProbeQueue {
           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
           """,w.callId(),w.requestId(),w.intentId(),w.planId(),c.sourceCallId(),w.kind(),a.id(),a.revision(),a.name(),
                 a.ip(),a.port(),a.extension(),a.uri(),c.flowId(),c.flowRevision(),b.title(),a.codec(),w.due(),now,b.frames(),now);
+        ProbeChanges.advance(db);
     }
     public boolean stopped(Work w){
         return !Boolean.FALSE.equals(db.queryForObject("""
@@ -147,6 +149,7 @@ public class ProbeQueue {
                     c.recording=IF(c.recording='PENDING',IF(EXISTS(SELECT 1 FROM vl_probe_track tr WHERE tr.call_id=c.id),
                     'PARTIAL','FAILED'),c.recording) WHERE t.id=?
                 """,request);
+            ProbeChanges.advance(db);
         }
     }
 }

@@ -1,5 +1,5 @@
 import {label,badge,esc,code,stamp,pair,sec,ms,btn} from '../common.js'
-const events={FIRST_RTP:'首个 RTP',FIRST_DECODE:'首次解码',FIRST_VOICE:'首个有效声',BOTH_VOICE:'首次同时有声',INVITE:'首次发送 INVITE',RETRANSMIT:'信令重传',RINGING:'振铃',ANSWER:'成功应答',PROVISIONAL:'临时响应',ACK:'发送 ACK',RE_ACK:'重发 ACK',
+const events={TRACK_RESTORED:'原件恢复',TRACK_UNAVAILABLE:'录音不可用',MIX_REBUILT:'重建合听',FIRST_RTP:'首个 RTP',FIRST_DECODE:'首次解码',FIRST_VOICE:'首个有效声',BOTH_VOICE:'首次同时有声',INVITE:'首次发送 INVITE',RETRANSMIT:'信令重传',RINGING:'振铃',ANSWER:'成功应答',PROVISIONAL:'临时响应',ACK:'发送 ACK',RE_ACK:'重发 ACK',
  NEGOTIATED:'媒体协商完成',MEDIA:'启动主叫时钟',PLAY:'播放主叫段',BYE:'请求挂断',REMOTE_BYE:'对端挂断',BYE_OK:'拆线确认',
  CANCEL_PENDING:'等待取消',CANCEL:'发送取消',CANCEL_OK:'取消确认',REJECTED:'拒绝应答',SDP_ERROR:'协商失败',RELEASE_UNKNOWN:'释放待核',LATE:'时序越限'}
 export function signals(data){

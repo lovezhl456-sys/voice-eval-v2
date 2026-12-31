@@ -133,3 +133,9 @@ export SPRING_FLYWAY_LOCATIONS=filesystem:/absolute/path/to/new-directory
 Flyway [V23](../backend/src/main/resources/db/migration/V23__fixed_probes.sql) 追加 16 张 `vl_probe_*` 表。旧电话目的、旧回归许可与历史用例不自动转入。迁移前保留已验证的配套冷备、程序、启动配置和处理器。先在隔离库验证旧库升级与整套回退，再部署。新单通、周期和目标许可的初始配置均为关闭或空，操作与环境项见[固定流程拨测](fixed-probes.md#部署与线路)。
 
 回退前停止新增请求，暂停计划，确认在途和待核结果、媒体所有权、未完成的归档及新增数据。保护升级期的完整数据和原始轨。另用旧备份和匹配旧包验证原有记录、许可及队列，再切换配套程序和数据库。旧版不可直接指向已升版的库。重新开放时使用匹配版本读取新时期数据，核对待核意图，禁止集中追补。关闭拨测能力无需删表。
+
+### V9.24.1 升级
+
+[迁移 V24](../backend/src/main/resources/db/migration/V24__probe_history.sql)增加通话变更修订、封存索引及计划额度复算标记。只从 V23 的原轨元数据填充索引。不会补录旧内容，原有空库保持空白。升级后共 18 张固定拨测表。配套回退使用原包和 V23 备份，保全升级后新增的数据。
+
+macOS 上运行 `./deploy/verify.sh` 时，已有的 Xcode 命令行工具和 JDK 21 头文件用于编译当前架构的[线程定时器](../backend/src/main/native/darwin/frame_timer.c)。动态库及其 SHA-256 随 JAR 打包，首次固定拨测前核对并加载，临时副本随后删除。定时器只在当前专用媒体线程申请 20 毫秒周期的时限调度，退出前释放，无需改动系统配置。系统可拒绝或降级请求，不能保证硬实时。没有编译器、不匹配、装载失败及其他系统沿用 Java 等待。可通过 JVM 参数 `-Dvoice.probe.javaClock=true` 选择 Java 路径，纯 `mvn clean verify` 也生成通用包。验收应同时核对实际包摘要和逐通的 `timing.clock`。不同等待方式须分别测量。

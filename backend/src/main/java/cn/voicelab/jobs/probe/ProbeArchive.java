@@ -24,20 +24,24 @@ public class ProbeArchive {
                     w.callId(),++seq,event.atMs(),event.frame(),event.kind(),Json.write(event));
         }
         db.update("""
-            UPDATE vl_probe_call SET dial_ms=?,connected_ms=?,sent=?,updated_ms=?,progress=?,event_seq=?,result=?
+            UPDATE vl_probe_call SET dial_ms=?,connected_ms=?,sent=?,updated_ms=GREATEST(updated_ms+1,?),progress=?,event_seq=?,result=?,
+            delivery=IF(? > 0,'PLAYING','NOT_STARTED')
             WHERE id=? AND ended_ms IS NULL
-            """,p.dialMs(),p.connectedMs(),p.sent(),p.updatedMs(),Json.write(p),seq,p.phase(),w.callId());
+            """,p.dialMs(),p.connectedMs(),p.sent(),p.updatedMs(),Json.write(p),seq,p.phase(),p.sent(),w.callId());
+        ProbeChanges.advance(db);
     }
     @Transactional public void finish(Work w,Result result){
         db.update("""
-            UPDATE vl_probe_call SET ended_ms=?,result=?,delivery=?,observation=?,notice=?,detail=?,updated_ms=?
+            UPDATE vl_probe_call SET ended_ms=?,result=?,delivery=?,observation=?,notice=?,detail=?,updated_ms=GREATEST(updated_ms+1,?)
             WHERE id=? AND ended_ms IS NULL
             """,result.endedMs(),result.result(),result.delivery(),result.observation(),result.notice(),
                 Json.write(result.report()),System.currentTimeMillis(),w.callId());
         db.update("UPDATE vl_probe_trigger SET state='ARCHIVING' WHERE id=?",w.requestId());
+        ProbeChanges.advance(db);
     }
     @Transactional public void ready(Work w,String recording){
-        db.update("UPDATE vl_probe_call SET recording=?,updated_ms=? WHERE id=?",recording,System.currentTimeMillis(),w.callId());
+        db.update("UPDATE vl_probe_call SET recording=?,updated_ms=GREATEST(updated_ms+1,?) WHERE id=?",recording,System.currentTimeMillis(),w.callId());
         db.update("UPDATE vl_probe_trigger SET state='DONE',reason='' WHERE id=?",w.requestId());
+        ProbeChanges.advance(db);
     }
 }

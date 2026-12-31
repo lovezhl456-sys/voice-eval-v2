@@ -2,7 +2,13 @@
 set -eu
 cd "$(dirname "$0")/.."
 if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
-mvn -B -ntp -f backend/pom.xml clean verify
+if [ "$(uname -s)" = Darwin ]; then
+  mvn -B -ntp -f backend/pom.xml clean
+  sh deploy/build-frame-timer.sh
+  mvn -B -ntp -f backend/pom.xml verify
+else
+  mvn -B -ntp -f backend/pom.xml clean verify
+fi
 # 主类必须生成 Java 21 字节码，避免构建机器升级后无意改变运行要求。
 javap -verbose backend/target/classes/cn/voicelab/VoiceApplication.class | grep -q 'major version: 65$' || {
   echo '请检查编译目标，工作台主类应为 Java 21 字节码。' >&2
@@ -37,6 +43,7 @@ node tests/endpoint.mjs
 node tests/telephony.mjs
 node tests/fulfillment.mjs
 node tests/perturbation.mjs
+sh -n deploy/build-frame-timer.sh
 sh -n deploy/start.sh
 sh -n deploy/issue-first.sh
 if command -v python3 >/dev/null 2>&1; then

@@ -17,7 +17,8 @@ public final class FixedPlayback implements FixedDial.Observer {
                            FixedDial.Reception rx,Integer nextAtMs,Integer currentStep,long updatedMs) {}
     public record Timing(long[] sentUs,long[] arrivalUs,long maxLagUs,long p95LagUs,int overGuard,int guardMs,
                          Long hangupUs,String pcmHash,String payloadHash,int ssrc,int firstSequence,int timestamp,
-                         Integer firstIncomingSequence) {}
+                         Integer firstIncomingSequence,String clock,long p99LagUs,long[] wakeUs,long[] readyUs,
+                         long[] dispatchUs,long[] handedOffUs) {}
     public record Report(Long originMs,FixedDial.Reception rx,Timing timing,Observations.Check checks,
                          String release,String endedBy) {}
     public record Result(String result,String delivery,String observation,String notice,long endedMs,
@@ -39,10 +40,13 @@ public final class FixedPlayback implements FixedDial.Observer {
     private volatile Long endedAt;
     private volatile String firstEnd;
     private final long[] sentUs;
+    private final FrameCadence cadence;
 
     public FixedPlayback(OutboundRoute route,Loaded flow,Runnable before){
         this.route=route;this.flow=flow;this.before=before;
+        Clock.prepareFixedFrames();
         sentUs=new long[flow.version().manifest().frames()];
+        cadence=new FrameCadence(sentUs.length);
         progress=new Progress(phase,null,null,null,0,sentUs.length,null,null,null,System.currentTimeMillis());
     }
     @Override public void beforeInvite(){before.run();}
@@ -103,6 +107,12 @@ public final class FixedPlayback implements FixedDial.Observer {
             notice=dial==null?"拨出结果待核":"电话媒体中断";
             signal("IO_ERROR",notice);
         }
+        // 最后一次定时检查通过后，实际发起 BYE 仍可能因抢占迟到，不能把这种通话列为按时完成。
+        if("COMPLETED".equals(result)&&hangupUs!=null&&overLimit(hangupUs,sentUs.length,route.line().guardMs())){
+            notice="主叫帧已送完，请求挂断落后 "+(hangupUs-sentUs.length*20000L)+" 微秒";
+            signal("LATE",notice);
+            result="LATE";
+        }
         long ended=endedAt==null?System.currentTimeMillis():endedAt;
         var capture=channel.capture();
         var rx=capture.rx();
@@ -117,9 +127,10 @@ public final class FixedPlayback implements FixedDial.Observer {
         if(caller.length!=sent*320)throw new IllegalStateException("实发样点数与发送时钟不符");
         var timing=new Timing(actual,capture.arrivalUs(),sent==0?0:lag[sent-1],sent==0?0:lag[(int)Math.ceil(sent*.95)-1],
                 over,route.line().guardMs(),hangupUs,Json.hash(Audio.raw(caller)),capture.payloadHash(),capture.ssrc(),
-                capture.sequence(),capture.timestamp(),capture.firstIncomingSequence());
+                capture.sequence(),capture.timestamp(),capture.firstIncomingSequence(),cadence.clock(),
+                sent==0?0:lag[(int)Math.ceil(sent*.99)-1],cadence.wake(),cadence.ready(),cadence.dispatch(),cadence.handedOff());
         var checks=Observations.measure(flow.version().manifest(),caller,capture.remote(),capture.arrivalUs(),actual,hangupUs!=null);
-        String delivery=sent==0?"NOT_STARTED":result.equals("LATE")||over>0?"LATE":
+        String delivery=result.equals("LATE")||over>0?"LATE":sent==0?"NOT_STARTED":
             result.equals("STOPPED")?"STOPPED":sent==sentUs.length&&result.equals("COMPLETED")?"COMPLETE":"PARTIAL";
         String observation=sent==0?"UNKNOWN":rx.packets()==0?rx.untrusted()>0?"UNTRUSTED":"NO_RTP":
                 rx.decoded()==0?"UNDECODABLE":rx.firstVoiceMs()==null?"SILENT":
@@ -133,38 +144,59 @@ public final class FixedPlayback implements FixedDial.Observer {
     static boolean overLimit(long elapsedUs,int index,int guardMs){
         return elapsedUs-index*20000L>=guardMs*1000L;
     }
+    private boolean gotRtp,decoded,voiced,both;
+    private void observe(FixedDial channel)throws IOException{
+        channel.receive(origin,sent);
+        var observed=channel.status();
+        if(!gotRtp&&observed.firstPacketMs()!=null){gotRtp=true;signal("FIRST_RTP",observed.firstPacketMs()+" ms");}
+        if(!decoded&&observed.firstDecodedMs()!=null){decoded=true;signal("FIRST_DECODE",observed.firstDecodedMs()+" ms");}
+        if(!voiced&&observed.firstVoiceMs()!=null){voiced=true;signal("FIRST_VOICE",observed.firstVoiceMs()+" ms");}
+        if(!both&&observed.firstBothMs()!=null){both=true;signal("BOTH_VOICE",observed.firstBothMs()+" ms");}
+    }
+
+    private String late(long elapsed){
+        long lag=(elapsed-sent*FrameCadence.PERIOD)/1000;
+        notice=sent==sentUs.length?"主叫帧已送完，计划挂断落后 "+lag+" 微秒":"送帧落后 "+lag+" 微秒，已停止，未补发";
+        signal("LATE",notice);
+        return "LATE";
+    }
+
     private String play(FixedDial channel)throws IOException{
         var segments=flow.version().manifest().segments();
-        int segment=0;
+        int segment=0,guard=route.line().guardMs();
+        long previous=0;
         try(var clock=Clock.forFixedFrames()){
-            origin=System.nanoTime();originMs=System.currentTimeMillis();
-            clock.tick(0);
+            channel.prepare(0);
+            origin=clock.startFixed();originMs=System.currentTimeMillis();
             signal("MEDIA","协商完成并已 ACK");
-            boolean gotRtp=false,decoded=false,voiced=false,both=false;
             while(sent<=sentUs.length){
-                clock.tick(sent*20);
-                channel.receive(origin,sent);
-                var observed=channel.status();
-                if(!gotRtp&&observed.firstPacketMs()!=null){gotRtp=true;signal("FIRST_RTP",observed.firstPacketMs()+" ms");}
-                if(!decoded&&observed.firstDecodedMs()!=null){decoded=true;signal("FIRST_DECODE",observed.firstDecodedMs()+" ms");}
-                if(!voiced&&observed.firstVoiceMs()!=null){voiced=true;signal("FIRST_VOICE",observed.firstVoiceMs()+" ms");}
-                if(!both&&observed.firstBothMs()!=null){both=true;signal("BOTH_VOICE",observed.firstBothMs()+" ms");}
+                boolean last=sent==sentUs.length;
+                long due=FrameCadence.due(sent,previous),limit=FrameCadence.limit(sent,guard);
+                // 在间隔内处理接收、解码和信令观测。唤醒已经偏晚时先保护发送，下一次再排空接收缓冲。
+                if(sent!=0)clock.fixedAt(due-FrameCadence.RECEIVE_LEAD);
+                long wake=System.nanoTime()-origin;
+                if(sent!=0&&wake<due-500_000L)observe(channel);
+                long ready=System.nanoTime()-origin;
+                clock.fixedAt(due);
+                if(last)observe(channel);
+                long dispatch=System.nanoTime()-origin;
+                cadence.clock(clock.strategy());
+                cadence.boundary(sent,wake,ready,dispatch);
                 if(channel.remoteEnded())return "REMOTE_ENDED";
                 if(stop())return "STOPPED";
-                long us=(System.nanoTime()-origin)/1000;
-                if(overLimit(us,sent,route.line().guardMs())){
-                    long lag=us-sent*20000L;
-                    notice=sent==sentUs.length?"主叫帧已送完，计划挂断落后 "+lag+" 微秒":"送帧落后 "+lag+" 微秒，已停止，未补发";
-                    signal("LATE",notice);return "LATE";
-                }
-                if(sent==sentUs.length)return "COMPLETED";
-                channel.send(sent);
-                sentUs[sent]=(System.nanoTime()-origin)/1000;
+                if(dispatch>=limit)return late(dispatch);
+                if(last)return "COMPLETED";
+                if(!channel.send(sent,origin+limit))return late(System.nanoTime()-origin);
+                // 保留旧版统计点。写出成功并留存证据后才计 sentUs，保护与分位数均取这个更晚的时点。
+                previous=System.nanoTime()-origin;
+                sentUs[sent]=previous/1000;
+                cadence.recordWrite(sent,channel.handedOff()-origin);
                 sent++;
-                if(overLimit(sentUs[sent-1],sent-1,route.line().guardMs())){
+                if(overLimit(sentUs[sent-1],sent-1,guard)){
                     notice="送帧完成时已越限，停止后续主叫";
                     signal("LATE",notice);return "LATE";
                 }
+                if(sent<sentUs.length)channel.prepare(sent);
                 while(segment<segments.size()&&segments.get(segment).from()<sent){
                     var item=segments.get(segment++);
                     if(item.type().equals("PLAY"))signal("PLAY",String.valueOf(item.index()));

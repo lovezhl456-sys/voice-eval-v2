@@ -136,7 +136,8 @@
 
 ## V9.24 固定流程拨测与工作页签
 
-- `./deploy/verify.sh` 包含固定帧表、地址许可、分离媒体、越限、观察窗、工作日、跨日、夏令时及本机设计适配器测试。另核对模块依赖、入口、V23 迁移、权限继承、测试发现、CI 和 JAR。Python 设计适配器独立部署，不打入 JAR。
+- `./deploy/verify.sh` 包含固定帧表、地址许可、分离媒体、越限、观察窗、工作日、跨日、夏令时及本机设计适配器测试。另核对模块依赖、入口、V23 和 V24 迁移、权限继承、测试发现、CI 和 JAR。Python 设计适配器独立部署，不打入 JAR。
 - 仅在空白隔离库、独立端口、无真实线路和外部模型配置的进程上运行集成。应用环境使用 `VOICE_PROBE_MANUAL=true`、`VOICE_PROBE_SCHEDULE=true`、`VOICE_PROBE_ALLOW=127.0.0.1` 和 `VOICE_PROBE_TIMEOUT_MS=8500`。保持 `VOICE_PROBE_STUDIO` 及原电话外拨地址为空。客户端设置指向隔离实例的 TEST_URL 和 `PROBE_TESTS=1`，再执行 `sh deploy/integration.sh`。这会创建合成素材、许可和回环会话，禁止指向日常实例。可用 PROBE_SHOTS 指定已创建的截图目录。
-- [拨测集成脚本](tests/probes)将回环对端、请求、日历输入和桌面操作独立为夹具。single 与 signalling 验证音频、幂等和 SIP 竞争，contracts 与 schedule 核对地址、发布、历史查询和授权，browser、legacy、exclusive、retention 验证双窗口、慢响应、播放权、原报告、麦克风、监听与标注。新增脚本同步登记到集成入口。
+- [拨测集成脚本](tests/probes)将回环对端、请求、日历输入和桌面操作独立为夹具。single 与 signalling 验证音频、幂等和 SIP 竞争，contracts 与 schedule 核对地址、发布、历史查询和授权，browser、legacy、exclusive、retention 验证双窗口、慢响应、播放权、原报告、麦克风、监听与标注。records 与 return 验证同一快照的实际下载、断线恢复、短号、退出筛选和两种桌面、两款主题的键盘返回。新增脚本同步登记到集成入口。
 - 受控故障、重启、跨进程互斥和性能测量需另设隔离库。比较相同输入、编码、启停点与查询负载，保留原始时刻、传输摘要和分母。回环结果不能证明现场互通或模型回答质量。
+- 时序验证要在一致的同机条件交错比较每批请求。区分写出、对端实收、未写出与导致中止的保护时点。按计划帧号计算发送偏差的 P95、P99、最大值与越限次数。核对成功写出前后及挂断边界，禁止缩短保护判据或补发。macOS 包与 Java 通用包的差别见[升级说明](docs/deployment.md#v9241-升级)。

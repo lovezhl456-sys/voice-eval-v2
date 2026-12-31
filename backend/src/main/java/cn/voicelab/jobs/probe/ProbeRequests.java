@@ -31,7 +31,7 @@ public class ProbeRequests {
                 """,now,id);
             db.update("""
                 UPDATE vl_probe_plan SET state='REVIEW',next_ms=NULL,notice='地址待确认'
-                WHERE target_id=? AND state NOT IN ('TERMINATED','FINISHED')
+                WHERE target_id=? AND state NOT IN ('TERMINATED','FINISHED','EXHAUSTED')
                 """,id);
             db.update("""
                 UPDATE vl_probe_trigger SET state='BLOCKED',reason='地址已变更，请重新预检'

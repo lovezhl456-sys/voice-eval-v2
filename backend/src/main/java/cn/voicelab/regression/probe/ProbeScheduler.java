@@ -44,7 +44,7 @@ public class ProbeScheduler {
             """,boot,boot,now);
         var ids=db.queryForList("""
             SELECT p.id FROM vl_probe_plan p WHERE p.state='ACTIVE'
-            AND (p.next_ms<=? OR p.next_ms IS NULL OR ?=0 OR EXISTS(
+            AND (p.next_ms<=? OR p.next_ms IS NULL OR p.quota_pending=TRUE OR ?=0 OR EXISTS(
                SELECT 1 FROM vl_probe_grant g WHERE g.plan_id=p.id AND g.revoked_ms IS NULL AND g.until_ms<=?)) ORDER BY p.next_ms LIMIT 50
             """,String.class,now,policy.switches().schedule(),now);
         for(String id:ids)tx.executeWithoutResult(status->advance(id,now));
@@ -52,11 +52,7 @@ public class ProbeScheduler {
     void advance(String id,long now){
         var p=plans.load(id,true);
         if(!p.state().equals("ACTIVE"))return;
-        if(p.nextMs()==null){
-            boolean pending=busy(id);
-            if(!pending)end(id,"FINISHED","排期已结束");
-            return;
-        }
+        db.update("UPDATE vl_probe_plan SET quota_pending=FALSE WHERE id=? AND quota_pending=TRUE",id);
         var grants=db.queryForList("""
             SELECT id FROM vl_probe_grant WHERE plan_id=? AND revision=? AND revoked_ms IS NULL
             ORDER BY from_ms DESC LIMIT 1 FOR UPDATE
@@ -68,11 +64,28 @@ public class ProbeScheduler {
         try{policy.check(p.frozen().binding(),true,true);}catch(Problem ex){reason=ex.getMessage();}
         if(now>=cutoff)reason="计划授权已过期";
         if(!reason.isEmpty()){
-            if(p.nextMs()<=now){
+            if(p.nextMs()!=null&&p.nextMs()<=now){
                 var due=cal.between(p.nextMs()-1,now,cutoff);
                 if(!due.isEmpty())record(p,gid,due.getFirst(),"BLOCKED",reason,now,due.size(),due.getLast().dueMs());
             }
             end(id,now>=cutoff?"EXPIRED":"REVIEW",reason);return;
+        }
+        // 已进入发出窗口（含待核）的意图才受终止规则约束。领取但尚未发出可能退回。
+        var used=plans.used(id,true);
+        var day=java.time.Instant.ofEpochMilli(now).atZone(ProbePolicy.zone(p.spec().rule().zone())).toLocalDate();
+        var quota=Quota.of(p.spec(),used.count(),used.amount(),used.daily().getOrDefault(day,0));
+        if(quota.exhausted()){
+            end(id,"EXHAUSTED",quota.notice);
+            return;
+        }
+        if(p.nextMs()==null){
+            if(!busy(id))end(id,"FINISHED","排期已结束");
+            return;
+        }
+        if(quota==Quota.DAILY_FULL){
+            var preview=cal.preview(now,p.spec().limits(),p.spec().choice().reserveMicros(),used);
+            db.update("UPDATE vl_probe_plan SET next_ms=? WHERE id=?",preview.next().isEmpty()?null:preview.next().getFirst(),id);
+            return;
         }
         if(p.nextMs()>now)return;
         var due=cal.between(p.nextMs()-1,now,cutoff);

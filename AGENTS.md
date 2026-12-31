@@ -160,3 +160,9 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 - 见[架构边界](docs/architecture.md#固定流程拨测与工作页签)、[操作约定](docs/fixed-probes.md)和[验证入口](CONTRIBUTING.md#v924-固定流程拨测与工作页签)。`evaluation/fixed` 只接受冻结路由和编译音轨。设计适配器只能由设计控制器调用。`regression/probe` 写入时点，`jobs/probe` 最后核验和调度，保持单实例媒体互斥。原 SIP 和原回归许可单独处理。
 - 逐通保留目标、线路、流程、观察规则、请求、意图、事件和轨道证据。已发送待核不能自动重试。原件缺失不得以计划轨补全。页面状态按工作页签分开，切换不重放命令、不恢复授权、不占用第二个播放器。
 - 前端业务放在 `frontend/src/probes`，公共生命周期在 `frontend/src/workspace`。测试工具与测试入口分别维护，更新 `tests/probes/boundaries.mjs`、模块检查、打包与集成登记。默认不开启任何拨测，测试仅用合成材料和明确的回环端。
+
+## V9.24.1 运行与历史一致性
+
+- 新增或更改任何通话列表可见状态时，同一事务递增 `ProbeChanges`。范围上界与变更修订独立。查询和下载使用 `CallScope`，列表不能载入全部录音。封存索引、故障核验、可用性事件与派生恢复由 `jobs/probe` 维护，禁止写回新主叫或对端原件。
+- 媒体计时仅依赖 `control`。本机等待器只处理当前线程的等待和策略恢复，不持有网络、音轨或业务数据。通用 Java 等待须可独立运行。按[回归说明](CONTRIBUTING.md#v924-固定流程拨测与工作页签)保留全部尝试和迟到保护，不设失败重拨。
+- 合成媒体重放的观察线程用 `replay/store/ReplayWatch` 协作退出。归还互斥锁前须等正在进行的数据库读取结束，正常收尾不得中断其底层连接。停止、失锁与查询失败仍中止，覆盖 `ReplayWatchTest` 和 `tests/media/desktop.cjs`。

@@ -1,16 +1,18 @@
 import {esc,code,label,btn,sec,sound,ms} from '../common.js'
-const names={MIX:'合听',CALLER:'主叫',REMOTE:'对端',PLAN:'计划轨'}
+export const playable=t=>['READY','PARTIAL'].includes(t.state)&&t.samples>0
+const names={'':'无实录',MIX:'合听',CALLER:'主叫',REMOTE:'对端',PLAN:'计划轨'}
 const clock=seconds=>{
  const n=Math.round(seconds*1000)
  return String(Math.floor(n/60000)).padStart(2,'0')+':'+String(Math.floor(n/1000)%60).padStart(2,'0')+'.'+String(n%1000).padStart(3,'0')
 }
 // 复听共用一只播放器。游标按媒体起点保存，绝不将计划轨自动替换成实发轨。
-export function bindPlayer(ctx,host,detail,view){
+export function bindPlayer(ctx,host,detail,view,recheck){
  let {call,tracks,report}=detail
  let source,serial=0,disposed=false,using=null,raf
+ tracks=tracks.filter(playable)
  const order=()=>['MIX','CALLER','REMOTE'].map(k=>tracks.find(t=>t.role===k)).filter(Boolean)
  let ordered=order()
- const available=()=>[...ordered.map(t=>t.role),'PLAN']
+ const available=()=>ordered.length?[...ordered.map(t=>t.role),'PLAN']:['','PLAN']
  const choices=()=>available().map(k=>'<option value="'+k+'" '+(role===k?'selected':'')+'>'+names[k]+'</option>').join('')
  const waveforms=()=>ordered.filter(t=>t.role!=='MIX').map(t=>'<div class="p-wave"><b>'+names[t.role]+'</b>'+
   '<canvas width="1200" height="92" tabindex="0" role="slider" data-channel="'+t.role+'" aria-valuemin="0" aria-valuemax="'+range+'" aria-label="'+names[t.role]+'音轨，左右键定位"></canvas></div>').join('')
@@ -64,17 +66,35 @@ export function bindPlayer(ctx,host,detail,view){
  audio.onended=()=>{position=end();draw();state(false)}
  function bounds(){
   const tr=tracks.find(t=>t.role===role)
-  status.textContent=role==='PLAN'?'仅供对照 · 锁定主叫，不能证明已经发出':'本机'+names[role]+' · '+label(tr?.state)+' · 0 至 '+sec(end())+
+  seek.disabled=toggle.disabled=!role
+  status.textContent=!role?(call.recording==='PENDING'?'实录准备中':'无可用实录，计划轨仅供对照'):role==='PLAN'?'仅供对照 · 锁定主叫，不能证明已经发出':'本机'+names[role]+' · '+label(tr?.state)+' · 0 至 '+sec(end())+
    (role!=='CALLER'&&gaps.length?' · 阴影为未收到或无法还原的区间':'')
-  host.querySelector('[data-lanes]').hidden=role==='PLAN'
+  host.querySelector('[data-lanes]').hidden=!role||role==='PLAN'
+ }
+ function discard(){
+  serial++;cancelAnimationFrame(raf)
+  using=null
+  audio.pause();audio.removeAttribute('src');audio.load()
+  if(source)URL.revokeObjectURL(source)
+  source=null
+  state(false)
  }
  async function load(play){
+  if(!role){discard();bounds();draw();return}
   const generation=++serial
   const wanted=role
   audio.pause();bounds();draw()
   if(using!==role){
    const file=role==='PLAN'?'flows/'+call.flowId+'/revisions/'+call.flowRevision+'/audio':'calls/'+call.id+'/tracks/'+role
-   const blob=await sound(file,ctx.signal)
+   let blob
+   try{blob=await sound(file,ctx.signal)}
+   catch(e){
+    if(disposed||generation!==serial||wanted!==role)return
+    // 暂时无法读取时保留原选择，重试沿用同一轨。若服务端已经确认损坏则立即刷新本通。
+    discard()
+    if(wanted!=='PLAN'&&[404,409].includes(e.status))await recheck()
+    throw e
+   }
    if(disposed||!ctx.alive()||generation!==serial||role!==wanted)return
    if(source)URL.revokeObjectURL(source)
    source=URL.createObjectURL(blob);audio.src=source;using=role
@@ -116,29 +136,36 @@ export function bindPlayer(ctx,host,detail,view){
  if(ordered.length)act(()=>load(false))
  return {
   update(next){
-   const first=!ordered.length&&next.tracks.length&&role==='PLAN'&&!using&&!serial
-   call=next.call;tracks=next.tracks;report=next.report
+   const previous=ordered.map(t=>t.role).join()
+   const before=tracks.find(t=>t.role===role)
+   call=next.call;tracks=next.tracks.filter(playable);report=next.report
    range=call.sent*20;gaps=report?.checks?.gaps||[];ordered=order()
-   if(first)role=ordered[0].role
-   if(channels.options.length!==available().length)channels.innerHTML=choices()
-   if(ordered.filter(t=>t.role!=='MIX').length!==lanes.length){
+   const lost=role!=='PLAN'&&(!available().includes(role)||before?.digest!==tracks.find(t=>t.role===role)?.digest)
+   if(lost){
+    discard()
+    role=ordered[0]?.role||''
+    position=Math.min(position,end())
+   }
+   if(previous!==ordered.map(t=>t.role).join()){
+    channels.innerHTML=choices()
+    channels.value=role
     host.querySelector('[data-lanes]').innerHTML=waveforms()
     lanes=Array.from(host.querySelectorAll('canvas'))
     bindLanes()
    }else for(const c of lanes)plot(c)
    draw();bounds()
-   if(first)act(()=>load(false))
+   if(lost&&role)act(()=>load(false))
   },
+  playing:()=>!audio.paused,
   jump(at){
-   if(role==='PLAN'||end()<=at){role=ordered.find(t=>t.samples/16>at)?.role||role;channels.value=role}
-   if(at>=end()||role==='PLAN')throw Error('没有覆盖该听点的实录')
+   if(!role||role==='PLAN'||end()<=at){role=ordered.find(t=>t.samples/16>at)?.role||role;channels.value=role}
+   if(!role||at>=end()||role==='PLAN')throw Error('没有覆盖该听点的实录')
    return move(at,true)
   },
   release(){
    disposed=true;serial++;cancelAnimationFrame(raf)
    if(!audio.paused&&using===role){position=audio.currentTime*1000;draw()}
-   audio.pause();audio.removeAttribute('src');audio.load()
-   if(source)URL.revokeObjectURL(source)
+   discard()
   }
  }
 }

@@ -16,7 +16,8 @@ public class ProbePlans {
     public record Edit(String id,int baseRevision,Spec spec) {}
     public record Control(int revision,boolean confirmed,boolean stopCurrent) {}
     public record Plan(String id,int revision,String state,Long nextMs,String notice,Spec spec,ScheduledBinding frozen) {}
-    public record View(Plan plan,ProbeCalendar.Preview preview,ProbeQueue.Usage usage,String lastResult,String blocked) {}
+    public record View(Plan plan,ProbeCalendar.Preview preview,ProbeQueue.Usage usage,String lastResult,String blocked,
+                       String lastSlot,String quota) {}
     public record Preview(ProbeCalendar.Preview slots,String blocked) {}
     private final JdbcTemplate db;
     private final ProbePolicy policy;
@@ -41,14 +42,15 @@ public class ProbePlans {
         require(!"TERMINATED".equals(p.state()),"计划已终止，请另建计划");
         return p;
     }
-    private ProbeCalendar.ProbeQueueUsage used(String id){
+    private ProbeCalendar.ProbeQueueUsage used(String id){return used(id,false);}
+    ProbeCalendar.ProbeQueueUsage used(String id,boolean committed){
         if(id==null||id.isBlank())return ProbeCalendar.ProbeQueueUsage.none();
         var counts=new HashMap<LocalDate,Integer>();
         long[] totals=new long[2];
         db.query("""
             SELECT local_day,COUNT(*),SUM(amount_micros) FROM vl_probe_intent
-            WHERE plan_id=? AND state<>'RELEASED' GROUP BY local_day
-            """,r->{counts.put(r.getDate(1).toLocalDate(),r.getInt(2));totals[0]+=r.getInt(2);totals[1]+=r.getLong(3);},id);
+            WHERE plan_id=? AND state<>'RELEASED' AND (?=FALSE OR state<>'RESERVED') GROUP BY local_day
+            """,r->{counts.put(r.getDate(1).toLocalDate(),r.getInt(2));totals[0]+=r.getInt(2);totals[1]+=r.getLong(3);},id,committed);
         return new ProbeCalendar.ProbeQueueUsage((int)totals[0],totals[1],counts);
     }
     static void validate(Spec s){
@@ -70,7 +72,7 @@ public class ProbePlans {
         var slots=new ProbeCalendar(s.rule()).preview(System.currentTimeMillis(),s.limits(),b.choice().reserveMicros(),used(edit.id()));
         return new Preview(slots,reason(b.choice(),b.zone()));
     }
-    public List<View> list(){
+    @Transactional(readOnly=true) public List<View> list(){
         return query("ORDER BY p.modified DESC,p.id").stream().map(this::view).toList();
     }
     private View view(Plan p){
@@ -79,10 +81,13 @@ public class ProbePlans {
         var stats=queue.usage(p.id(),Instant.ofEpochMilli(now).atZone(zone).toLocalDate());
         var slots=new ProbeCalendar(s.rule()).preview(now,s.limits(),s.choice().reserveMicros(),used(p.id()));
         var last=db.queryForList("""
-            SELECT COALESCE(c.result,t.state) FROM vl_probe_trigger t LEFT JOIN vl_probe_call c ON c.request_id=t.id
-            WHERE t.plan_id=? ORDER BY t.due_ms DESC LIMIT 1
+            SELECT result FROM vl_probe_call WHERE plan_id=? ORDER BY started_ms DESC,id DESC LIMIT 1
             """,String.class,p.id());
-        return new View(p,slots,stats,last.isEmpty()?null:last.getFirst(),reason(s.choice(),s.rule().zone()));
+        var slot=db.queryForList("SELECT state FROM vl_probe_trigger WHERE plan_id=? ORDER BY due_ms DESC LIMIT 1",
+                String.class,p.id());
+        var quota=Quota.of(s,stats.count(),stats.amount(),stats.today());
+        return new View(p,slots,stats,last.isEmpty()?null:last.getFirst(),reason(s.choice(),s.rule().zone()),
+                slot.isEmpty()?null:slot.getFirst(),quota.name());
     }
     @Transactional public View save(Edit edit){
         var s=edit.spec();validate(s);
@@ -112,13 +117,13 @@ public class ProbePlans {
         var cal=new ProbeCalendar(s.rule());
         var preview=cal.preview(now,s.limits(),s.choice().reserveMicros(),used(id));
         require(!preview.next().isEmpty(),preview.notice());
-        var due=cal.next(now,s.limits().expiresMs());
+        long due=preview.next().getFirst();
         String gid=UUID.randomUUID().toString();
         db.update("""
             INSERT INTO vl_probe_grant(id,plan_id,revision,grantor,from_ms,until_ms,fingerprint)
             VALUES(?,?,?,'INSTANCE_ADMIN',?,?,?)
             """,gid,id,p.revision(),now,s.limits().expiresMs(),ProbeQueue.grantHash(id,p.revision(),Json.write(s),p.frozen()));
-        db.update("UPDATE vl_probe_plan SET state='ACTIVE',next_ms=?,notice='',modified=NOW(3) WHERE id=?",due.dueMs(),id);
+        db.update("UPDATE vl_probe_plan SET state='ACTIVE',next_ms=?,quota_pending=FALSE,notice='',modified=NOW(3) WHERE id=?",due,id);
         return view(load(id,false));
     }
     void cancelFuture(String id,String reason){

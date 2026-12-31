@@ -23,7 +23,11 @@ class FixedMediaTest {
             transport.connect(media);
             assertEquals(0,transport.capture().caller().length);
             var start=System.nanoTime();
-            transport.send(0);
+            transport.prepare(0);
+            assertFalse(transport.send(0,start-1));
+            assertEquals(0,transport.capture().caller().length);
+            assertTrue(transport.send(0,System.nanoTime()+1_000_000_000L));
+            assertTrue(transport.handedOff()>=start);
             var packet=new DatagramPacket(new byte[200],200);
             receiver.receive(packet);
             assertEquals(172,packet.getLength());
@@ -32,7 +36,8 @@ class FixedMediaTest {
                 transport.receive(start,1);
                 Thread.sleep(1);
             }
-            assertThrows(IllegalStateException.class,()->transport.send(0));
+            assertThrows(IllegalStateException.class,()->transport.send(0,System.nanoTime()+1_000_000_000L));
+            assertThrows(IllegalStateException.class,()->transport.prepare(0));
             Arrays.fill(samples,(short)0);
             var actual=transport.capture();
             assertEquals(320,actual.caller().length);
