@@ -1,6 +1,6 @@
 import {btn,code,choose,title,field,esc,badge,label,idText,stamp,sec,flowOptions,boxList,note} from '../common.js'
 import {backToSource,openTab,persist,rename} from '../../workspace/index.js'
-import {showDetail} from './detail.js'
+import {showDetail,coverage} from './detail.js'
 import {rowTiming} from './timing.js'
 import {keepControl} from '../../workspace/view.js'
 import {follow,saveDownload} from './live.js'
@@ -34,7 +34,7 @@ export async function records(ctx){
  field('start','开始日期（北京时间）',filters.start,'type="date"')+field('end','结束日期（含）',filters.end,'type="date"')+
  choose('codec','编码',{'':'全部编码',PCMA:'PCMA',PCMU:'PCMU'},filters.codec)+
  choose('delivery','主叫流程',choices('全部状态','PLAYING COMPLETE LATE PARTIAL STOPPED NOT_STARTED UNKNOWN'),filters.delivery)+
- choose('observation','对端观测',choices('全部表现','VOICE OVERLAP SILENT NO_RTP UNTRUSTED UNDECODABLE UNKNOWN'),filters.observation)+
+ choose('observation','对端观测',choices('全部表现','VOICE OVERLAP SILENT PARTIAL_SILENT NO_RTP UNTRUSTED UNDECODABLE UNKNOWN'),filters.observation)+
  choose('recording','录音',choices('全部录音','READY PARTIAL NONE FAILED PENDING'),filters.recording)+
  choose('hasAudio','可回听性',{'':'不限','1':'有实录','0':'无实录或保存失败'},filters.hasAudio||'')+'</div></form>'+
  '<div data-tags></div><div class="p-note amber" data-outside role="status" hidden></div><div data-data></div><div class="p-pager spread"></div></section>'+
@@ -46,11 +46,12 @@ export async function records(ctx){
   if(field)field.value=v
  }
  form.oninput=form.onchange=()=>{data.edit=Object.fromEntries(new FormData(form));persist()}
- const scope=(applied=filters)=>{
+ const scope=({applied=filters,overlay=data.lateScope,upper=data.upper}={})=>{
   const {start,end,...q}=applied
   if(start)q.from=Date.parse(start+'T00:00:00+08:00')
   if(end)q.until=Date.parse(end+'T00:00:00+08:00')+86400000
-  if(data.upper!=null)q.upper=data.upper
+  if(upper!=null)q.upper=upper
+  if(overlay)q.lateOnly='1'
   return q
  }
  const outside=body.querySelector('[data-outside]')
@@ -70,7 +71,7 @@ export async function records(ctx){
   if(!prior||prior.scope!==page.scope||prior.newer!==page.newer||prior.totals.total!==page.totals.total)tags.innerHTML='<span data-new '+(page.newer?'':'hidden')+'>'+btn('refresh','有新记录，刷新查看','text')+'</span>'+
    (multiple?note('短号匹配到 '+page.totals.total+' 通，请在任务快照中核对完整通话号。'):'')+
    (applied.length?'<div class="p-applied">'+
-    (filters.attention?btn('late','本机时序越限','text','','aria-pressed="'+(filters.delivery==='LATE')+'"'):'')+
+    (filters.attention?btn('late','本机时序越限','text','','aria-pressed="'+!!data.lateScope+'"'):'')+
     applied.map(k=>'<small>'+esc(k==='attention'?'需关注':k==='hasAudio'?(filters[k]==='1'?'有实录':'无实录或保存失败'):k==='connected'?'成功应答':k==='flowId'?flowMap[filters.flowId+'/'+filters.flowRevision]||filters[k]:label(filters[k]))+'</small>').join('')+btn('clear','清空筛选','text')+'</div>':'')
   if(prior&&prior.scope===page.scope&&JSON.stringify(prior.rows)===JSON.stringify(items))return
   const table=box.querySelector('[data-scroll]')
@@ -78,7 +79,7 @@ export async function records(ctx){
   box.innerHTML=items.length?boxList(['拨出时间 ↓','被测系统 / 流程','呼叫 / 主叫','对端 / 录音'],items.map(c=>
    '<tr data-id="'+c.id+'"><td>'+btn('pick:'+c.id,range(c.dialMs||c.startedMs).slice(6),'text')+'<small>'+range(c.startedMs).slice(0,5)+' · '+(multiple?idText(c.id)+'…'+c.id.slice(-4):idText(c.id).slice(0,6))+'</small></td>'+
    '<td title="'+esc(c.uri)+'"><b>'+esc(c.name)+'</b><small>'+esc(c.title)+' · v'+c.flowRevision+'</small><small>'+label(c.kind)+' · '+sec(c.sent*20)+'</small></td>'+
-   '<td>'+badge(c.result)+(c.delivery==='LATE'?rowTiming(c):'<small>'+label(c.delivery)+'</small>')+'</td><td>'+badge(c.observation)+'<small>'+label(c.recording)+'</small></td></tr>').join(''),'p-calls'):
+   '<td>'+badge(c.result)+(c.delivery==='LATE'?rowTiming(c):'<small>'+label(c.delivery)+'</small>')+'</td><td>'+badge(c.observation)+coverage(c)+'<small>'+label(c.recording)+'</small></td></tr>').join(''),'p-calls'):
    '<div class="p-empty"><h2>'+(applied.length?'没有符合条件的通话':'还没有拨测记录')+'</h2><p>未拨出的时点保留在执行监测和计划日志里。</p>'+
    (applied.length?btn('clear','重置条件'):btn('go:probeTargets','登记拨测地址','secondary','target')+btn('go:probeFlows','编排固定流程','text','wave'))+'</div>'
   const next=box.querySelector('[data-scroll]')
@@ -101,12 +102,12 @@ export async function records(ctx){
    if(row&&created.known()!==row.updatedMs)return feed.sync(true)
   })
  }
- async function apply(next,detail,locate,automatic){
+ async function apply(next,detail,locate,automatic,restore){
   const prior=page
   page=next;data.upper=page.upper;data.offset=page.offset
   const removed=locate&&!page.rows.some(c=>c.id===locate)
-  const index=Math.max(0,prior?.rows.findIndex(r=>r.id===data.selected)??data.position??0)
-  const selected=page.rows.find(c=>c.id===data.selected)||page.rows[Math.min(removed?index:0,page.rows.length-1)]
+  const index=Math.max(0,restore?.position??prior?.rows.findIndex(r=>r.id===data.selected)??data.position??0)
+  const selected=page.rows.find(c=>c.id===(restore?.selected||data.selected))||page.rows[Math.min(removed?index:0,page.rows.length-1)]
   if(!automatic||!removed&&locate&&prior&&!prior.rows.some(c=>c.id===locate))notice()
   if(removed)notice('通话 '+idText(locate)+' 已不在当前筛选范围，统计和下载已同步。')
   keepControl(body,()=>list(prior))
@@ -135,8 +136,14 @@ export async function records(ctx){
   if(data.selected&&!preview?.playing()&&!page?.rows.some(r=>r.id===data.selected))return null
   return preview?.known()
  }
- const feed=follow(ctx,{scope,apply,page:()=>page,known,commit:next=>{filters=data.filters=next}})
- const query=(restart=false,cursor='',locate='',next=filters)=>feed.query(restart,cursor,locate,next)
+ const feed=follow(ctx,{scope,apply,page:()=>page,known,commit:({applied,overlay})=>{
+  filters=data.filters=applied
+  data.lateScope=overlay
+ }})
+ // 普通翻页、刷新和重新进入工作页签保留叠加范围。显式应用条件才替换原查询。
+ const query=(restart=false,cursor='',locate='',next=filters)=>feed.query(restart,cursor,locate,{
+  applied:next,overlay:next===filters?data.lateScope:null
+ })
  function pick(id){
   if(!page?.rows.some(row=>row.id===id))return
   feed.invalidate();notice()
@@ -163,17 +170,13 @@ export async function records(ctx){
   if(a==='pick')return pick(arg)
   if(a==='filters'){body.querySelector('[data-more]').hidden=!(data.more=!data.more);return}
   if(a==='late'){
-   // 沿用已应用的范围上界，不提前提交用户正在编辑的其他筛选条件。
-   const next={...filters}
-   if(filters.delivery==='LATE')delete next.delivery
-   else next.delivery='LATE'
-   await query(false,'',data.selected,next)
-   if(filters===next){
-    form.elements.delivery.value=next.delivery||''
-    if(data.edit)data.edit.delivery=next.delivery||''
-    persist()
-   }
-   return
+   // 快捷开关只缩小已提交范围，独立保存进入前的定位，不读写表单或草稿。
+   const restore=data.lateScope
+   const {selected,position,offset,upper}=data
+   if(restore)return feed.query(false,'',restore.selected,{
+    applied:filters,overlay:null,upper:restore.upper,restore
+   })
+   return feed.query(false,'','',{applied:filters,overlay:{selected,position,offset,upper}})
   }
   if(a==='stat'&&arg==='attention')return query(false,'',data.selected,{...filters,attention:'1'})
   if(a==='stat'||a==='clear'){

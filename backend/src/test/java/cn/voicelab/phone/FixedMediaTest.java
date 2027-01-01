@@ -8,6 +8,29 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FixedMediaTest {
+    @Test void earlyRemoteNeedsActualMatchingWrite()throws Exception{
+        var pcm=new short[320*8];
+        Arrays.fill(pcm,7*320,8*320,(short)4000);
+        try(var sink=new DatagramSocket(new InetSocketAddress("127.0.0.1",0));
+            var m=new FixedMedia("127.0.0.1",0,8,pcm)){
+            m.connect(Sip.media(Sip.sdp("127.0.0.1",sink.getLocalPort(),8),"127.0.0.1"));
+            for(int i=0;i<8;i++){
+                m.prepare(i);
+                if(i<7)assertTrue(m.send(i,System.nanoTime()+1_000_000_000L));
+                var b=java.nio.ByteBuffer.allocate(172);
+                b.put((byte)128).put((byte)8).putShort((short)i).putInt(i*160).putInt(42);
+                while(b.hasRemaining())b.put(G711.encode((short)(i==7?4000:0),8));
+                assertTrue(m.accept(b.flip(),i*20000L,Math.min(i+1,7)));
+            }
+            assertEquals(140,m.status().firstVoiceMs());
+            assertNull(m.capture().rx().firstBothMs());
+            assertEquals(7*320,m.capture().caller().length);
+            assertFalse(m.send(7,System.nanoTime()-1));
+            assertNull(m.status().firstBothMs());
+            assertTrue(m.send(7,System.nanoTime()+1_000_000_000L));
+            assertEquals(140,m.capture().rx().firstBothMs());
+        }
+    }
     @Test void receiptBlocksRetainOnlyCommittedInputAndActualPacket(){
         var evidence=new FrameReceipts(34);
         short[] raw=new short[34*320];

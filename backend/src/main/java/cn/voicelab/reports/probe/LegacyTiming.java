@@ -46,7 +46,7 @@ final class LegacyTiming {
         var stop="LATE".equals(delivery)?boundary(t,sent,total,notice,clock,guard):null;
         return new ProbeTiming(clock,guard,any?number(t,"startLagUs"):null,null,
                 any?number(t,"p95LagUs"):null,any?number(t,"p99LagUs"):null,any?number(t,"maxLagUs"):null,
-                over,number(t,"hangupUs"),null,stop,true);
+                over,number(t,"hangupUs"),null,stop,true,null);
     }
 
     private static Stop boundary(JsonNode t,int sent,int total,String notice,String clock,Integer guard){

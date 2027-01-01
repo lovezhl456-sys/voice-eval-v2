@@ -24,7 +24,7 @@ final class FixedMedia implements AutoCloseable {
     private InetSocketAddress remote;
     private int firstStamp,firstSeq,source,base,latest=-1;
     private final SequenceWindow sequence=new SequenceWindow();
-    private final BitSet slots;
+    private final BitSet slots,waiting;
     private final short[] decoded;
     private int packets,invalid,untrusted,early,unplaced;
     private final long[] arrival;
@@ -39,7 +39,7 @@ final class FixedMedia implements AutoCloseable {
         for(int i=0;i<encoded.length;i++)encoded[i]=G711.encode((short)((input[2*i]+input[2*i+1])/2),pt);
         decoded=new short[input.length];
         arrival=new long[input.length/320];
-        slots=new BitSet(arrival.length);
+        slots=new BitSet(arrival.length);waiting=new BitSet(arrival.length);
         Arrays.fill(arrival,-1);
         channel=DatagramChannel.open(StandardProtocolFamily.INET);
         try{channel.bind(new InetSocketAddress(bind,port)).configureBlocking(false);}
@@ -140,22 +140,26 @@ final class FixedMedia implements AutoCloseable {
         // 时间戳与首包的相对距离用于共同听点。远期或重复位置不能伪造已播放区间。
         if(slot<0||slot>=arrival.length||slot>sent+2||slots.get(slot)){unplaced++;return true;}
         b.position(offset);
-        long power=0,local=0;
+        long power=0;
         for(int i=0;i<320;i+=2){
             short sample=G711.decode(b.get(),pt);
             decoded[slot*320+i]=decoded[slot*320+i+1]=sample;
             power+=2L*sample*sample;
-            int x=caller[slot*320+i],y=caller[slot*320+i+1];
-            local+=(long)x*x+(long)y*y;
         }
         slots.set(slot);count++;arrival[slot]=us;
         if(power>=320L*320*320){
             if(firstVoice<0)firstVoice=(int)(us/1000);
-            if(firstBoth<0&&local>=320L*320*320)firstBoth=slot*20;
+            waiting.set(slot);
         }
         return true;
     }
     FixedDial.Reception status(){
+        // 对端可能先到。只对实发前缀做一次匹配，余下等下一批或封存，乱序保留最早槽。
+        int committed=written;
+        for(int i=waiting.nextSetBit(0);i>=0&&i<committed;i=waiting.nextSetBit(i+1)){
+            if((firstBoth<0||i*20<firstBoth)&&receipts.voiced(i))firstBoth=i*20;
+            waiting.clear(i);
+        }
         return new FixedDial.Reception(packets,count,invalid,untrusted,early,unplaced,sequence.gaps,
                 sequence.recovered,sequence.gaps-sequence.recovered,sequence.duplicates,
                 nullable(firstPacket),nullable(firstDecoded),nullable(firstVoice),nullable(firstBoth));

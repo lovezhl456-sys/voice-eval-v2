@@ -23,12 +23,13 @@ export function follow(ctx,{scope,apply,page,known,commit}){
   busy=true
   const params=new URLSearchParams({...scope(next),limit:8,cursor,locate:locate||''})
   if(restart)params.delete('upper')
-  if(locate&&data.offset)params.set('fallback',data.offset)
+  const offset=next.restore?.offset??data.offset
+  if(locate&&offset)params.set('fallback',offset)
   try{
    const result=await ctx.read('calls?'+params)
    if(!ctx.alive()||ticket!==epoch)return
    connected(true);commit(next)
-   await apply(result,null,locate,false)
+   await apply(result,null,locate,false,next.restore)
   }catch(e){
    if(ticket!==epoch||!ctx.alive())return
    if(e.offline||e.status>=500)connected(false)
@@ -39,7 +40,7 @@ export function follow(ctx,{scope,apply,page,known,commit}){
   if(closed||!ctx.alive())return
   if(!force&&(busy||document.hidden)){schedule();return}
   if(!page()){
-   if(!busy)await query(false,'',data.selected,data.filters||{}).catch(()=>connected(false))
+   if(!busy)await query(false,'',data.selected,{applied:data.filters||{},overlay:data.lateScope}).catch(()=>connected(false))
    return
   }
   const ticket=++epoch

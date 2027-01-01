@@ -166,3 +166,8 @@ V9 是独立浏览器产品。先读 [README](README.md) 和[架构说明](docs/
 - 新增或更改任何通话列表可见状态时，同一事务递增 `ProbeChanges`。范围上界与变更修订独立。查询和下载使用 `CallScope`，列表不能载入全部录音。封存索引、故障核验、可用性事件与派生恢复由 `jobs/probe` 维护，禁止写回新主叫或对端原件。
 - 媒体计时仅依赖 `control`。本机等待器只处理当前线程的等待和策略恢复，不持有网络、音轨或业务数据。通用 Java 等待须可独立运行。按[回归说明](CONTRIBUTING.md#v924-固定流程拨测与工作页签)保留全部尝试和迟到保护，不设失败重拨。
 - 合成媒体重放的观察线程用 `replay/store/ReplayWatch` 协作退出。归还互斥锁前须等正在进行的数据库读取结束，正常收尾不得中断其底层连接。停止、失锁与查询失败仍中止，覆盖 `ReplayWatchTest` 和 `tests/media/desktop.cjs`。
+
+## 固定拨测执行隔离
+
+- `jobs/probe/media` 只允许 MediaSession 通过当前 JRE 启动同一运行包的单通媒体子进程。命令参数不得包含目标、音轨、计划或模型数据，清空继承环境。禁止其他 ProcessBuilder，模块边界由 tests/layout.mjs 检查。子进程只接受父管道的一份冻结输入。每通 INVITE 前仍需父进程最后一次数据库授权。停止、失锁、管道关闭、子进程退出或失败禁止重拨。
+- 帧间隔按实发留证时点起算至少 18 ms。20 ms 保护覆盖派发、写前、写后和两处挂断边界。归档只认真实收发。修改时检查 FixedMediaTest、FixedPlaybackTest、tests/probes/records.cjs、隔离停止与两种时钟的并行负载。

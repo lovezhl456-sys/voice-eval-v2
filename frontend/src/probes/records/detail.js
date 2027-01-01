@@ -99,7 +99,7 @@ export function showDetail(ctx,host,id,view,full=false,onChange){
    host.querySelector('[data-summary]').innerHTML='<div class="spread"><div>'+code('通话 '+idText(c.id))+' '+badge(c.result)+'</div><div class="buttons">'+
     (full?'':btn('call:'+id,'新页打开 ↗','text'))+btn('repeat','按此复测','text','repeat')+'</div></div>'+
     '<h2>'+esc(c.title)+' <small>v'+c.flowRevision+'</small></h2><p>'+esc(c.name)+' · '+code(c.uri)+'</p>'+
-    '<div class="tags">'+badge(c.delivery)+badge(c.observation)+badge(c.recording)+'<small>'+c.sent+' / '+c.total+' 帧</small></div>'+
+    '<div class="tags">'+badge(c.delivery)+badge(c.observation)+badge(c.recording)+coverage(c)+'<small>'+c.sent+' / '+c.total+' 帧</small></div>'+
     summary(detail)+(done&&data.tracks.some(t=>!playable(t))?btn('rebuild','核对原件并重建','secondary','repeat'):'')+(done?'':btn('task:'+c.requestId,'查看实时进度','text','wave'))
    host.querySelector('[data-footer]').innerHTML=btn('same','同版通话','text')+btn('plan','复制为计划','text')+
     (done&&!data.tracks.some(t=>!playable(t))?btn('rebuild','核对原件并重建','text'):'')+(c.planId?btn('log:'+c.planId,'计划日志','text'):'')
@@ -144,4 +144,9 @@ export function showDetail(ctx,host,id,view,full=false,onChange){
  const ready=refresh()
  return {ready,action,update:apply,playing:()=>player?.playing(),known:()=>detail?.call.updatedMs,
   release(){disposed=true;serial++;clearTimeout(poll);player?.release()}}
+}
+
+export function coverage(call){
+ const counts=call.timing?.coverage
+ return counts?'<small>实发范围收音 '+Number(counts.received)+' / '+Number(call.sent)+' 帧 · 缺 '+Number(counts.missing)+' 帧</small>':''
 }

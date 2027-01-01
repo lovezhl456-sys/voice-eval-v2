@@ -21,7 +21,7 @@ public final class FixedPlayback implements FixedDial.Observer {
     }
     public record Progress(String phase,Long dialMs,Long connectedMs,Long originMs,int sent,int total,
                            FixedDial.Reception rx,Integer nextAtMs,Integer currentStep,long updatedMs) {}
-    public record ReceiptTrace(long[] prepareNs,long[] pcmUs,long[] payloadUs) {}
+    public record ReceiptTrace(long[] prepareNs,long[] pcmUs,long[] payloadUs,long[] writeCpuNs) {}
     public record TimerTrace(long calibrationNs,int[] waits,long[] enteredUs,long[] returnedUs,long[] resumedUs,
                              int[] selections,long[] selectedUs,long[] selectReturnedUs,int javaPriority) {}
     public record Timing(long[] sentUs,long[] arrivalUs,long maxLagUs,long p95LagUs,int overGuard,int guardMs,
@@ -161,10 +161,13 @@ public final class FixedPlayback implements FixedDial.Observer {
                 sent==0?null:actual[0],acknowledged==0||origin==0?null:(origin-acknowledged)/1000,byeSent,
                 cadence.receive(),cadence.observe(),cadence.beforeWrite(),channel.trace(),failure,cadence.timer(),cadence.receipts());
         var checks=Observations.measure(flow.version().manifest(),caller,capture.remote(),capture.arrivalUs(),actual,hangupUs!=null);
+        // 乱序补入的更早接收槽可能改变首个重叠点。封存后按两条实轨只记一次。
+        if(checks.firstBothMs()!=null)signal("BOTH_VOICE",checks.firstBothMs()+" ms");
         String delivery=result.equals("LATE")||over>0?"LATE":sent==0?"NOT_STARTED":
             result.equals("STOPPED")?"STOPPED":sent==sentUs.length&&result.equals("COMPLETED")?"COMPLETE":"PARTIAL";
         String observation=sent==0?"UNKNOWN":rx.packets()==0?rx.untrusted()>0?"UNTRUSTED":"NO_RTP":
-                rx.decoded()==0?"UNDECODABLE":rx.firstVoiceMs()==null?"SILENT":
+                rx.decoded()==0?"UNDECODABLE":rx.firstVoiceMs()==null?
+                (checks.gaps().isEmpty()?"SILENT":"PARTIAL_SILENT"):
                 checks.firstBothMs()!=null?"OVERLAP":"VOICE";
         var report=new Report(originMs,rx,timing,checks,connected==null?"NA":channel.released()?"CONFIRMED":"UNKNOWN",
                 firstEnd==null?"NONE":firstEnd);
@@ -175,12 +178,11 @@ public final class FixedPlayback implements FixedDial.Observer {
     static boolean overLimit(long elapsedUs,int index,int guardMs){
         return elapsedUs-index*20000L>=guardMs*1000L;
     }
-    private boolean gotRtp,decoded,voiced,both;
+    private boolean gotRtp,decoded,voiced;
     private void observe(FixedDial.Reception observed){
         if(!gotRtp&&observed.firstPacketMs()!=null){gotRtp=true;signal("FIRST_RTP",observed.firstPacketMs()+" ms");}
         if(!decoded&&observed.firstDecodedMs()!=null){decoded=true;signal("FIRST_DECODE",observed.firstDecodedMs()+" ms");}
         if(!voiced&&observed.firstVoiceMs()!=null){voiced=true;signal("FIRST_VOICE",observed.firstVoiceMs()+" ms");}
-        if(!both&&observed.firstBothMs()!=null){both=true;signal("BOTH_VOICE",observed.firstBothMs()+" ms");}
     }
 
     private String late(TimingStop.Stage stage,long decisionUs){
@@ -239,6 +241,7 @@ public final class FixedPlayback implements FixedDial.Observer {
             if(stop())return "STOPPED";
             if(dispatch>=limit)return late(last?PLANNED_BYE:DISPATCH,dispatch/1000);
             if(last)return "COMPLETED";
+            long cpu=cadence.threadCpu();
             if(!channel.send(sent,origin+limit)){
                 long at=channel.beforeWrite()-origin;
                 cadence.attempt(sent,at);
@@ -247,6 +250,7 @@ public final class FixedPlayback implements FixedDial.Observer {
             // 保留旧版统计点。写出成功并留存证据后才计 sentUs，保护与分位数均取这个更晚的时点。
             previous=System.nanoTime()-origin;
             sentUs[sent]=previous/1000;
+            cadence.writeCpu(sent,cpu);
             cadence.attempt(sent,channel.beforeWrite()-origin);
             cadence.recordWrite(sent,channel.handedOff()-origin);
             cadence.retained(sent,channel.pcmAt()-origin,channel.wireAt()-origin);

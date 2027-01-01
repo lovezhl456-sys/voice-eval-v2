@@ -31,12 +31,12 @@ export const states={
  NOT_STARTED:'未开始',NOT_SENT:'未发送',DIALING:'呼叫中',RINGING:'振铃中',ANSWERED:'已应答',MEDIA:'通话中',CLOSING:'拆线中',STOPPING:'停止中',
  COMPLETED:'已接通',COMPLETE:'完整送帧',LATE:'时序越限',PARTIAL:'部分',STOPPED:'主动停止',REMOTE_ENDED:'对端提前挂断',
  REJECTED:'拒接',AUTH_REQUIRED:'需要认证',TIMEOUT:'无应答',BUSY:'忙线',NEGOTIATION_FAILED:'协商失败',MEDIA_ERROR:'媒体中断',
- VOICE:'观测到声音',OVERLAP:'同时有声',SILENT:'无有效声',NO_RTP:'未收媒体',UNDECODABLE:'无法解码',UNTRUSTED:'来源不符',
+ VOICE:'观测到声音',OVERLAP:'同时有声',SILENT:'无有效声',PARTIAL_SILENT:'已收片段无声',NO_RTP:'未收媒体',UNDECODABLE:'无法解码',UNTRUSTED:'来源不符',
  UNKNOWN:'待核',INTERRUPTED:'进程中断',DONE:'已结束',NONE:'无录音',PENDING:'准备中',READY:'可回听',FAILED:'录音不可用',
  CALLER:'主叫',MIX:'合听',CONFIRMED:'释放已确认',NA:'不适用',REMOTE:'对端',LOCAL:'本机',GAPS:'接收有缺口',NO_RX:'无收音证据',ALREADY_VOICED:'起点已有声',ZERO:'零停顿',HANGUP:'挂断'
 }
 export const label=value=>states[value]||value||'—'
-export const badge=v=>chip(label(v),['READY','COMPLETED','ACTIVE','COMPLETE','VOICE','DONE'].includes(v)?'green':['CORRUPT','MISSING','EXHAUSTED','DAILY_FULL','REJECTED','FAILED','MEDIA_ERROR','BLOCKED','UNKNOWN','PARTIAL','SILENT','OVERLAP','LATE','BUSY','NO_RTP','NEGOTIATION_FAILED'].includes(v)?'amber':'blue')
+export const badge=v=>chip(label(v),['READY','COMPLETED','ACTIVE','COMPLETE','VOICE','DONE'].includes(v)?'green':['CORRUPT','MISSING','EXHAUSTED','DAILY_FULL','REJECTED','FAILED','MEDIA_ERROR','BLOCKED','UNKNOWN','PARTIAL','SILENT','PARTIAL_SILENT','OVERLAP','LATE','BUSY','NO_RTP','NEGOTIATION_FAILED'].includes(v)?'amber':'blue')
 export const live=t=>['QUEUED','RESERVED','SENDING','RUNNING','ARCHIVING'].includes(t.state)
 export const prettyAmount=n=>(Number(n)/1000000).toLocaleString('zh-CN',{maximumFractionDigits:6})+' 美元'
 export function money(value){

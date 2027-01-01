@@ -10,7 +10,9 @@ final class FrameCadence {
     private final long[] entry,returned,resumed;
     private final int[] waits,selections;
     private final long[] selected,selectReturned;
-    private final long[] pcm,wire,prepare;
+    private final long[] pcm,wire,prepare,cpu;
+    private final java.lang.management.ThreadMXBean threads=java.lang.management.ManagementFactory.getThreadMXBean();
+    private final boolean measureCpu=threads.isCurrentThreadCpuTimeSupported()&&threads.isThreadCpuTimeEnabled();
     private int preparedFrames;
     private long calibrationNs;
     private int javaPriority;
@@ -19,7 +21,7 @@ final class FrameCadence {
     private String clock="NOT_STARTED";
 
     FrameCadence(int count){
-        pcm=new long[count];wire=new long[count];prepare=new long[count];
+        cpu=new long[count];pcm=new long[count];wire=new long[count];prepare=new long[count];
         entry=new long[count+1];returned=new long[count+1];resumed=new long[count+1];
         waits=new int[count+1];selections=new int[count+1];
         selected=new long[count+1];selectReturned=new long[count+1];
@@ -41,13 +43,19 @@ final class FrameCadence {
     long[] receive(){return Arrays.copyOf(receive,size);}
     long[] observe(){return Arrays.copyOf(observe,size);}
     long[] beforeWrite(){return Arrays.copyOf(beforeWrite,attempted);}
+    // 包住原写前检查、UDP 提交和实发留存。线程时间不可用时用负值，不能当成零消耗。
+    long threadCpu(){return measureCpu?threads.getCurrentThreadCpuTime():-1;}
+    void writeCpu(int frame,long begin){
+        long end=threadCpu();
+        cpu[frame]=begin<0||end<begin?-1:end-begin;
+    }
     void prepared(int frame,long duration){prepare[frame]=duration;preparedFrames=frame+1;}
     void retained(int frame,long pcmNanos,long wireNanos){
         pcm[frame]=pcmNanos/1000;wire[frame]=wireNanos/1000;
     }
     FixedPlayback.ReceiptTrace receipts(){
         return new FixedPlayback.ReceiptTrace(Arrays.copyOf(prepare,preparedFrames),
-                Arrays.copyOf(pcm,written),Arrays.copyOf(wire,written));
+                Arrays.copyOf(pcm,written),Arrays.copyOf(wire,written),Arrays.copyOf(cpu,written));
     }
     void timer(int frame,Clock source){
         clock=source.strategy();

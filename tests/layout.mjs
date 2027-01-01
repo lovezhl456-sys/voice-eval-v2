@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 
 const root=resolve('backend/src/main/java/cn/voicelab')
 const graph=new Map()
-const layers={common:0,audio:1,library:2,labeling:3,control:2,systems:3,phone:4,evaluation:5,answers:5,lab:5,replay:5.5,jobs:6,migration:3,reports:7,regression:8,web:9}
+const layers={'VoiceApplication.java':6,common:0,audio:1,library:2,labeling:3,control:2,systems:3,phone:4,evaluation:5,answers:5,lab:5,replay:5.5,jobs:6,migration:3,reports:7,regression:8,web:9}
 const files=readdirSync(root,{recursive:true}).filter(x=>x.endsWith('.java'))
 for(const file of files){
  const mod=file.split('/')[0]
@@ -16,7 +16,17 @@ for(const file of files){
   assert.doesNotMatch(code,/JdbcTemplate|DataSource|org\.springframework|\.playback\(/,'媒体循环只消费冻结帧表')
  if(file.startsWith('regression/probe/'))
   assert.doesNotMatch(code,/cn\.voicelab\.phone|\.FixedPlayback|ProbeWorker/,'日历模块只可登记时点')
- assert.ok(!/sqlite|ProcessBuilder|Runtime\.getRuntime\(\)\.exec|mjsip-media-gateway/.test(code),file+' 违反独立后端边界')
+ assert.ok(!/sqlite|Runtime\.getRuntime\(\)\.exec|mjsip-media-gateway/.test(code),file+' 违反独立后端边界')
+ if(file.startsWith('jobs/probe/media/'))
+  assert.doesNotMatch(code,/JdbcTemplate|DataSource|org\.springframework|javax\.sql|ServerSocket|java\.net\./)
+ if(file==='jobs/probe/media/MediaSession.java'){
+  assert.equal(code.match(/new ProcessBuilder\(/g)?.length,1)
+  assert.ok(code.includes('Path.of(System.getProperty("java.home"),"bin","java")'))
+  assert.ok(code.includes('Path.of(System.getProperty("java.class.path")).toRealPath()'))
+  assert.ok(code.includes('"-jar",jar.toString(),"--fixed-media-child"'))
+  assert.ok(code.includes('builder.environment().clear()'))
+  assert.doesNotMatch(code,/\.command\(|getenv\(|\.redirectInput\(/)
+ }else assert.doesNotMatch(code,/ProcessBuilder/,file+' 禁止创建其他进程')
  for(const [,dep] of code.matchAll(/cn\.voicelab\.(\w+)\./g)){
   if(dep===mod)continue
   assert.ok(layers[dep]<=layers[mod],file+' 反向依赖 '+dep)

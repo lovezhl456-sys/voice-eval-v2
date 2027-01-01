@@ -59,6 +59,7 @@ public final class FixedDial implements AutoCloseable {
         String invite=request("INVITE",1,Sip.sdp(route.line().advertise(),media.port(),route.payload()));
         if(observer.stop())return "CANCELLED";
         observer.beforeInvite();
+        if(observer.stop())return "CANCELLED";
         sip.send(peer,invite);
         observer.signal("INVITE",id);
         long start=System.nanoTime(),deadline=start+route.line().timeoutMs()*1_000_000L,next=start+500_000_000L;

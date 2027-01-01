@@ -2,7 +2,7 @@ package cn.voicelab.jobs.probe;
 
 import cn.voicelab.common.*;
 import cn.voicelab.library.probe.ProbeFlows;
-import cn.voicelab.evaluation.fixed.FixedPlayback;
+import cn.voicelab.jobs.probe.media.MediaSession;
 import org.slf4j.*;
 import org.springframework.stereotype.Component;
 import java.util.concurrent.*;
@@ -26,12 +26,12 @@ public class ProbeWorker {
         try{
             var c=w.binding().choice();
             var loaded=flows.load(c.flowId(),c.flowRevision());
-            var playback=new FixedPlayback(w.binding().route(),loaded,()->{
+            var playback=new MediaSession(w.binding().route(),loaded,()->{
                 if(lost.getAsBoolean())throw new Problem("已失去执行锁，未拨出");
                 queue.sendRight(w);
             });
             var work=new FutureTask<>(playback::execute);
-            var media=Thread.ofPlatform().name("voice-fixed-media").start(work);
+            var media=Thread.ofPlatform().name("probe-media-pipe").start(work);
             try{
                 int cycle=0;
                 for(;;){

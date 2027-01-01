@@ -65,6 +65,10 @@ async function check(instance,page){
    assert.equal(item.dialLagMs,call.dialMs-call.dueMs)
    assert.equal(item.unsent,call.total-call.sent)
    assert.equal(timing.legacy,false)
+   assert.equal(timing.coverage.received+timing.coverage.missing,call.sent)
+   assert.equal(timing.coverage.decoded,report.rx.decoded)
+   assert.equal(report.timing.receipts.writeCpuNs.length,call.sent)
+   assert.equal(report.rx.firstBothMs,report.checks.firstBothMs)
    assert.equal(timing.stop,null)
    for(const k of ['guardMs','overGuard','clock','maxLagUs','p95LagUs','p99LagUs','startLagUs','ackToOriginUs','hangupUs','byeSentUs'])
     assert.equal(timing[k],report.timing[k],k)
@@ -98,6 +102,29 @@ async function check(instance,page){
   assert.equal((await download(p)).calls.length,0)
   assert.equal(peer.calls.length,3)
   await snapshot(p,'退出筛选范围')
+  await button(p,'filters').click()
+  await input(p,'result').selectOption('')
+  await input(p,'delivery').selectOption('STOPPED')
+  await search(p,callId)
+  await ui(p,'tr[data-id="'+callId+'"][aria-selected=true]').waitFor()
+  await button(p,'stat:attention').click()
+  await button(p,'late').waitFor()
+  await input(p,'delivery').selectOption('PARTIAL')
+  await input(p,'q').fill('未提交的检索')
+  const original=await download(p)
+  assert.deepEqual(original.calls.map(c=>c.id),[callId])
+  for(const on of [true,false]){
+   await button(p,'late').click()
+   await p.waitForFunction(on=>document.querySelector('[data-p=late]')?.getAttribute('aria-pressed')===String(on),on)
+   assert.equal(await input(p,'delivery').inputValue(),'PARTIAL')
+   assert.equal(await input(p,'q').inputValue(),'未提交的检索')
+   const file=await download(p)
+   if(on)assert.equal(file.calls.length,0)
+   else{
+    assert.deepEqual(file,original)
+    assert.equal(await ui(p,'tr[aria-selected=true]').getAttribute('data-id'),callId)
+   }
+  }
   console.log('通过 在途修订、无声和停止、断线恢复、未应用条件、短号、退出筛选、统计与实际下载')
  }finally{peer.close()}
 }

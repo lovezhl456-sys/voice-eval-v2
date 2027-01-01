@@ -129,6 +129,9 @@ target/
 !/backend/src/main/java/cn/voicelab/web/media/
 /backend/src/main/java/cn/voicelab/web/media/*
 !/backend/src/main/java/cn/voicelab/web/media/*.java
+!/backend/src/main/java/cn/voicelab/jobs/probe/media/
+/backend/src/main/java/cn/voicelab/jobs/probe/media/*
+!/backend/src/main/java/cn/voicelab/jobs/probe/media/*.java
 !/tests/media/
 /tests/media/*
 !/tests/media/*.mjs

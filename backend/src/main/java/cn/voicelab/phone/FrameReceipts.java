@@ -37,6 +37,15 @@ final class FrameReceipts {
     long pcmAt(){return pcmAt;}
     long wireAt(){return wireAt;}
 
+    // 只由读到 written 发布值的接收线程或封存线程调用，绝不读取预备槽。
+    boolean voiced(int index){
+        var samples=audio[index/BLOCK];
+        long sum=0;
+        int start=index%BLOCK*PCM;
+        for(int i=start;i<start+PCM;i++)sum+=(long)samples[i]*samples[i];
+        return sum>=320L*320*320;
+    }
+
     short[] caller(int written){
         var result=new short[written*PCM];
         for(int i=0;i<written;i+=BLOCK){
