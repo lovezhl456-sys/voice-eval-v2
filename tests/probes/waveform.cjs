@@ -1,0 +1,51 @@
+const {isolated,ready,snapshot,button,ui}=require('./desktop.cjs')
+const assert=require('node:assert/strict')
+
+// 不修改数据库。仅在首次详情响应移除主叫峰值，音频、重建和重读都走原服务。
+async function check({url},page){
+ const {target,order,submit,finish,shortFlow,read}=await import('./fixture.mjs')
+ const {endpoint}=await import('./endpoint.mjs')
+ const peer=await endpoint('波形恢复')
+ try{
+  const t=await target(peer)
+  const before=await finish(await submit(await order(t,await shortFlow())))
+  assert.equal(before.call.recording,'READY')
+  const id=before.call.id,p=await page()
+  const path=url+'api/probes/calls/'+id
+  await p.route(path,async route=>{
+   const response=await route.fetch()
+   const json=await response.json()
+   json.tracks.find(t=>t.role==='CALLER').peaks=[]
+   await route.fulfill({response,json})
+  },{times:1})
+  await p.goto(url+'#probeCall/'+id)
+  await ready(p,'probeCall')
+  const notice=ui(p,'[data-wave-pending]'),caller=ui(p,'canvas[data-channel=CALLER]')
+  await notice.filter({hasText:'主叫波形待重建'}).waitFor()
+  assert.equal(await caller.count(),0)
+  assert.equal(await ui(p,'canvas[data-channel=REMOTE]').count(),1)
+  const channels=ui(p,'[aria-label=拨测声道]')
+  const loaded=p.waitForResponse(r=>r.url()===path+'/tracks/CALLER')
+  await channels.selectOption('CALLER')
+  assert.equal((await loaded).status(),200)
+  await p.waitForFunction(()=>document.querySelector('.p-audio audio').readyState>=1)
+  await snapshot(p,'主叫波形待重建')
+  await button(p,'toggle').click()
+  await p.waitForFunction(()=>document.querySelector('.p-audio audio').currentTime>0)
+  const audio=ui(p,'.p-audio audio')
+  const at=await audio.evaluate(a=>{a.pause();return a.currentTime})
+  const rebuilt=p.waitForResponse(r=>r.url()===path+'/rebuild'&&r.request().method()==='POST')
+  await button(p,'rebuild').click()
+  assert.equal((await rebuilt).status(),200)
+  await caller.waitFor()
+  assert.equal(await notice.count(),0)
+  assert.equal(await channels.inputValue(),'CALLER')
+  assert.ok(await audio.evaluate((a,t)=>a.paused&&Math.abs(a.currentTime-t)<.08,at))
+  await snapshot(p,'实录重建波形')
+  const after=await read('calls/'+id)
+  assert.deepEqual(after.tracks,before.tracks)
+  assert.equal(peer.calls.length,1)
+  console.log('缺少主叫峰值保留实录，重建后波形、暂停点与原摘要一致',id)
+ }finally{peer.close()}
+}
+isolated(check).catch(e=>{console.error(e);process.exitCode=1})

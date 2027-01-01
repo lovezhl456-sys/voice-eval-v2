@@ -36,6 +36,7 @@ class ClockTest {
     @Test void fixedThreadUsesOneOriginAndCanReleaseTwice()throws Exception{
         var timer=new java.util.concurrent.FutureTask<>(()->{
             String mode=null;
+            int previous=Thread.currentThread().getPriority();
             for(int attempt=0;attempt<2;attempt++){
                 try(var clock=Clock.forFixedFrames()){
                     assertThrows(IllegalStateException.class,()->clock.fixedAt(0));
@@ -43,12 +44,29 @@ class ClockTest {
                     assertThrows(IllegalStateException.class,clock::startFixed);
                     clock.fixedAt(5_000_000L);
                     assertTrue(System.nanoTime()-origin>=5_000_000L);
+                    if(clock.waits()>0){
+                        assertTrue(clock.enteredUs()>=0);
+                        assertTrue(clock.returnedUs()>=clock.enteredUs());
+                        assertTrue(clock.resumedUs()>=clock.returnedUs()-clock.calibrationNs()/1000-1);
+                        assertTrue(clock.resumedUs()<=(System.nanoTime()-origin)/1000);
+                    }
+                    clock.fixedAt(25_000_000L);
+                    if(clock.selections()>0){
+                        assertEquals("JAVA_KQUEUE",clock.strategy());
+                        assertTrue(clock.selectedUs()>=0&&clock.selectedUs()<=clock.selectReturnedUs());
+                        assertTrue(clock.selectReturnedUs()<=(System.nanoTime()-origin)/1000);
+                    }
+                    clock.fixedAt(0);
+                    assertEquals(0,clock.selections());
+                    assertEquals(0,clock.waits());
+                    assertEquals(-1,clock.resumedUs());
                     if(mode!=null)assertEquals(mode,clock.strategy());
                     mode=clock.strategy();
                     Thread.currentThread().interrupt();
                     try{assertThrows(CancellationException.class,()->clock.fixedAt(1_000_000_000L));}
                     finally{Thread.interrupted();}
                 }
+                assertEquals(previous,Thread.currentThread().getPriority());
             }
             return mode;
         });

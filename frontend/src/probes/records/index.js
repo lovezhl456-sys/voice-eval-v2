@@ -1,6 +1,7 @@
 import {btn,code,choose,title,field,esc,badge,label,idText,stamp,sec,flowOptions,boxList,note} from '../common.js'
 import {backToSource,openTab,persist,rename} from '../../workspace/index.js'
 import {showDetail} from './detail.js'
+import {rowTiming} from './timing.js'
 import {keepControl} from '../../workspace/view.js'
 import {follow,saveDownload} from './live.js'
 const choices=(all,values)=>Object.fromEntries([['',all],...values.split(' ').map(k=>[k,label(k)])])
@@ -68,14 +69,16 @@ export async function records(ctx){
   const multiple=/^[0-9a-f]{6,8}$/i.test(filters.q||'')&&page.totals.total>1
   if(!prior||prior.scope!==page.scope||prior.newer!==page.newer||prior.totals.total!==page.totals.total)tags.innerHTML='<span data-new '+(page.newer?'':'hidden')+'>'+btn('refresh','有新记录，刷新查看','text')+'</span>'+
    (multiple?note('短号匹配到 '+page.totals.total+' 通，请在任务快照中核对完整通话号。'):'')+
-   (applied.length?'<div class="p-applied">'+applied.map(k=>'<small>'+esc(k==='attention'?'需关注':k==='hasAudio'?(filters[k]==='1'?'有实录':'无实录或保存失败'):k==='connected'?'成功应答':k==='flowId'?flowMap[filters.flowId+'/'+filters.flowRevision]||filters[k]:label(filters[k]))+'</small>').join('')+btn('clear','清空筛选','text')+'</div>':'')
+   (applied.length?'<div class="p-applied">'+
+    (filters.attention?btn('late','本机时序越限','text','','aria-pressed="'+(filters.delivery==='LATE')+'"'):'')+
+    applied.map(k=>'<small>'+esc(k==='attention'?'需关注':k==='hasAudio'?(filters[k]==='1'?'有实录':'无实录或保存失败'):k==='connected'?'成功应答':k==='flowId'?flowMap[filters.flowId+'/'+filters.flowRevision]||filters[k]:label(filters[k]))+'</small>').join('')+btn('clear','清空筛选','text')+'</div>':'')
   if(prior&&prior.scope===page.scope&&JSON.stringify(prior.rows)===JSON.stringify(items))return
   const table=box.querySelector('[data-scroll]')
   const top=table?.scrollTop||0,left=table?.scrollLeft||0
   box.innerHTML=items.length?boxList(['拨出时间 ↓','被测系统 / 流程','呼叫 / 主叫','对端 / 录音'],items.map(c=>
    '<tr data-id="'+c.id+'"><td>'+btn('pick:'+c.id,range(c.dialMs||c.startedMs).slice(6),'text')+'<small>'+range(c.startedMs).slice(0,5)+' · '+(multiple?idText(c.id)+'…'+c.id.slice(-4):idText(c.id).slice(0,6))+'</small></td>'+
    '<td title="'+esc(c.uri)+'"><b>'+esc(c.name)+'</b><small>'+esc(c.title)+' · v'+c.flowRevision+'</small><small>'+label(c.kind)+' · '+sec(c.sent*20)+'</small></td>'+
-   '<td>'+badge(c.result)+'<small>'+label(c.delivery)+'</small></td><td>'+badge(c.observation)+'<small>'+label(c.recording)+'</small></td></tr>').join(''),'p-calls'):
+   '<td>'+badge(c.result)+(c.delivery==='LATE'?rowTiming(c):'<small>'+label(c.delivery)+'</small>')+'</td><td>'+badge(c.observation)+'<small>'+label(c.recording)+'</small></td></tr>').join(''),'p-calls'):
    '<div class="p-empty"><h2>'+(applied.length?'没有符合条件的通话':'还没有拨测记录')+'</h2><p>未拨出的时点保留在执行监测和计划日志里。</p>'+
    (applied.length?btn('clear','重置条件'):btn('go:probeTargets','登记拨测地址','secondary','target')+btn('go:probeFlows','编排固定流程','text','wave'))+'</div>'
   const next=box.querySelector('[data-scroll]')
@@ -147,6 +150,7 @@ export async function records(ctx){
  function formFilters(){
   const {flow,...next}=Object.fromEntries([...new FormData(form)].filter(([,v])=>v.trim()))
   if(flow)[next.flowId,next.flowRevision]=flow.split('/')
+  if(filters.attention)next.attention='1'
   if(next.start&&next.end&&next.end<next.start)throw Error('结束日期不得早于开始日期')
   return next
  }
@@ -158,10 +162,24 @@ export async function records(ctx){
  ctx.action=async(a,arg)=>{
   if(a==='pick')return pick(arg)
   if(a==='filters'){body.querySelector('[data-more]').hidden=!(data.more=!data.more);return}
+  if(a==='late'){
+   // 沿用已应用的范围上界，不提前提交用户正在编辑的其他筛选条件。
+   const next={...filters}
+   if(filters.delivery==='LATE')delete next.delivery
+   else next.delivery='LATE'
+   await query(false,'',data.selected,next)
+   if(filters===next){
+    form.elements.delivery.value=next.delivery||''
+    if(data.edit)data.edit.delivery=next.delivery||''
+    persist()
+   }
+   return
+  }
+  if(a==='stat'&&arg==='attention')return query(false,'',data.selected,{...filters,attention:'1'})
   if(a==='stat'||a==='clear'){
    clear()
    const next={}
-   if(arg==='connected'||arg==='attention')next[arg]='1'
+   if(arg==='connected')next.connected='1'
    if(arg==='complete'){next.delivery='COMPLETE';form.elements.delivery.value='COMPLETE'}
    return query(true,'','',next)
   }

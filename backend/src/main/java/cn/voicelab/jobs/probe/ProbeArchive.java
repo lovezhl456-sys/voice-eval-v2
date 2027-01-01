@@ -32,10 +32,11 @@ public class ProbeArchive {
     }
     @Transactional public void finish(Work w,Result result){
         db.update("""
-            UPDATE vl_probe_call SET ended_ms=?,result=?,delivery=?,observation=?,notice=?,detail=?,updated_ms=GREATEST(updated_ms+1,?)
+            UPDATE vl_probe_call SET ended_ms=?,result=?,delivery=?,observation=?,notice=?,detail=?,timing_summary=?,updated_ms=GREATEST(updated_ms+1,?)
             WHERE id=? AND ended_ms IS NULL
             """,result.endedMs(),result.result(),result.delivery(),result.observation(),result.notice(),
-                Json.write(result.report()),System.currentTimeMillis(),w.callId());
+                Json.write(result.report()),Json.write(ProbeTiming.capture(result.report().timing())),
+                System.currentTimeMillis(),w.callId());
         db.update("UPDATE vl_probe_trigger SET state='ARCHIVING' WHERE id=?",w.requestId());
         ProbeChanges.advance(db);
     }

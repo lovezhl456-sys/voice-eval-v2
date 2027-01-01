@@ -25,7 +25,7 @@ public class ProbeRecords {
     public record Row(String id,String requestId,String planId,String sourceId,String kind,String targetId,int targetRevision,
                       String name,String uri,String flowId,int flowRevision,String title,String codec,long dueMs,long startedMs,
                       Long dialMs,Long connectedMs,Long endedMs,String result,String delivery,String observation,String recording,
-                      int sent,int total,String notice,long updatedMs,int eventSeq) {}
+                      int sent,int total,String notice,long updatedMs,int eventSeq,ProbeTiming timing) {}
     public record Totals(int total,int dialed,int connected,int active,int unknown,int mediaEnded,int complete,int attention) {}
     public record Page(List<Row> rows,Totals totals,long upper,String next,String previous,int offset,boolean newer,String scope,String definition,long revision) {}
     public record Detail(Row call,ProbePolicy.Binding binding,ProbeFlows.Version flow,Object progress,Object report,
@@ -34,24 +34,35 @@ public class ProbeRecords {
     // 下载只允许白名单字段。全量下载在同一只读事务内按展示顺序读取，避免跨请求更换口径。
     public record ExportRow(String id,String requestId,String planId,String kind,String targetId,int targetRevision,
                             String flowId,int flowRevision,String codec,long dueMs,Long dialMs,Long connectedMs,
-                            Long endedMs,String result,String delivery,String observation,String recording,int sent,int total) {
+                            Long endedMs,String result,String delivery,String observation,String recording,int sent,int total,
+                            Long dialLagMs,Integer unsent,ProbeTiming timing) {
         ExportRow(Row r){
             this(r.id(),r.requestId(),r.planId(),r.kind(),r.targetId(),r.targetRevision(),r.flowId(),r.flowRevision(),
                 r.codec(),r.dueMs(),r.dialMs(),r.connectedMs(),r.endedMs(),r.result(),r.delivery(),r.observation(),
-                r.recording(),r.sent(),r.total());
+                r.recording(),r.sent(),r.total(),r.dialMs()==null?null:r.dialMs()-r.dueMs(),
+                r.endedMs()==null||"UNKNOWN".equals(r.delivery())||"INTERRUPTED".equals(r.result())?null:r.total()-r.sent(),r.timing());
         }
     }
     public record Download(String definition,Totals totals,List<ExportRow> calls,String next) {}
     public record Window(long revision,long latest,Page page,Detail detail,Download download) {}
     private static final String COLUMNS="""
         id,request_id,plan_id,source_id,kind,target_id,target_rev,target_name,uri,flow_id,flow_rev,title,codec,
-        due_ms,started_ms,dial_ms,connected_ms,ended_ms,result,delivery,observation,recording,sent,total,notice,updated_ms,event_seq
-        """;
+        due_ms,started_ms,dial_ms,connected_ms,ended_ms,result,delivery,observation,recording,sent,total,notice,updated_ms,event_seq,
+        timing_summary,
+        """+LegacyTiming.PROJECTION+" AS legacy_timing";
     private static Row row(ResultSet r,int n)throws SQLException{
+        String summary=r.getString("timing_summary");
+        String legacy=r.getString("legacy_timing");
+        ProbeTiming timing=null;
+        if(summary!=null)timing=Json.read(summary,ProbeTiming.class);
+        else if(legacy!=null||"LATE".equals(r.getString("delivery"))){
+            timing=LegacyTiming.read(Json.parse(legacy==null?"{}":legacy),r.getString("delivery"),
+                    r.getInt("sent"),r.getInt("total"),r.getString("notice"));
+        }
         return new Row(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6),
                 r.getInt(7),r.getString(8),r.getString(9),r.getString(10),r.getInt(11),r.getString(12),r.getString(13),
                 r.getLong(14),r.getLong(15),(Long)r.getObject(16),(Long)r.getObject(17),(Long)r.getObject(18),r.getString(19),
-                r.getString(20),r.getString(21),r.getString(22),r.getInt(23),r.getInt(24),r.getString(25),r.getLong(26),r.getInt(27));
+                r.getString(20),r.getString(21),r.getString(22),r.getInt(23),r.getInt(24),r.getString(25),r.getLong(26),r.getInt(27),timing);
     }
     public long upper(){return db.queryForObject("SELECT COALESCE(MAX(seq),0) FROM vl_probe_call",Long.class);}
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ) public Page search(Map<String,String> input){
@@ -110,8 +121,9 @@ public class ProbeRecords {
         var rows=db.query("SELECT "+COLUMNS+",progress,detail FROM vl_probe_call WHERE id=?",(r,n)->{
             var call=row(r,n);
             var binding=db.queryForObject("SELECT binding FROM vl_probe_trigger WHERE id=?",String.class,call.requestId());
+            String progress=r.getString("progress"),report=r.getString("detail");
             return new Detail(call,Json.read(binding,ProbePolicy.Binding.class),flows.get(call.flowId(),call.flowRevision()),
-                    r.getString(28)==null?null:Json.parse(r.getString(28)),r.getString(29)==null?null:Json.parse(r.getString(29)),tracks.list(id));
+                    progress==null?null:Json.parse(progress),report==null?null:Json.parse(report),tracks.list(id));
         },id);
         if(rows.isEmpty())throw new Problem(404,"未找到该通拨测");
         return rows.getFirst();

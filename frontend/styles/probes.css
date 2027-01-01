@@ -149,3 +149,12 @@
  .probes .p-menu button{min-height:34px}
  .probes .panel{margin-bottom:12px}
 }
+
+/* 固定流程时序。挂断与帧诊断各自占用一组事实，不让未发送点挤进实发指标。 */
+.p-calls td small.p-row-late{white-space:normal;color:var(--amber)}
+.p-detail .p-frame-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}
+.probes .p-frame-heading label{display:flex;align-items:center;gap:7px;margin:0}
+.probes .p-frame-heading input{width:92px}
+.p-points h3{font-size:14px;margin:14px 0 7px}
+.p-points [data-stop-facts]{padding:12px;background:var(--sand);border-radius:9px}
+.probes .p-applied [data-p=late][aria-pressed=true]{color:var(--amber);background:var(--sand)}

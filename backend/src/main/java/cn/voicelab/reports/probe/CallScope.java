@@ -7,7 +7,9 @@ import static cn.voicelab.common.Problem.require;
 /** 筛选、上界与翻页签名。导出忽略展示页位置，但沿用同一组条件和同一上界。 */
 record CallScope(String where,List<Object> args,long bound,int limit,String cursor,String locate,int fallback,String scope) {
     static final String ATTENTION="(ended_ms IS NOT NULL AND (delivery<>'COMPLETE' OR observation<>'VOICE' OR recording<>'READY' OR notice<>''))";
-    static final String DEFINITION="probe-v1 · 接通含 2xx 协商失败，在途另列。完整送帧按媒体已终结通话统计。跳过与未发出见运行日志。";
+    static final String DEFINITION="probe-v1 · 接通含 2xx 协商失败，在途另列。完整送帧按媒体已终结通话统计。跳过与未发出见运行日志。"+
+            "dialLagMs 为实际拨出减原定时点。timing 时点相对媒体起点，Us 单位为微秒，Ms 单位为毫秒。"+
+            "实发统计包含已写出的失败前缀，stop 为保护事件。frameIndex 从 0 开始，挂断或未知时为空。legacy 标记旧记录。";
     private static final Map<String,String> FILTERS=Map.ofEntries(
         Map.entry("id","id"),Map.entry("requestId","request_id"),Map.entry("planId","plan_id"),Map.entry("kind","kind"),
         Map.entry("targetId","target_id"),Map.entry("ip","ip"),Map.entry("port","port"),Map.entry("ext","extension"),

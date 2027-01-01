@@ -18,7 +18,7 @@ for(const file of files){
  assert.ok(entries.has('BOOT-INF/classes/static/'+relative),'运行包缺少前端资源 '+relative)
 }
 assert.ok(entries.has('BOOT-INF/classes/presets/sample.json'),'运行包缺少固定样本清单')
-for(const item of ['db/migration/V24__probe_history.sql','db/migration/V23__fixed_probes.sql','cn/voicelab/phone/FixedDial.class',
+for(const item of ['db/migration/V25__probe_timing.sql','cn/voicelab/jobs/probe/ProbeTiming.class','db/migration/V24__probe_history.sql','db/migration/V23__fixed_probes.sql','cn/voicelab/phone/FixedDial.class',
  'cn/voicelab/jobs/probe/ProbeWorker.class','cn/voicelab/regression/probe/ProbeScheduler.class',
  'cn/voicelab/web/probe/ProbeSetupApi.class','cn/voicelab/web/probe/ProbePlanApi.class',
  'cn/voicelab/web/probe/ProbeStudioApi.class','cn/voicelab/web/probe/ProbeCallApi.class']){

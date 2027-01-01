@@ -90,4 +90,5 @@ node tests/probes/exclusive.cjs
 node tests/probes/retention.cjs
 node tests/probes/records.cjs
 node tests/probes/return.cjs
+node tests/probes/waveform.cjs
 fi

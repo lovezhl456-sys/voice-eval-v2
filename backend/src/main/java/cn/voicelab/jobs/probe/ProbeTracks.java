@@ -4,6 +4,8 @@ import cn.voicelab.common.*;
 import cn.voicelab.audio.Audio;
 import cn.voicelab.evaluation.fixed.FixedPlayback;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,7 @@ import static cn.voicelab.jobs.probe.TrackStore.*;
 /** 每路各自提交。只有明确的内容校验错误会改变可用性，访问异常由原请求重试。 */
 @Service
 public class ProbeTracks {
+    private static final Logger LOG=LoggerFactory.getLogger(ProbeTracks.class);
     public record Track(String role,String state,int samples,String digest,Long readyMs,List<Integer> peaks,
                         String issue,Long checkedMs) {}
     private static final List<String> ROLES=List.of("CALLER","REMOTE","MIX");
@@ -29,7 +32,8 @@ public class ProbeTracks {
 
     static String recording(List<Track> tracks){
         if(tracks.stream().noneMatch(t->audible(t.state())))return "FAILED";
-        if(tracks.size()!=3||tracks.stream().anyMatch(t->!"READY".equals(t.state())||t.peaks().isEmpty()))
+        // 波形是可重建的显示数据，不参与实录可听范围或录音筛选。
+        if(tracks.size()!=3||tracks.stream().anyMatch(t->!"READY".equals(t.state())))
             return "PARTIAL";
         return "READY";
     }
@@ -42,6 +46,14 @@ public class ProbeTracks {
         }catch(RuntimeException ex){return false;}
     }
 
+    private void cacheWaveform(String id,String role,short[] pcm){
+        try{store.peaks(id,role,pcm);}
+        catch(DataAccessException failure){
+            // 录音已经独立提交。单轨峰值写入失败不能阻止其他轨道的封存。
+            LOG.warn("固定拨测 {} 波形待重建，类别 {}",role,failure.getClass().getSimpleName());
+        }
+    }
+
     public String archive(String id,FixedPlayback.Result result){
         if(result.caller().length==0)return "NONE";
         boolean partial=!"COMPLETE".equals(result.delivery()),lost=!result.report().checks().gaps().isEmpty();
@@ -49,12 +61,12 @@ public class ProbeTracks {
         boolean right=write(id,"REMOTE",result.remote(),partial||lost);
         if(!left&&!right)return "FAILED";
         try{
-            if(left)store.peaks(id,"CALLER",result.caller());
-            if(right)store.peaks(id,"REMOTE",result.remote());
+            if(left)cacheWaveform(id,"CALLER",result.caller());
+            if(right)cacheWaveform(id,"REMOTE",result.remote());
             if(left&&right){
                 short[] mix=Audio.mix(result.caller(),result.remote());
                 if(!write(id,"MIX",mix,partial||lost))return "PARTIAL";
-                store.peaks(id,"MIX",mix);
+                cacheWaveform(id,"MIX",mix);
             }
             return recording(store.list(id));
         }catch(RuntimeException ex){return "PARTIAL";}

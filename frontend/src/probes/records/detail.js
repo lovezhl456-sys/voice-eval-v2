@@ -1,17 +1,13 @@
 import {esc,btn,post,code,badge,note,sec,ms,stamp,idText,pair,label,prettyAmount} from '../common.js'
 import {signals} from './progress.js'
+import {timingNotice,measurements,bindFrames} from './timing.js'
 import {bindPlayer,playable} from './player.js'
 import {keepControl} from '../../workspace/view.js'
 import {openTab} from '../../workspace/index.js'
 
 function summary({call:c,report:r,tracks}){
  const measure=r?.checks
- const rows=[]
- if(c.delivery==='LATE'&&r?.timing){
-  const t=r.timing
-  const cause=t.overGuard?'实发帧最大滞后 '+(t.maxLagUs/1000).toFixed(3)+' ms':c.notice
-  rows.push(note(cause+'。迟到保护 '+ms(t.guardMs)+'，已发 '+c.sent+' 帧，未发 '+(c.total-c.sent)+' 帧。未发部分不计为丢包。','amber'))
- }else if(c.notice)rows.push(note(c.notice,'amber'))
+ const rows=[timingNotice({call:c,report:r,tracks})]
  if(c.result==='UNKNOWN')rows.push(note('出站意图已登记，发出事实待核。后台不会自行重拨。','amber'))
  const issues=tracks.filter(t=>!playable(t))
  if(issues.length){
@@ -54,19 +50,6 @@ function facts({call:c,binding:b,report:r,tracks}){
  pair('释放',label(r?.release))+pair('录音用途',b.choice.purpose)+pair('费用预留',prettyAmount(b.choice.reserveMicros))+
  pair('实际费用','无话费回执')+pair('锁定源轨',b.pcmHash)+pair('实发源轨',r?.timing.pcmHash)+pair('G.711 载荷',r?.timing.payloadHash)+
  tracks.map(t=>pair(label(t.role)+' · '+label(t.state),'封存于 '+stamp(t.readyMs)+' · '+t.samples+' 点')+pair('封存摘要',t.digest)).join('')+'</dl>'
-}
-function measurements(r){
- if(!r)return '<p>没有足够的媒体证据。</p>'
- const rx=r.rx,t=r.timing
- return '<dl class="p-facts">'+pair('首个 RTP',ms(rx.firstPacketMs))+pair('首次解码',ms(rx.firstDecodedMs))+
- pair('首次有效声',ms(rx.firstVoiceMs))+pair('早期包',rx.early)+pair('实收 / 解码',rx.packets+' / '+rx.decoded)+pair('来源不符 / 无效',rx.untrusted+' / '+rx.invalid)+
- pair('序号缺口 / 回补',rx.gaps+' / '+rx.recovered)+pair('最终序号缺失',rx.missing)+
- pair('迟到保护',ms(t.guardMs))+pair('实发越限帧',t.sentUs.length?t.overGuard:'无帧')+
- pair('媒体时钟',({DARWIN_DEADLINE:'macOS 时限调度',DARWIN_TIMER:'macOS 精确定时器',JAVA_KQUEUE:'Java 分段等待',JAVA_PARK:'Java 单调时钟',JAVA_FALLBACK:'Java 后备等待',NOT_STARTED:'未启动'})[t.clock]||'旧记录未采集')+
- pair('实发 P95 / P99 / 最大滞后',t.sentUs.length?t.p95LagUs+' / '+(t.p99LagUs??'—')+' / '+t.maxLagUs+' μs':'无帧')+pair('请求挂断',t.hangupUs==null?'—':(t.hangupUs/1000).toFixed(2)+' ms')+'</dl>'+
- '<p>'+esc(r.checks.rule)+'</p>'+r.checks.steps.map(s=>'<div class="p-line">'+code(sec(s.from*20))+'<span>'+({PLAY:'播放 '+s.index,SILENCE:'静默',LISTEN:'尾部留听',HANGUP:'计划挂断'}[s.type])+' · '+s.sent+' 帧 · '+label(s.evidence)+
-  (s.actualUs!=null?' · 首帧 '+(s.actualUs/1000).toFixed(2)+' ms · 末帧 '+(s.lastUs/1000).toFixed(2)+' ms':'')+
-  (s.firstRemoteMs==null?'':' · 有声 '+ms(s.firstRemoteMs))+'</span></div>').join('')
 }
 export function showDetail(ctx,host,id,view,full=false,onChange){
  let serial=0,player,disposed=false,poll,detail,panelRevision=0
@@ -129,10 +112,13 @@ export function showDetail(ctx,host,id,view,full=false,onChange){
   const area=host.querySelector('.p-points'),rev=++panelRevision
   for(const b of host.querySelectorAll('.p-subnav button'))b.setAttribute('aria-pressed',String(b.dataset.p==='panel:'+key))
   const html=key==='signal'?signals(await ctx.read('calls/'+id+'/events')):
-    key==='snapshot'?facts(detail):key==='media'?measurements(detail.report):sentences(detail)
+    key==='snapshot'?facts(detail):key==='media'?measurements(detail):sentences(detail)
   if(!current()||rev!==panelRevision||view.panel!==key)return
   const top=retain?area.scrollTop:0
-  keepControl(area,()=>{area.innerHTML=html})
+  keepControl(area,()=>{
+   area.innerHTML=html
+   if(key==='media')bindFrames(area,detail,view)
+  })
   area.scrollTop=top
  }
  async function action(a,arg){

@@ -14,14 +14,17 @@ final class FixedMedia implements AutoCloseable {
     private final ByteBuffer out=ByteBuffer.allocateDirect(172),in=ByteBuffer.allocateDirect(2048);
     private final int pt,ssrc=ThreadLocalRandom.current().nextInt(),seq=ThreadLocalRandom.current().nextInt(65536),
             timestamp=ThreadLocalRandom.current().nextInt();
-    private final byte[] encoded,wire;
-    private final short[] transmitted;
-    private int written,prepared=-1;
-    private long handedOff;
+    private final byte[] encoded;
+    private final FrameReceipts receipts;
+    private volatile int written;
+    private int prepared=-1;
+    private volatile boolean finished;
+    private long handedOff,beforeWrite;
+    private final ReceiveTrace.Buffer trace;
     private InetSocketAddress remote;
     private int firstStamp,firstSeq,source,base,latest=-1;
     private final SequenceWindow sequence=new SequenceWindow();
-    private final BitSet slots=new BitSet();
+    private final BitSet slots;
     private final short[] decoded;
     private int packets,invalid,untrusted,early,unplaced;
     private final long[] arrival;
@@ -30,12 +33,13 @@ final class FixedMedia implements AutoCloseable {
     private int count;
 
     FixedMedia(String bind,int port,int payload,short[] input) throws IOException {
-        pt=payload;caller=input;
+        pt=payload;caller=input;trace=new ReceiveTrace.Buffer(input.length/320);
         encoded=new byte[input.length/2];
-        transmitted=new short[input.length];wire=new byte[encoded.length];
+        receipts=new FrameReceipts(input.length/320);
         for(int i=0;i<encoded.length;i++)encoded[i]=G711.encode((short)((input[2*i]+input[2*i+1])/2),pt);
         decoded=new short[input.length];
         arrival=new long[input.length/320];
+        slots=new BitSet(arrival.length);
         Arrays.fill(arrival,-1);
         channel=DatagramChannel.open(StandardProtocolFamily.INET);
         try{channel.bind(new InetSocketAddress(bind,port)).configureBlocking(false);}
@@ -55,33 +59,54 @@ final class FixedMedia implements AutoCloseable {
     // 前一个时间片准备下一包。没有交给传输层的包不会进入实发证据。
     void prepare(int index){
         if(index!=written||index<0||index>=arrival.length)throw new IllegalStateException("不能重发或跨过主叫帧");
+        receipts.reserve(index,caller);
         prepared=index;
         out.clear().put((byte)128).put((byte)(pt|(index==0?128:0))).putShort((short)(seq+index))
                 .putInt(timestamp+index*160).putInt(ssrc).put(encoded,index*160,160).flip();
     }
     boolean send(int index,long latestNanos)throws IOException{
         if(prepared!=index||index!=written)throw new IllegalStateException("主叫帧号与待发包不符");
-        if(System.nanoTime()-latestNanos>=0)return false;
+        beforeWrite=System.nanoTime();
+        if(beforeWrite-latestNanos>=0)return false;
         if(channel.send(out,remote)!=172)throw new Problem("RTP 发送失败");
         handedOff=System.nanoTime();
         // 只有整包成功交给本机 UDP 后才追加证据。收尾只读取已写槽位。
-        System.arraycopy(caller,index*320,transmitted,index*320,320);
-        out.get(12,wire,index*160,160);
+        receipts.retain(out);
         prepared=-1;
         written++;
         return true;
     }
+    long pcmAt(){return receipts.pcmAt();}
+    long wireAt(){return receipts.wireAt();}
     long handedOff(){return handedOff;}
-    void receive(long origin,int sent)throws IOException{
-        for(int n=0;n<24;n++){
+    long beforeWrite(){return beforeWrite;}
+    ReceiveTrace trace(){return trace.freeze();}
+    FixedReceiver receiver()throws IOException{return new FixedReceiver(this,channel);}
+    void endReception(){finished=true;}
+    void receive(long origin)throws IOException{
+        // 每批有界，读就绪会继续处理积压包。停止后不再把晚到包纳入听点。
+        for(int n=0;n<64&&!finished;n++){
             in.clear();
+            long enter=System.nanoTime();
             var from=channel.receive(in);
-            if(from==null)break;
-            if(!from.equals(remote)){untrusted++;continue;}
-            long us=(System.nanoTime()-origin)/1000;
+            long read=System.nanoTime();
+            if(from==null||finished)break;
+            int sent=written;
+            if(!from.equals(remote)){
+                untrusted++;
+                trace.record(sent,origin,enter,read,0,0,-1,0);
+                continue;
+            }
+            long us=(read-origin)/1000;
             if(firstPacket<0)firstPacket=(int)(us/1000);
             packets++;
-            if(!accept(in.flip(),us,sent))invalid++;
+            int before=count;
+            int number=in.position()>=4?in.getShort(2)&65535:-1;
+            long decode=System.nanoTime();
+            boolean valid=accept(in.flip(),us,sent);
+            long done=System.nanoTime();
+            if(!valid)invalid++;
+            trace.record(sent,origin,enter,read,decode,done,number,!valid?1:count==before?2:3);
         }
     }
     boolean accept(ByteBuffer b,long us,int sent){
@@ -138,9 +163,9 @@ final class FixedMedia implements AutoCloseable {
     private Integer nullable(int ms){return ms<0?null:ms;}
     FixedDial.Capture capture(){
         int length=Math.min(written,slots.length());
-        return new FixedDial.Capture(status(),Arrays.copyOf(transmitted,written*320),
+        return new FixedDial.Capture(status(),receipts.caller(written),
                 Arrays.copyOf(decoded,length*320),Arrays.copyOf(arrival,written),
-                Json.hash(Arrays.copyOf(wire,written*160)),ssrc,seq,timestamp,latest<0?null:firstSeq);
+                Json.hash(receipts.payload(written)),ssrc,seq,timestamp,latest<0?null:firstSeq);
     }
     public void close(){try{channel.close();}catch(IOException ignored){}}
 }

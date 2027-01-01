@@ -32,6 +32,10 @@ public final class FixedDial implements AutoCloseable {
     private volatile boolean lost,monitoring;
     private final AtomicBoolean remoteBye=new AtomicBoolean();
     private Thread monitor;
+    private long byeSent;
+    private FixedReceiver receiver;
+    private String bye;
+    private boolean byeAttempted;
     public FixedDial(OutboundRoute route,short[] input,Observer observer)throws IOException{
         this.route=route;this.observer=observer;
         var t=route.target();
@@ -114,6 +118,9 @@ public final class FixedDial implements AutoCloseable {
                 media.connect(params);
                 observer.signal("NEGOTIATED",params.address()+":"+params.port()+" "+route.target().codec());
             }catch(Problem ex){observer.signal("SDP_ERROR",ex.getMessage());return "NEGOTIATION_FAILED";}
+            // 在进入媒体时钟前完成随机分支和 SIP 文本组装。这里不发送 BYE。
+            bye=request("BYE",2,"");
+            receiver=media.receiver();
             monitoring=true;
             monitor=Thread.ofPlatform().daemon().name("probe-dialog").start(this::listen);
             return "CONNECTED";
@@ -141,22 +148,39 @@ public final class FixedDial implements AutoCloseable {
     public boolean released(){return confirmed;}
     public void prepare(int frame){media.prepare(frame);}
     public boolean send(int frame,long latestNanos)throws IOException{
-        if(lost)throw new IOException("SIP");
+        if(lost||receiver.failed())throw new IOException("电话连接中断");
         return media.send(frame,latestNanos);
     }
+    public long byeSent(){return byeSent;}
+    public ReceiveTrace trace(){return media.trace();}
+    public long beforeWrite(){return media.beforeWrite();}
+    public long pcmAt(){return media.pcmAt();}
+    public long wireAt(){return media.wireAt();}
     public long handedOff(){return media.handedOff();}
-    public void receive(long origin,int sent)throws IOException{media.receive(origin,sent);}
-    public Reception status(){return media.status();}
+    public void beginReception(long origin){receiver.begin(origin);}
+    public Reception status(){return receiver.snapshot();}
+    public boolean receiveFailed(){return receiver!=null&&receiver.failed();}
+
+    // 发满或保护停止时直接发起拆线，等待应答与释放线程均移到发送时钟之外。
+    public void requestBye()throws IOException{
+        if(byeAttempted)return;
+        byeAttempted=true;
+        media.endReception();
+        if(receiver!=null)receiver.finish();
+        monitoring=false;
+        if(!established||remoteEnded())return;
+        if(bye==null)bye=request("BYE",2,"");
+        observer.signal("BYE","本机请求拆线");
+        sip.send(peer,bye);
+        byeSent=System.nanoTime();
+    }
     public Capture capture(){return media.capture();}
     @Override public void close(){
         if(closed)return;
         closed=true;
         try{
-            monitoring=false;
-            if(established&&!remoteEnded()){
-                String bye=request("BYE",2,"");
-                observer.signal("BYE","本机请求拆线");
-                sip.send(peer,bye);
+            requestBye();
+            if(byeSent!=0){
                 if(monitor!=null)monitor.join(100);
                 for(int i=0;i<3&&!confirmed;i++){
                     if(i>0)sip.send(peer,bye);
@@ -173,6 +197,7 @@ public final class FixedDial implements AutoCloseable {
         catch(IOException ignored){/* 单独记录释放证据 */}
         finally{
             if(established&&!confirmed)observer.signal("RELEASE_UNKNOWN","未取得拆线确认");
+            if(receiver!=null)receiver.close();
             media.close();sip.close();
         }
     }

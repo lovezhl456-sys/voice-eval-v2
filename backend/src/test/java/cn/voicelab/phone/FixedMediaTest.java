@@ -8,6 +8,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FixedMediaTest {
+    @Test void receiptBlocksRetainOnlyCommittedInputAndActualPacket(){
+        var evidence=new FrameReceipts(34);
+        short[] raw=new short[34*320];
+        byte[] datagram=new byte[172];
+        for(int i=0;i<33;i++){
+            Arrays.fill(raw,(short)(100+i));
+            evidence.reserve(i,raw);
+            Arrays.fill(raw,(short)-1);
+            Arrays.fill(datagram,12,172,(byte)(20+i));
+            long start=System.nanoTime();
+            evidence.retain(java.nio.ByteBuffer.wrap(datagram));
+            assertTrue(start<=evidence.pcmAt()&&evidence.pcmAt()<=evidence.wireAt());
+        }
+        evidence.reserve(33,raw);
+        Arrays.fill(datagram,(byte)0);
+        var actual=evidence.caller(33);
+        var payload=evidence.payload(33);
+        assertEquals(33*320,actual.length);
+        assertEquals(33*160,payload.length);
+        for(int i=0;i<actual.length;i++)assertEquals(100+i/320,actual[i]);
+        for(int i=0;i<payload.length;i++)assertEquals(20+i/160,payload[i]);
+    }
     @Test void registeredSeparateMediaIpAndOnlyWrittenFrames()throws Exception{
         // 信令地址只用于核对冻结修订，实际 RTP 在 127.0.0.1 上收发，不需要系统新增回环别名。
         var fields=new OutboundRoute.Fields("分离端","隔离","127.0.0.2",65000,"11","SIP_UDP","PCMA","127.0.0.1",true,null,0,null);
@@ -33,7 +55,7 @@ class FixedMediaTest {
             assertEquals(172,packet.getLength());
             receiver.send(packet);
             for(int i=0;i<200&&transport.status().decoded()==0;i++){
-                transport.receive(start,1);
+                transport.receive(start);
                 Thread.sleep(1);
             }
             assertThrows(IllegalStateException.class,()->transport.send(0,System.nanoTime()+1_000_000_000L));

@@ -40,7 +40,7 @@ async function check(instance,page){
     await p.route('**/probes/calls/window?*',r=>r.abort(),{times:1})
     await ui(p,'[data-connection-status]:visible').waitFor()
    }else await write('requests/'+ticket.requestId+'/stop',{})
-   const {call}=await finish(ticket)
+   const {call,report}=await finish(ticket)
    assert.equal(call.result,mode==='silent'?'COMPLETED':'STOPPED')
    const outcome=mode==='silent'?'完整送帧':'主动停止'
    const row=ui(p,'tr[aria-selected=true]')
@@ -58,6 +58,18 @@ async function check(instance,page){
    assert.equal(file.calls[0].sent,call.sent)
    assert.equal(file.calls[0].recording,call.recording)
    assert.equal(file.totals.complete,mode==='silent'?1:0)
+   const item=file.calls[0],timing=item.timing
+   const scope=await read('calls?id='+id)
+   assert.deepEqual(scope.rows[0].timing,timing)
+   assert.deepEqual(call.timing,timing)
+   assert.equal(item.dialLagMs,call.dialMs-call.dueMs)
+   assert.equal(item.unsent,call.total-call.sent)
+   assert.equal(timing.legacy,false)
+   assert.equal(timing.stop,null)
+   for(const k of ['guardMs','overGuard','clock','maxLagUs','p95LagUs','p99LagUs','startLagUs','ackToOriginUs','hangupUs','byeSentUs'])
+    assert.equal(timing[k],report.timing[k],k)
+   for(const privateField of ['sentUs','arrivalUs','rxTrace','pcmHash','payloadHash','ssrc','notice','uri','name'])
+    assert.ok(!Object.hasOwn(timing,privateField),privateField)
    assert.ok(!JSON.stringify(file).includes('127.0.0.1'))
    // 退出筛选的回听详情与列表、统计、文件隔离。返回最新轨道状态以便播放器释放失效声道。
    const detached=await read('calls/window?id='+id+'&result=MEDIA&locate='+id+'&pinned=1&collect=1')

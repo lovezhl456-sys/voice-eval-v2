@@ -1,4 +1,4 @@
-import {esc,code,label,btn,sec,sound,ms} from '../common.js'
+import {label,btn,sec,sound} from '../common.js'
 export const playable=t=>['READY','PARTIAL'].includes(t.state)&&t.samples>0
 const names={'':'无实录',MIX:'合听',CALLER:'主叫',REMOTE:'对端',PLAN:'计划轨'}
 const clock=seconds=>{
@@ -14,8 +14,15 @@ export function bindPlayer(ctx,host,detail,view,recheck){
  let ordered=order()
  const available=()=>ordered.length?[...ordered.map(t=>t.role),'PLAN']:['','PLAN']
  const choices=()=>available().map(k=>'<option value="'+k+'" '+(role===k?'selected':'')+'>'+names[k]+'</option>').join('')
- const waveforms=()=>ordered.filter(t=>t.role!=='MIX').map(t=>'<div class="p-wave"><b>'+names[t.role]+'</b>'+
-  '<canvas width="1200" height="92" tabindex="0" role="slider" data-channel="'+t.role+'" aria-valuemin="0" aria-valuemax="'+range+'" aria-label="'+names[t.role]+'音轨，左右键定位"></canvas></div>').join('')
+ // 缺少派生峰值时保留实录声道和听点，不把空画布当作静音。重建时只替换波形区。
+ const laneKey=()=>ordered.map(t=>t.role+(t.peaks?.length?'':call.recording==='PENDING'?'…':'?')).join()
+ function waveforms(){
+  const pending=ordered.filter(t=>!t.peaks?.length).map(t=>names[t.role])
+  const notice=pending.length&&call.recording!=='PENDING'?'<div class="p-note amber" role="status" data-wave-pending>'+
+   pending.join('、')+'波形待重建。实录仍可回听，可点「核对原件并重建」恢复波形。</div>':''
+  return notice+ordered.filter(t=>t.role!=='MIX'&&t.peaks?.length).map(t=>'<div class="p-wave"><b>'+names[t.role]+'</b>'+
+   '<canvas width="1200" height="92" tabindex="0" role="slider" data-channel="'+t.role+'" aria-valuemin="0" aria-valuemax="'+range+'" aria-label="'+names[t.role]+'音轨，左右键定位"></canvas></div>').join('')
+ }
  let position=Math.max(0,view.at||0),role=available().includes(view.channel)?view.channel:available()[0]
  let range=call.sent*20
  let gaps=report?.checks?.gaps||[]
@@ -68,7 +75,7 @@ export function bindPlayer(ctx,host,detail,view,recheck){
   const tr=tracks.find(t=>t.role===role)
   seek.disabled=toggle.disabled=!role
   status.textContent=!role?(call.recording==='PENDING'?'实录准备中':'无可用实录，计划轨仅供对照'):role==='PLAN'?'仅供对照 · 锁定主叫，不能证明已经发出':'本机'+names[role]+' · '+label(tr?.state)+' · 0 至 '+sec(end())+
-   (role!=='CALLER'&&gaps.length?' · 阴影为未收到或无法还原的区间':'')
+   (role!=='CALLER'&&gaps.length?(lanes.some(c=>c.dataset.channel==='REMOTE')?' · 阴影为未收到或无法还原的区间':' · 对端有未收到或无法还原的区间'):'')
   host.querySelector('[data-lanes]').hidden=!role||role==='PLAN'
  }
  function discard(){
@@ -136,7 +143,7 @@ export function bindPlayer(ctx,host,detail,view,recheck){
  if(ordered.length)act(()=>load(false))
  return {
   update(next){
-   const previous=ordered.map(t=>t.role).join()
+   const previous=laneKey()
    const before=tracks.find(t=>t.role===role)
    call=next.call;tracks=next.tracks.filter(playable);report=next.report
    range=call.sent*20;gaps=report?.checks?.gaps||[];ordered=order()
@@ -146,7 +153,7 @@ export function bindPlayer(ctx,host,detail,view,recheck){
     role=ordered[0]?.role||''
     position=Math.min(position,end())
    }
-   if(previous!==ordered.map(t=>t.role).join()){
+   if(previous!==laneKey()){
     channels.innerHTML=choices()
     channels.value=role
     host.querySelector('[data-lanes]').innerHTML=waveforms()

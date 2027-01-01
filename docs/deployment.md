@@ -139,3 +139,9 @@ Flyway [V23](../backend/src/main/resources/db/migration/V23__fixed_probes.sql) �
 [迁移 V24](../backend/src/main/resources/db/migration/V24__probe_history.sql)增加通话变更修订、封存索引及计划额度复算标记。只从 V23 的原轨元数据填充索引。不会补录旧内容，原有空库保持空白。升级后共 18 张固定拨测表。配套回退使用原包和 V23 备份，保全升级后新增的数据。
 
 macOS 上运行 `./deploy/verify.sh` 时，已有的 Xcode 命令行工具和 JDK 21 头文件用于编译当前架构的[线程定时器](../backend/src/main/native/darwin/frame_timer.c)。动态库及其 SHA-256 随 JAR 打包，首次固定拨测前核对并加载，临时副本随后删除。定时器只在当前专用媒体线程申请 20 毫秒周期的时限调度，退出前释放，无需改动系统配置。系统可拒绝或降级请求，不能保证硬实时。没有编译器、不匹配、装载失败及其他系统沿用 Java 等待。可通过 JVM 参数 `-Dvoice.probe.javaClock=true` 选择 Java 路径，纯 `mvn clean verify` 也生成通用包。验收应同时核对实际包摘要和逐通的 `timing.clock`。不同等待方式须分别测量。
+
+### V9.24.2 升级
+
+[迁移 V25](../backend/src/main/resources/db/migration/V25__probe_timing.sql) 仅为通话表增加可空的 `timing_summary`。表数仍为 18。旧报告与事件保留原值，不回填。先用 V24 合成库验证新旧记录，回退到独立 V24 副本时须搭配相同的旧包，再用新包打开升级库核对增量。正式切换前按上节保全库、运行包、配置和处理器。
+
+macOS 时钟使用绝对定时器，未加载本机库时固定发送线程使用 `JAVA_KQUEUE` 分段等待，单次至多请求 6 毫秒选择器超时，按同一绝对点重算，不足 4.5 毫秒时主动等待。仅在 Java 退路的固定帧平台线程申请较高的 Java 调度优先级，关闭时复原。操作系统是否优先运行该线程仍由主机决定。主动等待会占用 CPU，不能保证线程实时获调度。其他系统的 `JAVA_PARK` 需另行实测。无论路径如何，原保护和间隔均适用。使用[逐帧核对](fixed-probes.md#逐帧核对与波形恢复)查看本通的实际策略。不要依据另一种时钟或另一台机器的结果放行。

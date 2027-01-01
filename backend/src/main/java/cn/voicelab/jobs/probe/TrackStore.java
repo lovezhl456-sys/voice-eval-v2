@@ -29,8 +29,26 @@ final class TrackStore {
             String peaks=audible(state)?r.getString(6):null;
             if(state.equals("MISSING")&&issue.isEmpty())issue="录音行缺失，请核对原件";
             return new Track(r.getString(1),state,r.getInt(3),r.getString(4),(Long)r.getObject(5),
-                    peaks==null?List.of():Arrays.asList(Json.read(peaks,Integer[].class)),issue,(Long)r.getObject(8));
+                    waveform(peaks,r.getInt(3)),issue,(Long)r.getObject(8));
         },id);
+    }
+
+    private static int span(int samples){return Math.max(320,Math.ceilDiv(samples,900));}
+
+    // 峰值损坏时同样提示重建。全零波形是有效的静音证据，空数组则没有可绘制的数据。
+    static List<Integer> waveform(String json,int samples){
+        if(samples<=0||json==null||json.isBlank()||json.length()>8192)return List.of();
+        try{
+            var bins=Json.parse(json);
+            if(!bins.isArray()||bins.size()!=Math.ceilDiv(samples,span(samples)))return List.of();
+            var result=new ArrayList<Integer>(bins.size());
+            for(var peak:bins){
+                if(!peak.isIntegralNumber()||!peak.canConvertToInt()||peak.intValue()<0||peak.intValue()>32768)
+                    return List.of();
+                result.add(peak.intValue());
+            }
+            return result;
+        }catch(Problem invalid){return List.of();}
     }
 
     record Stored(String role,String grade,int samples,String digest,Long ready,String issue,
@@ -68,7 +86,7 @@ final class TrackStore {
     }
 
     void peaks(String id,String role,short[] pcm){
-        int span=Math.max(320,(pcm.length+899)/900);
+        int span=span(pcm.length);
         var bins=new ArrayList<Integer>();
         for(int i=0;i<pcm.length;i+=span){
             int max=0;

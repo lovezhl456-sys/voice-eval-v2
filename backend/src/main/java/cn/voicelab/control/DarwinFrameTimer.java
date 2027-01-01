@@ -11,6 +11,9 @@ final class DarwinFrameTimer implements AutoCloseable {
     private static final boolean AVAILABLE=load();
     private final Thread owner=Thread.currentThread();
     private int mode;
+    private final long[] trace=new long[2];
+    private long offset,uncertainty,resumed;
+    private int waits;
     private boolean fallback;
 
     static void prepare(){ /* 触发一次类初始化，避免在接通后才加载本地资源。 */ }
@@ -37,7 +40,10 @@ final class DarwinFrameTimer implements AutoCloseable {
 
     void begin(){
         if(AVAILABLE&&!owner.isVirtual()){
-            try{mode=open();}catch(LinkageError unavailable){fallback=true;}
+            try{
+                mode=open();
+                if(active())align();
+            }catch(LinkageError unavailable){fallback=true;}
         }
     }
 
@@ -50,12 +56,33 @@ final class DarwinFrameTimer implements AutoCloseable {
         };
     }
 
-    void pause(long left)throws IOException{
+    // Java 和 Mach 的零点不作相同假设。以最短包围区间的中点换算，最终仍以 nanoTime 判定。
+    private void align(){
+        uncertainty=Long.MAX_VALUE;
+        for(int i=0;i<8;i++){
+            long a=System.nanoTime(),sample=now(),b=System.nanoTime();
+            if(b-a<uncertainty){
+                uncertainty=b-a;
+                offset=a+(b-a)/2-sample;
+            }
+        }
+    }
+
+    void reset(){waits=0;}
+    int waits(){return waits;}
+    long entered(){return trace[0]+offset;}
+    long returned(){return trace[1]+offset;}
+    long resumed(){return resumed;}
+    long calibrationNs(){return uncertainty;}
+
+    void pause(long deadline,long left)throws IOException{
         requireOwner();
         if(left<=145_000L)Thread.onSpinWait();
-        else if(!waitOnce(Math.min(20_000_000L,left-125_000L))){
-            fallback=true;
-            close();
+        else {
+            boolean ok=waitOnce(deadline-offset-125_000L,trace);
+            resumed=System.nanoTime();
+            if(ok)waits++;
+            else {fallback=true;close();}
         }
     }
 
@@ -69,6 +96,7 @@ final class DarwinFrameTimer implements AutoCloseable {
         if(!release())throw new IOException("固定媒体线程未能恢复普通调度");
     }
     private static native int open();
-    private static native boolean waitOnce(long nanos);
+    private static native long now();
+    private static native boolean waitOnce(long deadline,long[] trace);
     private static native boolean release();
 }

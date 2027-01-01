@@ -71,6 +71,7 @@ export async function endpoint(name){
   item.at.push(time()-item.origin);item.payload.push(packet.subarray(12))
   const n=item.at.length-1,mode=item.mode
   item.identifiers.push([packet.readUInt16BE(2),packet.readUInt32BE(4),packet.readUInt32BE(8)])
+  if(state.onFrame)return state.onFrame({item,n,packet,send:b=>rtp.send(b,item.peer,ip),other:b=>extra.send(b,item.peer,ip)})
   if(mode==='none')return
   if(mode==='drop'&&n===394)item.bye()
   const reply=Buffer.from(packet)
