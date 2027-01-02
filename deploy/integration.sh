@@ -75,6 +75,7 @@ node tests/playout/browser.cjs
 node tests/media/replay.mjs
 node tests/media/jobs.mjs
 node tests/media/editor.cjs
+node tests/media/validation.cjs
 node tests/media/desktop.cjs
 node tests/media/late.cjs
 

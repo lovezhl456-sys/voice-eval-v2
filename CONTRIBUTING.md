@@ -132,6 +132,7 @@
 - 参见[工程验证使用说明](docs/media-replay.md)。开发和集成仅在专用、空白的合成库操作。测试不需要评审模型或外部接入。
 - `./deploy/verify.sh` 运行 [Java 确定性、协议、边界与恢复用例](backend/src/test/java/cn/voicelab/replay)，并用 [模块检查](tests/media/modules.mjs) 验证 ES 模块解析和异常菜单覆盖。重复执行保留在 `backend/target/media-repeat.jsonl`，过程依据在 `backend/target/replay-evidence`。
 - `sh deploy/integration.sh` 在已有隔离实例验证[工作台和命令](tests/media)的任务、首差、重试与桌面操作。使用 TEST_URL 指定隔离实例，NODE_PATH 指向已安装 Playwright 的依赖位置。自定义浏览器使用 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH。可指定 MEDIA_OUTPUT 留存本地测试材料。不要把测试连接指向日常服务。
+- 创建和复制场景共用 [校验与键盘保存](tests/media/scene-tools.cjs)，每次保存只发一次校验。截图复用该次结果。用 [受控响应测试](tests/media/validation.cjs) 在校验返回前检查旧结果失效、焦点移动、草稿变更和失败恢复，避免把旧预览仍可见当成新请求完成。
 - 按[命令说明](docs/media-replay.md#回归入口)运行已有集合。程序键、规则、输入应分别核对。负对照通过复制源码在隔离区构建，禁止提交故障分支到产品代码。
 
 ## V9.24 固定流程拨测与工作页签

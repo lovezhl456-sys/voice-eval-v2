@@ -100,8 +100,11 @@ export async function render(ctx){
  const form=body.querySelector('form'),editor=form.querySelector('[data-editor]')
  const preview=form.querySelector('#mrPreview'),save=form.querySelector('[data-mr=save]'),note=form.querySelector('[data-dirty]')
  const undoButton=form.querySelector('[data-mr=undo]')
+ const clearPlan=()=>{
+  plan=null;preview.hidden=true;save.disabled=true
+ }
  const invalidate=()=>{
-  epoch++;plan=null;preview.hidden=true;save.disabled=true
+  epoch++;clearPlan()
   history.replaceState({...history.state,mediaEditing:true},'')
   const ok=writeDraft('editor',{scene:s,route,title:name})
   note.textContent=ok?'未提交 · 已暂存本页草稿':'草稿过大，请在离开前保存'
@@ -126,7 +129,7 @@ export async function render(ctx){
   invalidate()
  }
  form.onsubmit=e=>{e.preventDefault();form.querySelector('[data-mr=preview]').click()}
- listen(ctx,async action=>{
+ listen(ctx,async (action,control)=>{
   if(pending)return
   const [op,k,index]=action.split(':')
   if(k){
@@ -143,7 +146,7 @@ export async function render(ctx){
    if(op==='reset'){
     undo={s,name};s=structuredClone(original);name=title;undoButton.hidden=false
     if(draft('editor')?.route===route)forget('editor')
-    epoch++;plan=null;preview.hidden=true;save.disabled=true;note.textContent='已还原输入，原修订未改动'
+    epoch++;clearPlan();note.textContent='已还原输入，原修订未改动'
    }else if(undo){
     s=undo.s;name=undo.name;undo=null;undoButton.hidden=true;invalidate()
    }
@@ -153,13 +156,27 @@ export async function render(ctx){
   if(!form.reportValidity())return
   const stamp=epoch
   if(op==='preview'){
-   const response=await get('preview',s)
+   // 重验开始时即撤销上一次结果，只有当前草稿成功渲染后才允许保存。
+   clearPlan()
+   note.textContent='正在校验…'
+   const focus=document.activeElement
+   let response
+   try{response=await get('preview',s)}
+   catch(error){
+    if(!ctx.live()||stamp!==epoch)return
+    note.textContent='校验失败，请重新校验'
+    throw error
+   }
    if(!ctx.live()||stamp!==epoch)return
-   plan=response
    preview.innerHTML=head('核对投递计划',response.loopRestrictions.length?'支持虚拟时钟':'支持虚拟时钟和本机协议回环')+
     planSummary(s,response,base)+schedule(response,true)
+   plan=response
    preview.hidden=false;note.textContent='校验完成 · '+response.actual.length+' 项';save.disabled=false
-   preview.focus({preventScroll:true});preview.scrollIntoView({block:'start'})
+   // 校验按钮被临时禁用时，浏览器可能把焦点退回 body。用户已经移到其他控件则不抢焦点。
+   const current=document.activeElement
+   if(current===focus||(focus===control&&current===document.body)){
+    preview.focus({preventScroll:true});preview.scrollIntoView({block:'start'})
+   }
   }
   if(op==='save'&&plan){
    pending=true;editor.inert=true

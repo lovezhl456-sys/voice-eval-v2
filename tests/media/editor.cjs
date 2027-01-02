@@ -1,24 +1,16 @@
 const assert=require('node:assert/strict')
 const navigate=require('../support/navigation.cjs')
 const {browser}=require('./browser-tools.cjs')
+const {saveScene}=require('./scene-tools.cjs')
 
-async function edit({p,url,q,ready,press,click,fill,key,action,act,snap,file,artifact}){
+async function edit(ui){
+ const {p,url,q,ready,press,click,fill,key,action,act,snap,file,artifact}=ui
  const {get,seed}=await import('../support/instance.mjs')
  const {finish,detail}=await import('./fixtures.mjs')
  const name='双代临时信号 '+seed
  const input=(i,k)=>'#mrEvents [data-index="'+i+'"] [name="'+k+'"]'
  const fault=(i,k)=>'#mrFaults [data-index="'+i+'"] [name="'+k+'"]'
  const choose=(s,value)=>q(s).selectOption(value)
- const save=async()=>{
-  await act('preview')
-  await ready('#mrPreview .mr-stats')
-  const [response]=await Promise.all([p.waitForResponse(r=>r.url()===url+'api/media/scenes'&&r.request().method()==='POST'),key('save')])
-  assert.equal(response.status(),200)
-  const record=await response.json()
-  await p.waitForURL('**/#validation/media/scene~'+record.id)
-  await ready(action('start'))
-  return record
- }
  const launch=async()=>{
   const [response]=await Promise.all([p.waitForResponse(r=>r.url()===url+'api/media/jobs'&&r.request().method()==='POST'),act('start')])
   const job=await response.json()
@@ -60,9 +52,7 @@ async function edit({p,url,q,ready,press,click,fill,key,action,act,snap,file,art
  assert.equal(await p.locator('#mrEvents li').count(),7)
  await snap('02-空白创建双代场景','#mrEvents')
  await snap('03-组合异常','#mrFaults')
- await act('preview')
- await snap('04-投递校验','#mrPreview .mr-stats')
- const v1=await save()
+ const v1=await saveScene(ui,'04-投递校验')
  const plan=await get('media/scenes/'+v1.id)
  assert.equal(plan.body.faults.length,2)
  assert.deepEqual(plan.body.events.map(e=>e.generation),[1,1,1,2,2,2,2])
@@ -75,7 +65,7 @@ async function edit({p,url,q,ready,press,click,fill,key,action,act,snap,file,art
  await click('a[href="#validation/media/copy~'+v1.id+'"]')
  await fill(input(1,'level'),971)
  await fill(input(1,'frame'),2)
- const v2=await save()
+ const v2=await saveScene(ui)
  assert.equal(v2.parent,v1.id)
  assert.notEqual(v2.family,v1.family)
  const data=await file('可导入的合成场景.json',()=>act('file:'+v2.id))

@@ -1,10 +1,12 @@
 const assert=require('node:assert/strict')
 const {browser}=require('./browser-tools.cjs')
+const {saveScene}=require('./scene-tools.cjs')
 const width=Number(process.env.MEDIA_TEST_WIDTH||1920)
 const theme=process.env.MEDIA_TEST_THEME||'dark'
 const height=width===1366?768:1080
 
-async function visit({p,url,q,ready,press,click,fill,key,action,act,snap,file,artifact}){
+async function visit(ui){
+ const {p,url,q,ready,press,click,fill,key,action,act,snap,file,artifact}=ui
  const {get,seed}=await import('../support/instance.mjs')
  const {source,add,run,finish,detail}=await import('./fixtures.mjs')
  const ids=[]
@@ -107,10 +109,7 @@ async function visit({p,url,q,ready,press,click,fill,key,action,act,snap,file,ar
  await act('add:faults')
  await q('[data-index="0"][data-type=faults] [name=effect]').selectOption('SILENCE')
  await snap('15-同帧编辑','#mrEvents')
- await act('preview')
- await ready('#mrPreview .mr-stats')
- await key('save')
- await ready(action('start'))
+ await saveScene(ui)
  await click('.mr-tabs a[href="#validation/media/library"]')
  await q('[name=effect]').selectOption('SILENCE')
  await q('[name=protocol]').selectOption('STREAM')
